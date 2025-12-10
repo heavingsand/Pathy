@@ -1,0 +1,16 @@
+# Uncomment the next line to define a global platform for your project
+platform :ios, '16.6'
+inhibit_all_warnings!
+
+target 'Pathy' do
+  # Comment the next line if you don't want to use dynamic frameworks
+  use_frameworks!
+  
+  # 第三方统计
+  pod 'PurchaseConnector'
+  pod 'ThinkingSDK'
+
+  # UI 调试库
+  pod 'LookinServer', :subspecs => ['Swift'], :configurations => ['Debug']
+
+end
