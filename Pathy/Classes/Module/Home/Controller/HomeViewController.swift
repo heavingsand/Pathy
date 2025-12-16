@@ -22,7 +22,7 @@ class HomeViewController: BaseViewController {
     private lazy var titleLabel: UILabel = {
         let label = UILabel()
         label.text = "Pathy"
-        label.font = .blackAvenir(size: 24)
+        label.font = .dmSansBold(size: 24)
         label.textColor = .black
         return label
     }()

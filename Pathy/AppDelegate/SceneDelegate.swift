@@ -57,7 +57,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         if Setting.hasWelcomeBefore {
             window?.rootViewController = HomeViewController()
         } else {
-            window?.rootViewController = HomeViewController()
+            window?.rootViewController = BaseNavigationController(rootViewController: WelcomeViewController())
         }
     }
 

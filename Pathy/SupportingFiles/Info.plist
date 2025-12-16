@@ -21,5 +21,15 @@
 			</array>
 		</dict>
 	</dict>
+    <key>UIAppFonts</key>
+    <array>
+        <string>DMSans-ExtraLight.ttf</string>
+        <string>DMSans-Black.ttf</string>
+        <string>DMSans-Bold.ttf</string>
+        <string>DMSans-Medium.ttf</string>
+        <string>DMSans-SemiBold.ttf</string>
+        <string>DMSans-ExtraBold.ttf</string>
+        <string>DMSans-Regular.ttf</string>
+    </array>
 </dict>
 </plist>
