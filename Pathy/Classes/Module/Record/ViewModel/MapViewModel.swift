@@ -1,0 +1,241 @@
+//
+//  MapViewModel.swift
+//  Pathy
+//
+//  Created by Pan on 2025/12/17.
+//
+
+import Foundation
+import Combine
+import CoreLocation
+
+/// 地图页面的ViewModel - 管理追踪状态、统计数据
+final class MapViewModel: ObservableObject {
+    
+    // MARK: - Published Properties
+    
+    /// 追踪状态
+    @Published private(set) var trackingState: TrackingState = .idle
+    
+    /// 定位服务状态
+    @Published private(set) var locationState: LocationServiceState = .checking
+    
+    /// 追踪时长（秒）
+    @Published private(set) var duration: TimeInterval = 0
+    
+    /// 总距离（米）
+    @Published private(set) var distance: Double = 0
+    
+    /// 平均速度（米/秒）
+    @Published private(set) var averageSpeed: Double = 0
+    
+    /// 当前位置
+    @Published private(set) var currentLocation: CLLocation?
+    
+    /// 轨迹段
+    @Published private(set) var trackSegments: [[CLLocationCoordinate2D]] = []
+    
+    // MARK: - Properties
+    
+    /// 行程名称
+    let tripName: String = "Lunch Drive"
+    
+    /// 是否使用英里
+    let useMiles: Bool = true
+    
+    /// 定位管理器
+    private let locationManager = LocationManager.shared
+    
+    /// 计时器
+    private var timer: Timer?
+    
+    /// 订阅存储
+    private var cancellables = Set<AnyCancellable>()
+    
+    // MARK: - Initialization
+    
+    init() {
+        setupBindings()
+    }
+    
+    deinit {
+        stopTimer()
+    }
+    
+    // MARK: - Setup
+    
+    private func setupBindings() {
+        // 监听定位授权状态变化
+        locationManager.$authorizationStatus
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] status in
+                self?.updateLocationState(from: status)
+            }
+            .store(in: &cancellables)
+        
+        // 监听当前位置变化
+        locationManager.$currentLocation
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] location in
+                self?.currentLocation = location
+            }
+            .store(in: &cancellables)
+        
+        // 监听追踪距离变化
+        locationManager.$totalDistance
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] distance in
+                self?.distance = distance
+            }
+            .store(in: &cancellables)
+        
+        // 监听轨迹段变化
+        locationManager.$trackSegments
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] segments in
+                self?.trackSegments = segments.map { $0.map { $0.coordinate } }
+            }
+            .store(in: &cancellables)
+    }
+    
+    private func updateLocationState(from status: LocationAuthorizationStatus) {
+        switch status {
+        case .notDetermined:
+            locationState = .checking
+        case .authorized:
+            locationState = .available
+        case .denied:
+            locationState = .denied
+        case .restricted:
+            locationState = .disabled
+        }
+    }
+    
+    // MARK: - Public Methods - 权限
+    
+    /// 请求定位权限
+    func requestLocationPermission() {
+        locationManager.requestAuthorization()
+    }
+    
+    /// 打开系统设置
+    func openSettings() {
+        locationManager.openSettings()
+    }
+    
+    // MARK: - Public Methods - 追踪控制
+    
+    /// 开始追踪
+    func startTracking() {
+        guard locationState.isAvailable else {
+            BUDLog("Cannot start tracking: location not available")
+            return
+        }
+        
+        // 重置数据
+        duration = 0
+        distance = 0
+        averageSpeed = 0
+        
+        // 开始定位追踪
+        locationManager.startTracking()
+        
+        // 更新状态
+        trackingState = .tracking
+        
+        // 启动计时器
+        startTimer()
+        
+        BUDLog("Tracking started")
+    }
+    
+    /// 暂停追踪
+    func pauseTracking() {
+        guard trackingState == .tracking else { return }
+        
+        locationManager.pauseTracking()
+        trackingState = .paused
+        
+        // 停止计时器
+        stopTimer()
+        
+        BUDLog("Tracking paused")
+    }
+    
+    /// 恢复追踪
+    func resumeTracking() {
+        guard trackingState == .paused else { return }
+        
+        locationManager.resumeTracking()
+        trackingState = .tracking
+        
+        // 重新启动计时器
+        startTimer()
+        
+        BUDLog("Tracking resumed")
+    }
+    
+    /// 停止追踪
+    func stopTracking() {
+        guard trackingState == .tracking || trackingState == .paused else { return }
+        
+        locationManager.stopTracking()
+        trackingState = .stopped
+        
+        // 停止计时器
+        stopTimer()
+        
+        // 计算最终平均速度
+        if duration > 0 {
+            averageSpeed = distance / duration
+        }
+        
+        BUDLog("Tracking stopped, duration: \(duration)s, distance: \(distance)m")
+    }
+    
+    /// 重置追踪
+    func resetTracking() {
+        locationManager.resetTrackingData()
+        trackingState = .idle
+        duration = 0
+        distance = 0
+        averageSpeed = 0
+        trackSegments = []
+        
+        BUDLog("Tracking reset")
+    }
+    
+    // MARK: - Private Methods - 计时器
+    
+    private func startTimer() {
+        stopTimer()
+        
+        timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+            guard let self = self else { return }
+            self.duration += 1
+            
+            // 更新平均速度
+            if self.duration > 0 {
+                self.averageSpeed = self.distance / self.duration
+            }
+        }
+    }
+    
+    private func stopTimer() {
+        timer?.invalidate()
+        timer = nil
+    }
+    
+    // MARK: - Public Methods - 数据获取
+    
+    /// 获取所有轨迹点
+    func getAllTrackPoints() -> [CLLocationCoordinate2D] {
+        return trackSegments.flatMap { $0 }
+    }
+    
+    /// 是否有轨迹数据
+    var hasTrackData: Bool {
+        return !trackSegments.flatMap { $0 }.isEmpty
+    }
+}
+

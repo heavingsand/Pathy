@@ -55,7 +55,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     private func setupMainWindow() {
         // 检查是否首次启动
         if Setting.hasWelcomeBefore {
-            window?.rootViewController = HomeViewController()
+            window?.rootViewController = BaseNavigationController(rootViewController: HomeViewController()) 
         } else {
             window?.rootViewController = BaseNavigationController(rootViewController: WelcomeViewController())
         }

@@ -66,6 +66,15 @@ class HomeViewController: BaseViewController {
         
         setupUI()
         setupBindings()
+        preWarmLocationManager()
+    }
+    
+    // MARK: - Pre-warm
+    
+    /// 预热定位管理器，减少首次进入地图页面的卡顿
+    private func preWarmLocationManager() {
+        // 提前初始化 LocationManager 单例，避免在进入地图页面时才初始化
+        _ = LocationManager.shared
     }
     
     // MARK: - Setup UI
@@ -128,7 +137,8 @@ class HomeViewController: BaseViewController {
     
     @objc private func handleAddButtonTapped() {
         viewModel.addNewRecord()
-        // TODO: 跳转到添加记录页面
+        // 跳转到地图页面
+        navigationController?.pushViewController(MapViewController(), animated: true)
     }
     
     /// 显示日期选择器

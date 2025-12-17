@@ -102,7 +102,7 @@ class WelcomeViewController: BaseViewController {
         // 标记已经完成引导
         viewModel.setHasGuideBefore()
         
-        let mainTabBarController = HomeViewController()
+        let mainTabBarController = BaseNavigationController(rootViewController: HomeViewController())
         keyWindow?.rootViewController = mainTabBarController
         keyWindow?.makeKeyAndVisible()
     }
