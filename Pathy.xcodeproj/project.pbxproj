@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		3B77A34B2EF3E3BD00F7494C /* RealmSwift in Frameworks */ = {isa = PBXBuildFile; productRef = 3B77A34A2EF3E3BD00F7494C /* RealmSwift */; };
+		3B77A34C2EF3E3BD00F7494C /* RealmSwift in Embed Frameworks */ = {isa = PBXBuildFile; productRef = 3B77A34A2EF3E3BD00F7494C /* RealmSwift */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		3BA49CE92EE96C8D0051184E /* Alamofire in Frameworks */ = {isa = PBXBuildFile; productRef = 3BA49CE82EE96C8D0051184E /* Alamofire */; };
 		3BA49CEE2EE96CA80051184E /* BetterCodable in Frameworks */ = {isa = PBXBuildFile; productRef = 3BA49CED2EE96CA80051184E /* BetterCodable */; };
 		3BA49CF12EE96CC20051184E /* DeviceKit in Frameworks */ = {isa = PBXBuildFile; productRef = 3BA49CF02EE96CC20051184E /* DeviceKit */; };
@@ -16,6 +18,20 @@
 		3BA49D012EE96D500051184E /* KingfisherWebP in Frameworks */ = {isa = PBXBuildFile; productRef = 3BA49D002EE96D500051184E /* KingfisherWebP */; };
 		50D2533A60DF6F2049907E7C /* Pods_Pathy.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A448342529EC80958498BD68 /* Pods_Pathy.framework */; };
 /* End PBXBuildFile section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		3B77A34D2EF3E3BD00F7494C /* Embed Frameworks */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 10;
+			files = (
+				3B77A34C2EF3E3BD00F7494C /* RealmSwift in Embed Frameworks */,
+			);
+			name = "Embed Frameworks";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		3BA499912EE9658A0051184E /* Pathy.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Pathy.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -53,6 +69,7 @@
 				3BA49CF42EE96CE00051184E /* Kingfisher in Frameworks */,
 				50D2533A60DF6F2049907E7C /* Pods_Pathy.framework in Frameworks */,
 				3BA49CFC2EE96D0A0051184E /* Lottie in Frameworks */,
+				3B77A34B2EF3E3BD00F7494C /* RealmSwift in Frameworks */,
 				3BA49CF12EE96CC20051184E /* DeviceKit in Frameworks */,
 				3BA49CF72EE96CF60051184E /* SnapKit in Frameworks */,
 				3BA49CEE2EE96CA80051184E /* BetterCodable in Frameworks */,
@@ -112,6 +129,7 @@
 				3BA4998F2EE9658A0051184E /* Resources */,
 				0BF469C96B0AAF3F254A2586 /* [CP] Embed Pods Frameworks */,
 				1E9E78E30CBECE21FF46E32A /* [CP] Copy Pods Resources */,
+				3B77A34D2EF3E3BD00F7494C /* Embed Frameworks */,
 			);
 			buildRules = (
 			);
@@ -157,6 +175,7 @@
 				3BA49CF52EE96CF60051184E /* XCRemoteSwiftPackageReference "SnapKit" */,
 				3BA49CFA2EE96D0A0051184E /* XCRemoteSwiftPackageReference "lottie-ios" */,
 				3BA49CFF2EE96D500051184E /* XCRemoteSwiftPackageReference "KingfisherWebP" */,
+				3B77A3472EF3E25300F7494C /* XCRemoteSwiftPackageReference "realm-swift" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 3BA499922EE9658A0051184E /* Products */;
@@ -479,6 +498,14 @@
 /* End XCConfigurationList section */
 
 /* Begin XCRemoteSwiftPackageReference section */
+		3B77A3472EF3E25300F7494C /* XCRemoteSwiftPackageReference "realm-swift" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/realm/realm-swift.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 10.54.6;
+			};
+		};
 		3BA49CE72EE96C8D0051184E /* XCRemoteSwiftPackageReference "Alamofire" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/Alamofire/Alamofire.git";
@@ -538,6 +565,11 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		3B77A34A2EF3E3BD00F7494C /* RealmSwift */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 3B77A3472EF3E25300F7494C /* XCRemoteSwiftPackageReference "realm-swift" */;
+			productName = RealmSwift;
+		};
 		3BA49CE82EE96C8D0051184E /* Alamofire */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = 3BA49CE72EE96C8D0051184E /* XCRemoteSwiftPackageReference "Alamofire" */;
