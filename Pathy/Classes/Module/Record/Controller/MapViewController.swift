@@ -124,6 +124,28 @@ final class MapViewController: BaseViewController {
         }
     }
     
+    /// 更新底部面板高度（根据追踪状态）
+    private func updateBottomPanelLayout(for state: TrackingState) {
+        let isTracking = state.isActive
+        
+        UIView.animate(withDuration: 0.3) {
+            // 追踪时隐藏地图，显示全屏统计
+            self.mapView.alpha = isTracking ? 0 : 1
+            
+            // 更新底部面板高度
+            self.bottomPanelView.snp.updateConstraints { make in
+                let height = isTracking ? UIScreen.main.bounds.height : (280 + kBottomSafeInset)
+                make.height.equalTo(height)
+            }
+            
+            // 隐藏/显示导航按钮
+            self.backButton.alpha = isTracking ? 0 : 1
+            self.locationButton.alpha = isTracking ? 0 : 1
+            
+            self.view.layoutIfNeeded()
+        }
+    }
+    
     // MARK: - Bindings
     
     private func setupBindings() {
@@ -142,6 +164,7 @@ final class MapViewController: BaseViewController {
             .sink { [weak self] state in
                 self?.bottomPanelView.trackingState = state
                 self?.updateBackButtonVisibility(state)
+                self?.updateBottomPanelLayout(for: state)
             }
             .store(in: &cancellables)
         
@@ -237,8 +260,8 @@ final class MapViewController: BaseViewController {
         // 缩放到完整轨迹
         mapView.zoomToFitTrack()
         
-        // 显示完成提示或导出选项
-        showTrackCompletedAlert()
+        // 导出轨迹图片并跳转到保存页面
+        navigateToSaveActivity()
     }
     
     // MARK: - Private Methods
@@ -294,6 +317,34 @@ final class MapViewController: BaseViewController {
         }
     }
     
+    // MARK: - Navigation
+    
+    /// 跳转到保存活动页面
+    private func navigateToSaveActivity() {
+        // 先导出轨迹图片
+        mapView.exportAsImage { [weak self] image in
+            guard let self = self else { return }
+            
+            // 创建活动数据
+            let activityData = ActivityData(
+                duration: self.viewModel.duration,
+                distance: self.viewModel.distance,
+                averageSpeed: self.viewModel.averageSpeed,
+                trackSegments: self.viewModel.trackSegments,
+                useMiles: self.viewModel.useMiles,
+                tripName: self.viewModel.tripName
+            )
+            
+            // 跳转到保存页面
+            let saveVC = SaveActivityViewController(activityData: activityData, trackImage: image)
+            saveVC.onSaveSuccess = { [weak self] in
+                self?.viewModel.resetTracking()
+            }
+            
+            self.navigationController?.pushViewController(saveVC, animated: true)
+        }
+    }
+    
     // MARK: - Alerts
     
     private func showStopConfirmAlert() {
@@ -310,43 +361,5 @@ final class MapViewController: BaseViewController {
         })
         
         present(alert, animated: true)
-    }
-    
-    private func showTrackCompletedAlert() {
-        let alert = UIAlertController(
-            title: "Track Completed!",
-            message: "Would you like to save or share your track?",
-            preferredStyle: .alert
-        )
-        
-        alert.addAction(UIAlertAction(title: "Export Image", style: .default) { [weak self] _ in
-            self?.exportTrackImage()
-        })
-        
-        alert.addAction(UIAlertAction(title: "Done", style: .cancel) { [weak self] _ in
-            self?.viewModel.resetTracking()
-        })
-        
-        present(alert, animated: true)
-    }
-    
-    // MARK: - Export
-    
-    /// 导出轨迹图片
-    private func exportTrackImage() {
-        mapView.exportAsImage { [weak self] image in
-            guard let image = image else {
-                BUDLog("Failed to export track image")
-                return
-            }
-            
-            // 分享图片
-            let activityVC = UIActivityViewController(
-                activityItems: [image],
-                applicationActivities: nil
-            )
-            
-            self?.present(activityVC, animated: true)
-        }
     }
 }

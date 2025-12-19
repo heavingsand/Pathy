@@ -8,8 +8,8 @@
 import SwiftUI
 
 /// 周日历视图
-struct BUDWeekCalendarView: View {
-    @ObservedObject var viewModel: BUDWeekCalendarViewModel
+struct WeekCalendarView: View {
+    @ObservedObject var viewModel: WeekCalendarViewModel
     
     /// 点击日历按钮的回调
     var onCalendarButtonTapped: (() -> Void)?
@@ -159,15 +159,15 @@ class BUDWeekCalendarHostingView: UIView {
     
     // MARK: - Properties
     
-    private(set) var viewModel: BUDWeekCalendarViewModel
-    private var hostingController: UIHostingController<BUDWeekCalendarView>?
+    private(set) var viewModel: WeekCalendarViewModel
+    private var hostingController: UIHostingController<WeekCalendarView>?
     
     /// 点击日历按钮的回调
     var onCalendarButtonTapped: (() -> Void)?
     
     // MARK: - Initialization
     
-    init(viewModel: BUDWeekCalendarViewModel) {
+    init(viewModel: WeekCalendarViewModel) {
         self.viewModel = viewModel
         super.init(frame: .zero)
         setupView()
@@ -180,7 +180,7 @@ class BUDWeekCalendarHostingView: UIView {
     // MARK: - Setup
     
     private func setupView() {
-        let swiftUIView = BUDWeekCalendarView(viewModel: viewModel) { [weak self] in
+        let swiftUIView = WeekCalendarView(viewModel: viewModel) { [weak self] in
             self?.onCalendarButtonTapped?()
         }
         
@@ -201,7 +201,7 @@ class BUDWeekCalendarHostingView: UIView {
     
     /// 更新SwiftUI视图
     func updateView() {
-        let swiftUIView = BUDWeekCalendarView(viewModel: viewModel) { [weak self] in
+        let swiftUIView = WeekCalendarView(viewModel: viewModel) { [weak self] in
             self?.onCalendarButtonTapped?()
         }
         hostingController?.rootView = swiftUIView
@@ -211,6 +211,6 @@ class BUDWeekCalendarHostingView: UIView {
 // MARK: - Preview
 
 #Preview {
-    BUDWeekCalendarView(viewModel: BUDWeekCalendarViewModel())
+    WeekCalendarView(viewModel: WeekCalendarViewModel())
         .frame(height: 80)
 }

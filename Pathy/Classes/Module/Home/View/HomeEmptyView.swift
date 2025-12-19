@@ -9,7 +9,7 @@ import UIKit
 import SnapKit
 
 /// 首页空状态视图
-class BUDHomeEmptyView: UIView {
+class HomeEmptyView: UIView {
     
     // MARK: - UI Components
     

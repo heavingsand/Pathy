@@ -36,24 +36,36 @@ struct MapControlCardView: View {
     
     private let primaryColor = Color(hex: "#6366F1")
     private let dangerColor = Color(hex: "#EF4444")
+    private let darkColor = Color(hex: "#3E3E3E")
     /// 渐变色
     private let gradientColors = [Color(hex: "#778EFE"), Color(hex: "#6665F1")]
     
     // MARK: - Body
     
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 0) {
+            // 拖动指示条（仅在追踪中或暂停状态显示）
+            if trackingState.isActive {
+                RoundedRectangle(cornerRadius: 2.5)
+                    .fill(Color(hex: "#C2C1BB"))
+                    .frame(width: 31, height: 5)
+                    .padding(.top, 8)
+                    .padding(.bottom, 12)
+            }
+            
+            // 控制按钮
             controlContent
+                .padding(.horizontal, 24)
+                .padding(.top, trackingState.isActive ? 0 : 15)
+                .padding(.bottom, kBottomSafeInset + 16)
         }
         .frame(maxWidth: .infinity)
-        .padding(.top, 15)
-        .padding(.bottom, kBottomSafeInset)
         .background(
             RoundedRectangle(cornerRadius: 20)
                 .fill(Color.white)
                 .ignoresSafeArea(edges: .bottom)
         )
-        .shadow(color: Color.black.opacity(0.1), radius: 9.6, x: 0, y: 3)
+        .shadow(color: Color.black.opacity(0.1), radius: 9.6, x: 0, y: -3)
     }
     
     // MARK: - Subviews
@@ -67,23 +79,17 @@ struct MapControlCardView: View {
             startButton
             
         case .tracking:
-            // 追踪中 - 显示暂停和停止按钮
-            HStack(spacing: 40) {
-                // 停止按钮
-                stopButton
-                
-                // 暂停按钮
-                pauseButton
-            }
+            // 追踪中 - 只显示暂停按钮
+            pauseButtonFull
             
         case .paused:
-            // 已暂停 - 显示恢复和停止按钮
-            HStack(spacing: 40) {
-                // 停止按钮
-                stopButton
-                
+            // 已暂停 - 显示恢复和结束按钮
+            HStack(spacing: 12) {
                 // 恢复按钮
-                resumeButton
+                resumeButtonPill
+                
+                // 结束按钮
+                finishButtonPill
             }
         }
     }
@@ -119,67 +125,78 @@ struct MapControlCardView: View {
         .opacity(locationState.isAvailable ? 1.0 : 0.5)
     }
     
-    /// 暂停按钮
-    private var pauseButton: some View {
+    /// 暂停按钮（全宽胶囊形）
+    private var pauseButtonFull: some View {
         Button(action: onPause) {
-            VStack(spacing: 8) {
-                ZStack {
-                    Circle()
-                        .fill(primaryColor)
-                        .frame(width: 72, height: 72)
-                    
-                    Image(systemName: "pause.fill")
-                        .font(.system(size: 28, weight: .semibold))
-                        .foregroundColor(.white)
-                }
+            HStack(spacing: 8) {
+                Image(systemName: "pause.fill")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundColor(.white)
                 
                 Text("Pause")
                     .font(.dmSansSemiBold(size: 14))
-                    .foregroundColor(primaryColor)
+                    .foregroundColor(.white)
             }
+            .frame(maxWidth: .infinity)
+            .frame(height: 50)
+            .background(
+                Capsule()
+                    .fill(
+                        LinearGradient(
+                            colors: gradientColors,
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+            )
         }
     }
     
-    /// 恢复按钮
-    private var resumeButton: some View {
+    /// 恢复按钮（胶囊形）
+    private var resumeButtonPill: some View {
         Button(action: onResume) {
-            VStack(spacing: 8) {
-                ZStack {
-                    Circle()
-                        .fill(primaryColor)
-                        .frame(width: 72, height: 72)
-                    
-                    Image(systemName: "play.fill")
-                        .font(.system(size: 28, weight: .semibold))
-                        .foregroundColor(.white)
-                        .offset(x: 2)
-                }
+            HStack(spacing: 8) {
+                Image(systemName: "play.fill")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundColor(.white)
                 
                 Text("Resume")
                     .font(.dmSansSemiBold(size: 14))
-                    .foregroundColor(primaryColor)
+                    .foregroundColor(.white)
             }
+            .frame(maxWidth: .infinity)
+            .frame(height: 50)
+            .background(
+                Capsule()
+                    .fill(
+                        LinearGradient(
+                            colors: gradientColors,
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+            )
         }
     }
     
-    /// 停止按钮
-    private var stopButton: some View {
+    /// 结束按钮（胶囊形）
+    private var finishButtonPill: some View {
         Button(action: onStop) {
-            VStack(spacing: 8) {
-                ZStack {
-                    Circle()
-                        .stroke(dangerColor, lineWidth: 3)
-                        .frame(width: 72, height: 72)
-                    
-                    RoundedRectangle(cornerRadius: 4)
-                        .fill(dangerColor)
-                        .frame(width: 24, height: 24)
-                }
+            HStack(spacing: 8) {
+                Image(.recordFinish)
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundColor(.white)
                 
-                Text("Stop")
+                Text("Finish")
                     .font(.dmSansSemiBold(size: 14))
-                    .foregroundColor(dangerColor)
+                    .foregroundColor(.white)
             }
+            .frame(maxWidth: .infinity)
+            .frame(height: 50)
+            .background(
+                Capsule()
+                    .fill(darkColor)
+            )
         }
     }
 }

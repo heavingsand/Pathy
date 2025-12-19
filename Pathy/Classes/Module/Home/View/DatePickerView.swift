@@ -9,8 +9,8 @@ import SwiftUI
 import UIKit
 
 /// 日期选择器SwiftUI视图
-struct BUDDatePickerView: View {
-    @ObservedObject var viewModel: BUDDatePickerViewModel
+struct DatePickerView: View {
+    @ObservedObject var viewModel: DatePickerViewModel
     
     /// 关闭回调
     var onDismiss: (() -> Void)?
@@ -169,8 +169,8 @@ class BUDDatePickerController: UIViewController {
     
     // MARK: - Properties
     
-    private let viewModel: BUDDatePickerViewModel
-    private var hostingController: UIHostingController<BUDDatePickerView>?
+    private let viewModel: DatePickerViewModel
+    private var hostingController: UIHostingController<DatePickerView>?
     
     /// 日期选择完成回调
     var onDateSelected: ((Date) -> Void)?
@@ -197,7 +197,7 @@ class BUDDatePickerController: UIViewController {
     // MARK: - Initialization
     
     init(initialDate: Date = Date()) {
-        self.viewModel = BUDDatePickerViewModel(initialDate: initialDate)
+        self.viewModel = DatePickerViewModel(initialDate: initialDate)
         super.init(nibName: nil, bundle: nil)
         modalPresentationStyle = .overFullScreen
         modalTransitionStyle = .coverVertical
@@ -263,7 +263,7 @@ class BUDDatePickerController: UIViewController {
         view.addSubview(containerView)
         
         // 创建SwiftUI视图
-        let datePickerView = BUDDatePickerView(
+        let datePickerView = DatePickerView(
             viewModel: viewModel,
             onDismiss: { [weak self] in
                 self?.handleDismiss()
@@ -335,5 +335,5 @@ class BUDDatePickerController: UIViewController {
 // MARK: - Preview
 
 #Preview {
-    BUDDatePickerView(viewModel: BUDDatePickerViewModel())
+    DatePickerView(viewModel: DatePickerViewModel())
 }

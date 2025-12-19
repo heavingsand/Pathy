@@ -54,6 +54,19 @@ struct MapBottomPanelView: View {
     // MARK: - Body
     
     var body: some View {
+        if trackingState.isActive {
+            // 追踪中或暂停状态 - 不显示地图，只显示统计和控制
+            trackingContent
+        } else {
+            // 空闲状态 - 显示统计卡片和控制卡片
+            idleContent
+        }
+    }
+    
+    // MARK: - Idle Content
+    
+    /// 空闲状态内容
+    private var idleContent: some View {
         VStack(spacing: 0) {
             Spacer()
             
@@ -79,6 +92,34 @@ struct MapBottomPanelView: View {
                 onStop: onStop
             )
         }
+    }
+    
+    // MARK: - Tracking Content
+    
+    /// 追踪中/暂停状态内容
+    private var trackingContent: some View {
+        VStack(spacing: 0) {
+            // 全屏统计视图
+            TrackingStatsView(
+                duration: duration,
+                distance: distance,
+                averageSpeed: averageSpeed,
+                useMiles: useMiles
+            )
+            
+            Spacer()
+            
+            // 控制卡片
+            MapControlCardView(
+                trackingState: trackingState,
+                locationState: locationState,
+                onStart: onStart,
+                onPause: onPause,
+                onResume: onResume,
+                onStop: onStop
+            )
+        }
+        .background(Color.white)
     }
 }
 

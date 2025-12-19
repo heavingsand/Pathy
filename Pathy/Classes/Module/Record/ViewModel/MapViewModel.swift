@@ -37,11 +37,39 @@ final class MapViewModel: ObservableObject {
     
     // MARK: - Properties
     
-    /// 行程名称
-    let tripName: String = "Lunch Drive"
+    /// 行程名称（根据当前时间自动生成）
+    var tripName: String {
+        return Self.generateTripName()
+    }
     
     /// 是否使用英里
     let useMiles: Bool = true
+    
+    // MARK: - Static Methods
+    
+    /// 根据当前时间生成行程名称
+    static func generateTripName() -> String {
+        let hour = Calendar.current.component(.hour, from: Date())
+        
+        switch hour {
+        case 5...7:
+            return "Early morning drive"
+        case 8...10:
+            return "Morning drive"
+        case 11...13:
+            return "Midday drive"
+        case 14...16:
+            return "Afternoon drive"
+        case 17...18:
+            return "Evening drive"
+        case 19...21:
+            return "Night drive"
+        case 22...23:
+            return "Late night drive"
+        default: // 0...4
+            return "Midnight drive"
+        }
+    }
     
     /// 定位管理器
     private let locationManager = LocationManager.shared

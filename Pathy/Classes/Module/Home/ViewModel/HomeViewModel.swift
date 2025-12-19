@@ -9,18 +9,24 @@ import Foundation
 import Combine
 
 /// 首页的ViewModel
-class BUDHomeViewModel {
+class HomeViewModel {
     
     // MARK: - Published Properties
     
     /// 周日历ViewModel
-    let weekCalendarViewModel: BUDWeekCalendarViewModel
+    let weekCalendarViewModel: WeekCalendarViewModel
     
     /// 是否显示空状态
     @Published var isEmptyState: Bool = true
     
     /// 当前选中的日期
     @Published var selectedDate: Date = Date()
+    
+    /// 活动记录列表
+    @Published var activityRecords: [ActivityRecordViewModel] = []
+    
+    /// 是否使用英里
+    let useMiles: Bool = true
     
     // MARK: - Private Properties
     
@@ -29,7 +35,7 @@ class BUDHomeViewModel {
     // MARK: - Initialization
     
     init() {
-        weekCalendarViewModel = BUDWeekCalendarViewModel()
+        weekCalendarViewModel = WeekCalendarViewModel()
         setupBindings()
     }
     
@@ -59,14 +65,39 @@ class BUDHomeViewModel {
     
     /// 加载指定日期的数据
     func loadDataForDate(_ date: Date) {
-        // TODO: 根据日期加载对应的记录数据
-        // 这里暂时保持空状态
-        isEmptyState = true
+        do {
+            let records = try ActivityRecordService.shared.getRecords(for: date)
+            activityRecords = records.map { ActivityRecordViewModel(from: $0) }
+            isEmptyState = activityRecords.isEmpty
+            BUDLog("Loaded \(records.count) records for \(date)")
+        } catch {
+            BUDLog("Failed to load records: \(error)")
+            activityRecords = []
+            isEmptyState = true
+        }
+    }
+    
+    /// 刷新当前日期的数据
+    func refreshData() {
+        loadDataForDate(selectedDate)
+    }
+    
+    /// 删除活动记录
+    /// - Parameter id: 记录ID
+    func deleteRecord(id: String) {
+        do {
+            try ActivityRecordService.shared.delete(by: id)
+            // 刷新列表
+            refreshData()
+            BUDLog("Deleted record: \(id)")
+        } catch {
+            BUDLog("Failed to delete record: \(error)")
+        }
     }
     
     /// 添加新记录
     func addNewRecord() {
-        // TODO: 实现添加新记录的逻辑
+        // 跳转到地图页面进行记录
     }
 }
 

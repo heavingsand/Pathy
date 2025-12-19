@@ -25,6 +25,11 @@ enum TrackingState {
     var isRunning: Bool {
         return self == .tracking
     }
+    
+    /// 是否处于活动状态（追踪或暂停）
+    var isActive: Bool {
+        return self == .tracking || self == .paused
+    }
 }
 
 // MARK: - 定位状态
@@ -39,6 +44,102 @@ enum LocationServiceState {
     /// 是否可用
     var isAvailable: Bool {
         return self == .available
+    }
+}
+
+// MARK: - 追踪统计视图（追踪中/暂停时的全屏统计）
+
+/// 追踪中的统计显示视图 - 显示时间、距离、平均速度（垂直布局）
+struct TrackingStatsView: View {
+    
+    // MARK: - Properties
+    
+    /// 追踪时间（秒）
+    let duration: TimeInterval
+    
+    /// 距离（米）
+    let distance: Double
+    
+    /// 平均速度（米/秒）
+    let averageSpeed: Double
+    
+    /// 是否使用英里
+    let useMiles: Bool
+    
+    // MARK: - Body
+    
+    var body: some View {
+        VStack(spacing: 0) {
+            // 时间 - 最大字体
+            Text(formattedDuration)
+                .font(.avenirHeavy(68))
+                .foregroundColor(.black)
+                .padding(.top, kNavigationBarHeight)
+            
+            Spacer()
+            
+            // 距离 - 中等大字体
+            VStack(spacing: -20) {
+                Text(formattedDistance)
+                    .font(.avenirHeavy(118))
+                    .foregroundColor(.black)
+                    .minimumScaleFactor(0.5)
+                    .lineLimit(1)
+                
+                Text(useMiles ? "Distance (mi)" : "Distance (km)")
+                    .font(.avenirHeavy(20))
+                    .foregroundColor(Color(hex: "#717171"))
+            }
+            
+            Spacer()
+            
+            // 平均速度
+            VStack(spacing: -20) {
+                Text(formattedAverageSpeed)
+                    .font(.avenirBlack(96))
+                    .foregroundColor(.black)
+                
+                Text(useMiles ? "Avg.speed (mph)" : "Avg.speed (km/h)")
+                    .font(.avenirHeavy(20))
+                    .foregroundColor(Color(hex: "#717171"))
+            }
+            .padding(.bottom, 40)
+        }
+        .frame(maxWidth: .infinity)
+    }
+    
+    // MARK: - Formatted Values
+    
+    /// 格式化时长
+    private var formattedDuration: String {
+        let hours = Int(duration) / 3600
+        let minutes = (Int(duration) % 3600) / 60
+        let seconds = Int(duration) % 60
+        return String(format: "%02d:%02d:%02d", hours, minutes, seconds)
+    }
+    
+    /// 格式化距离
+    private var formattedDistance: String {
+        if useMiles {
+            let miles = distance / 1609.34
+            return String(format: "%.2f", miles)
+        } else {
+            let km = distance / 1000.0
+            return String(format: "%.2f", km)
+        }
+    }
+    
+    /// 格式化平均速度
+    private var formattedAverageSpeed: String {
+        guard averageSpeed > 0 else { return "-.-" }
+        
+        if useMiles {
+            let mph = averageSpeed * 2.237
+            return String(format: "%.1f", mph)
+        } else {
+            let kmh = averageSpeed * 3.6
+            return String(format: "%.1f", kmh)
+        }
     }
 }
 
@@ -228,5 +329,15 @@ struct MapStatsCardView: View {
         Spacer()
     }
     .background(Color.gray.opacity(0.2))
+}
+
+#Preview("Tracking Stats") {
+    TrackingStatsView(
+        duration: 0,
+        distance: 0,
+        averageSpeed: 0,
+        useMiles: true
+    )
+    .background(Color.white)
 }
 

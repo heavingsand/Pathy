@@ -9,7 +9,7 @@ import Foundation
 import Combine
 
 /// 日期选择器的ViewModel
-class BUDDatePickerViewModel: ObservableObject {
+class DatePickerViewModel: ObservableObject {
     
     // MARK: - Published Properties
     

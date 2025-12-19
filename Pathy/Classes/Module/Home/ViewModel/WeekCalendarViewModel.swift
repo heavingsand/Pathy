@@ -36,7 +36,7 @@ struct BUDWeekData: Identifiable, Equatable {
 }
 
 /// 周日历的ViewModel
-class BUDWeekCalendarViewModel: ObservableObject {
+class WeekCalendarViewModel: ObservableObject {
     
     // MARK: - Published Properties
     
