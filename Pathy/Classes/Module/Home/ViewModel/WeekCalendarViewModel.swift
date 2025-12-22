@@ -144,10 +144,17 @@ class WeekCalendarViewModel: ObservableObject {
         let targetWeekStart = getWeekStartDate(for: date)
         let todayWeekStart = getWeekStartDate(for: today)
         
-        // 生成过去10周和当前周的数据
+        // 计算从目标周到今天所在周的周数差
+        let weeksToToday = calendar.dateComponents([.weekOfYear], from: targetWeekStart, to: todayWeekStart).weekOfYear ?? 0
+        
+        // 生成过去10周 + 目标周到今天所在周的所有数据
         var allWeeks: [BUDWeekData] = []
         
-        for i in stride(from: -10, through: 0, by: 1) {
+        // 从目标周往前10周开始，一直生成到今天所在的周
+        let startOffset = -10
+        let endOffset = max(0, weeksToToday)  // 确保至少包含目标周本身
+        
+        for i in stride(from: startOffset, through: endOffset, by: 1) {
             if let weekStart = calendar.date(byAdding: .weekOfYear, value: i, to: targetWeekStart) {
                 // 不生成未来的周
                 if weekStart <= todayWeekStart {
@@ -159,7 +166,7 @@ class WeekCalendarViewModel: ObservableObject {
         
         weeks = allWeeks
         
-        // 设置当前周索引为最后一个（最新的周）
+        // 设置当前周索引为目标周
         if let index = weeks.firstIndex(where: { calendar.isDate($0.weekStartDate, inSameDayAs: targetWeekStart) }) {
             currentWeekIndex = index
         } else {
