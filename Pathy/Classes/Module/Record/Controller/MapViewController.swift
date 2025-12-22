@@ -79,6 +79,23 @@ final class MapViewController: BaseViewController {
         return button
     }()
     
+    #if DEBUG
+    /// 测试按钮（仅DEBUG模式显示）
+    private lazy var testButton: UIButton = {
+        let button = UIButton(type: .system)
+        button.setImage(UIImage(systemName: "waveform.path.ecg"), for: .normal)
+        button.tintColor = UIColor(hexString: "#FF680A")
+        button.backgroundColor = UIColor.white.withAlphaComponent(0.9)
+        button.layer.cornerRadius = 20
+        button.layer.shadowColor = UIColor.black.cgColor
+        button.layer.shadowOffset = CGSize(width: 0, height: 2)
+        button.layer.shadowRadius = 4
+        button.layer.shadowOpacity = 0.1
+        button.addTarget(self, action: #selector(handleTestTapped), for: .touchUpInside)
+        return button
+    }()
+    #endif
+    
     // MARK: - Life Cycle
     
     override func viewDidLoad() {
@@ -122,6 +139,18 @@ final class MapViewController: BaseViewController {
             make.trailing.equalToSuperview().offset(-16)
             make.width.height.equalTo(40)
         }
+        
+        #if DEBUG
+        // 添加测试按钮（仅DEBUG模式，悬浮在最顶层）
+        view.addSubview(testButton)
+        testButton.snp.makeConstraints { make in
+            make.bottom.equalTo(view.safeAreaLayoutGuide.snp.bottom).offset(-300)
+            make.trailing.equalToSuperview().offset(-16)
+            make.width.height.equalTo(40)
+        }
+        // 确保测试按钮始终在最顶层
+        view.bringSubviewToFront(testButton)
+        #endif
     }
     
     /// 更新底部面板高度（根据追踪状态）
@@ -142,7 +171,14 @@ final class MapViewController: BaseViewController {
             self.backButton.alpha = isTracking ? 0 : 1
             self.locationButton.alpha = isTracking ? 0 : 1
             
+            // 测试按钮始终可见，不隐藏
+            
             self.view.layoutIfNeeded()
+            
+            #if DEBUG
+            // 确保测试按钮始终在最顶层
+            self.view.bringSubviewToFront(self.testButton)
+            #endif
         }
     }
     
@@ -236,6 +272,8 @@ final class MapViewController: BaseViewController {
         }
     }
     
+    
+    
     private func handleStart() {
         viewModel.startTracking()
         
@@ -322,7 +360,7 @@ final class MapViewController: BaseViewController {
     /// 跳转到保存活动页面
     private func navigateToSaveActivity() {
         // 先导出轨迹图片
-        mapView.exportAsImage { [weak self] image in
+        mapView.exportSquareImage { [weak self] image in
             guard let self = self else { return }
             
             // 创建活动数据
@@ -362,4 +400,76 @@ final class MapViewController: BaseViewController {
         
         present(alert, animated: true)
     }
+}
+
+// MARK: - Testing
+
+extension MapViewController {
+    
+    #if DEBUG
+    @objc private func handleTestTapped() {
+        // 生成测试路线
+        let testSegments = mapView.generateTestTrack()
+        
+        // 显示测试路线
+        mapView.updateTrack(segments: testSegments, animated: true)
+        
+        // 延迟确保路线渲染完成后导出
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            guard let self = self else { return }
+            
+            ToastView.showActivity()
+            
+            // 导出正方形图片
+            self.mapView.exportSquareImage { [weak self] image in
+                guard let self = self else { return }
+                
+                // 计算测试数据
+                var totalDistance: Double = 0
+                for segment in testSegments {
+                    for i in 1..<segment.count {
+                        let from = CLLocation(latitude: segment[i-1].latitude, longitude: segment[i-1].longitude)
+                        let to = CLLocation(latitude: segment[i].latitude, longitude: segment[i].longitude)
+                        totalDistance += from.distance(from: to)
+                    }
+                }
+                let duration = totalDistance / 10.0 // 假设平均10米/秒
+                let averageSpeed = duration > 0 ? totalDistance / duration : 0
+                
+                // 保存图片
+                var imageName = ""
+                if let image = image {
+                    imageName = ActivityRecord.saveTrackImage(image) ?? ""
+                }
+                
+                // 创建活动记录
+                let record = ActivityRecord(
+                    title: self.viewModel.tripName,
+                    notes: "Test track generated for debugging",
+                    duration: duration,
+                    distance: totalDistance,
+                    averageSpeed: averageSpeed,
+                    trackImageName: imageName,
+                    trackSegments: testSegments
+                )
+                
+                // 保存到数据库
+                do {
+                    try ActivityRecordService.shared.save(record)
+                    BUDLog("Test activity saved successfully: \(record.id)")
+                    ToastView.hidden()
+                    ToastView.show(with: "Test track saved!")
+                    
+                    // 清除地图上的测试路线
+                    self.mapView.clearTrack()
+                } catch {
+                    BUDLog("Failed to save test activity: \(error)")
+                    ToastView.hidden()
+                    ToastView.show(with: "Failed to save test track")
+                }
+            }
+        }
+    }
+    #endif
+    
 }

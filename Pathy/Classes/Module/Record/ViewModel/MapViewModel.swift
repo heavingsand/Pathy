@@ -265,5 +265,32 @@ final class MapViewModel: ObservableObject {
     var hasTrackData: Bool {
         return !trackSegments.flatMap { $0 }.isEmpty
     }
+    
+    #if DEBUG
+    // MARK: - Debug Methods
+    
+    /// 设置测试轨迹数据（仅用于测试）
+    func setTestTrackSegments(_ segments: [[CLLocationCoordinate2D]]) {
+        self.trackSegments = segments
+        
+        // 计算测试轨迹的总距离
+        var totalDistance: Double = 0
+        for segment in segments {
+            for i in 1..<segment.count {
+                let from = CLLocation(latitude: segment[i-1].latitude, longitude: segment[i-1].longitude)
+                let to = CLLocation(latitude: segment[i].latitude, longitude: segment[i].longitude)
+                totalDistance += from.distance(from: to)
+            }
+        }
+        self.distance = totalDistance
+        
+        // 设置一个模拟时长
+        self.duration = totalDistance / 10.0 // 假设平均10米/秒
+        self.averageSpeed = duration > 0 ? distance / duration : 0
+        
+        // 更新状态为已停止（方便测试导出）
+        self.trackingState = .stopped
+    }
+    #endif
 }
 

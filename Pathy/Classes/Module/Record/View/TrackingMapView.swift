@@ -28,10 +28,10 @@ struct TrackingMapConfig {
     
     /// 默认配置
     static let `default` = TrackingMapConfig(
-        routeStartColor: UIColor(hexString: "#6366F1"),  // 紫蓝色
-        routeEndColor: UIColor(hexString: "#8B5CF6"),    // 紫色
+        routeStartColor: UIColor(hexString: "#FF680A"),  // 橙色
+        routeEndColor: UIColor(hexString: "#FE9E19"),    // 金黄色
         routeWidth: 6.0,
-        shadowColor: UIColor(hexString: "#6366F1", alpha: 0.3),
+        shadowColor: UIColor(hexString: "#FF680A", alpha: 0.3),
         shadowOffset: 4.0,
         mapPadding: UIEdgeInsets(top: 80, left: 40, bottom: 300, right: 40)
     )
@@ -308,6 +308,63 @@ final class TrackingMapView: UIView {
         centerTo(location.coordinate, animated: animated)
     }
     
+    // MARK: - Public Methods - 测试
+    
+    /// 生成测试路线（基于指定位置生成一条模拟路线）
+    /// - Parameters:
+    ///   - center: 中心位置，默认使用当前用户位置
+    ///   - pointCount: 路线点数量，默认50个点
+    /// - Returns: 生成的测试路线坐标数组
+    func generateTestTrack(center: CLLocationCoordinate2D? = nil, pointCount: Int = 50) -> [[CLLocationCoordinate2D]] {
+        // 获取中心点
+        let centerCoord: CLLocationCoordinate2D
+        if let center = center {
+            centerCoord = center
+        } else if let location = LocationManager.shared.currentLocation {
+            centerCoord = location.coordinate
+        } else {
+            // 默认位置（旧金山）
+            centerCoord = CLLocationCoordinate2D(latitude: 37.3861, longitude: -122.0839)
+        }
+        
+        // 生成一条蜿蜒的测试路线
+        var points: [CLLocationCoordinate2D] = []
+        
+        // 基础参数
+        let baseRadius: Double = 0.003 // 约300米半径
+        let startAngle: Double = 0
+        
+        for i in 0..<pointCount {
+            let progress = Double(i) / Double(pointCount - 1)
+            
+            // 螺旋形路线 + 随机扰动
+            let angle = startAngle + progress * 3 * .pi // 1.5圈
+            let radius = baseRadius * (0.3 + progress * 0.7) // 从小到大的螺旋
+            
+            // 添加一些随机扰动使路线更自然
+            let randomOffset = Double.random(in: -0.0002...0.0002)
+            
+            let lat = centerCoord.latitude + radius * sin(angle) + randomOffset
+            let lon = centerCoord.longitude + radius * cos(angle) + randomOffset
+            
+            points.append(CLLocationCoordinate2D(latitude: lat, longitude: lon))
+        }
+        
+        return [points]
+    }
+    
+    /// 显示测试路线并自动缩放
+    /// - Parameter center: 中心位置，默认使用当前用户位置
+    func showTestTrack(center: CLLocationCoordinate2D? = nil) {
+        let testSegments = generateTestTrack(center: center)
+        updateTrack(segments: testSegments, animated: true)
+        
+        // 延迟一点确保图层已添加
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+            self?.zoomToFitTrack(animated: true)
+        }
+    }
+    
     // MARK: - Public Methods - 截图
     
     /// 导出地图为图片
@@ -354,6 +411,262 @@ final class TrackingMapView: UIView {
         }
     }
     
+    /// 导出正方形地图图片，完整展示轨迹并保留边距
+    /// - Parameters:
+    ///   - sideLength: 正方形边长（像素），默认1080
+    ///   - padding: 轨迹距离图片边缘的边距比例（0-0.5），默认0.1（即10%）
+    ///   - completion: 完成回调，返回UIImage
+    func exportSquareImage(sideLength: CGFloat = 1080, padding: CGFloat = 0.1, completion: @escaping (UIImage?) -> Void) {
+        var allPoints = trackSegments.flatMap { $0 }
+        
+        // 如果没有轨迹数据，使用用户当前位置作为默认点
+        let useDefaultLocation = allPoints.count < 2
+        if useDefaultLocation {
+            if let currentLocation = LocationManager.shared.currentLocation {
+                // 使用当前位置生成一个小范围的两点（确保可以绘制）
+                let center = currentLocation.coordinate
+                allPoints = [
+                    center,
+                    CLLocationCoordinate2D(latitude: center.latitude + 0.0001, longitude: center.longitude + 0.0001)
+                ]
+            } else {
+                // 没有位置数据，无法导出
+                completion(nil)
+                return
+            }
+        }
+        
+        // 计算轨迹的边界框
+        let bounds = calculateBoundingBox(for: allPoints)
+        
+        // 计算正方形区域（包含边距）
+        let squareCoordinateBounds = calculateSquareBounds(from: bounds, padding: padding)
+        
+        // 配置Snapshotter
+        let size = CGSize(width: sideLength, height: sideLength)
+        
+        // 计算相机位置
+        let zoomLevel: CGFloat = useDefaultLocation ? 15.0 : calculateZoomLevel(for: squareCoordinateBounds, targetSize: size)
+        let cameraOptions = CameraOptions(
+            center: squareCoordinateBounds.center,
+            padding: UIEdgeInsets(top: 0, left: 0, bottom: 0, right: 0),
+            zoom: zoomLevel
+        )
+        
+        let snapshotterOptions = MapSnapshotOptions(
+            size: size,
+            pixelRatio: UIScreen.main.scale,
+            glyphsRasterizationOptions: GlyphsRasterizationOptions(
+                rasterizationMode: .ideographsRasterizedLocally
+            )
+        )
+        
+        let snapshotter = Snapshotter(options: snapshotterOptions)
+        snapshotter.styleURI = .streets
+        snapshotter.setCamera(to: cameraOptions)
+        
+        // 保持对snapshotter的引用，防止被释放
+        self.currentSnapshotter = snapshotter
+        
+        // 等待样式加载完成
+        snapshotter.onStyleLoaded.observeNext { [weak self] _ in
+            guard let self = self else {
+                completion(nil)
+                return
+            }
+            
+            // 添加轨迹图层到snapshotter
+            if useDefaultLocation {
+                // 只添加位置标记点
+                self.addLocationMarkerToSnapshotter(snapshotter, at: allPoints[0])
+            } else {
+                self.addTrackLayersToSnapshotter(snapshotter)
+            }
+            
+            // 生成快照
+            snapshotter.start(overlayHandler: nil) { [weak self] result in
+                guard let strongSelf = self else { return }
+                
+                strongSelf.currentSnapshotter = nil
+                switch result {
+                case .success(let image):
+                    completion(image)
+                case .failure(let error):
+                    print("Snapshot failed: \(error)")
+                    completion(nil)
+                }
+            }
+        }.store(in: &cancellables)
+    }
+    
+    /// 当前的Snapshotter实例（保持引用防止被释放）
+    private var currentSnapshotter: Snapshotter?
+    
+    /// 计算坐标点的边界框
+    private func calculateBoundingBox(for coordinates: [CLLocationCoordinate2D]) -> CoordinateBounds {
+        var minLat = coordinates[0].latitude
+        var maxLat = coordinates[0].latitude
+        var minLon = coordinates[0].longitude
+        var maxLon = coordinates[0].longitude
+        
+        for coord in coordinates {
+            minLat = min(minLat, coord.latitude)
+            maxLat = max(maxLat, coord.latitude)
+            minLon = min(minLon, coord.longitude)
+            maxLon = max(maxLon, coord.longitude)
+        }
+        
+        return CoordinateBounds(
+            southwest: CLLocationCoordinate2D(latitude: minLat, longitude: minLon),
+            northeast: CLLocationCoordinate2D(latitude: maxLat, longitude: maxLon)
+        )
+    }
+    
+    /// 将边界框扩展为正方形（以中心点为基准，取较长边）
+    private func calculateSquareBounds(from bounds: CoordinateBounds, padding: CGFloat) -> CoordinateBounds {
+        let center = bounds.center
+        
+        // 计算经纬度跨度
+        let latSpan = bounds.northeast.latitude - bounds.southwest.latitude
+        let lonSpan = bounds.northeast.longitude - bounds.southwest.longitude
+        
+        // 考虑纬度对经度距离的影响（简化计算）
+        let latRadians = center.latitude * .pi / 180
+        let lonSpanAdjusted = lonSpan * cos(latRadians)
+        
+        // 取较大的跨度作为正方形边长
+        let maxSpan = max(latSpan, lonSpanAdjusted)
+        
+        // 添加边距
+        let paddedSpan = maxSpan * (1 + padding * 2)
+        
+        // 计算正方形边界
+        let halfLatSpan = paddedSpan / 2
+        let halfLonSpan = halfLatSpan / cos(latRadians)
+        
+        return CoordinateBounds(
+            southwest: CLLocationCoordinate2D(
+                latitude: center.latitude - halfLatSpan,
+                longitude: center.longitude - halfLonSpan
+            ),
+            northeast: CLLocationCoordinate2D(
+                latitude: center.latitude + halfLatSpan,
+                longitude: center.longitude + halfLonSpan
+            )
+        )
+    }
+    
+    /// 计算适合显示指定边界的缩放级别
+    private func calculateZoomLevel(for bounds: CoordinateBounds, targetSize: CGSize) -> CGFloat {
+        let latSpan = bounds.northeast.latitude - bounds.southwest.latitude
+        let lonSpan = bounds.northeast.longitude - bounds.southwest.longitude
+        
+        // 计算适合的缩放级别
+        let latZoom = log2(360.0 / latSpan)
+        let lonZoom = log2(360.0 / lonSpan)
+        
+        // 取较小的缩放级别，确保边界完全可见
+        // 注意：padding 已经在 calculateSquareBounds 中应用了，这里不需要额外减小
+        let zoom = min(latZoom, lonZoom)
+        
+        return max(0, min(zoom, 15)) // 限制在有效范围内
+    }
+    
+    /// 向Snapshotter添加单个位置标记（无轨迹时使用）
+    private func addLocationMarkerToSnapshotter(_ snapshotter: Snapshotter, at coordinate: CLLocationCoordinate2D) {
+        // 添加位置标记
+        var source = GeoJSONSource(id: "snapshot-location-source")
+        source.data = .feature(Feature(geometry: .point(Point(coordinate))))
+        try? snapshotter.addSource(source)
+        
+        // 创建位置标记图片
+        if let locationImage = createMarkerImage(color: config.routeEndColor, size: 28) {
+            try? snapshotter.addImage(locationImage, id: "snapshot-location-marker")
+        }
+        
+        var layer = SymbolLayer(id: "snapshot-location-layer", source: "snapshot-location-source")
+        layer.iconImage = .constant(.name("snapshot-location-marker"))
+        layer.iconAllowOverlap = .constant(true)
+        try? snapshotter.addLayer(layer)
+    }
+    
+    /// 向Snapshotter添加轨迹图层
+    private func addTrackLayersToSnapshotter(_ snapshotter: Snapshotter) {
+        let allPoints = trackSegments.flatMap { $0 }
+        guard allPoints.count >= 2 else { return }
+        
+        // 创建路线
+        let combinedLine = LineString(allPoints)
+        let geoJSON = Feature(geometry: .lineString(combinedLine))
+        
+        // 添加路线源
+        var source = GeoJSONSource(id: "snapshot-route-source")
+        source.data = .feature(geoJSON)
+        source.lineMetrics = true
+        try? snapshotter.addSource(source)
+        
+        // 添加阴影图层
+        var shadowLayer = LineLayer(id: "snapshot-route-shadow", source: "snapshot-route-source")
+        shadowLayer.lineColor = .constant(StyleColor(config.shadowColor))
+        shadowLayer.lineWidth = .constant(config.routeWidth + config.shadowOffset)
+        shadowLayer.lineCap = .constant(.round)
+        shadowLayer.lineJoin = .constant(.round)
+        shadowLayer.lineBlur = .constant(4.0)
+        shadowLayer.lineTranslate = .constant([0, config.shadowOffset])
+        try? snapshotter.addLayer(shadowLayer)
+        
+        // 添加路线图层
+        var routeLayer = LineLayer(id: "snapshot-route-line", source: "snapshot-route-source")
+        let routeStartColor = config.routeStartColor
+        let routeEndColor = config.routeEndColor
+        routeLayer.lineGradient = .expression(
+            Exp(.interpolate) {
+                Exp(.linear)
+                Exp(.lineProgress)
+                0.0
+                routeStartColor
+                1.0
+                routeEndColor
+            }
+        )
+        routeLayer.lineWidth = .constant(config.routeWidth)
+        routeLayer.lineCap = .constant(.round)
+        routeLayer.lineJoin = .constant(.round)
+        try? snapshotter.addLayer(routeLayer)
+        
+        // 添加起点标记
+//        if let startPoint = allPoints.first {
+//            var startSource = GeoJSONSource(id: "snapshot-start-source")
+//            startSource.data = .feature(Feature(geometry: .point(Point(startPoint))))
+//            try? snapshotter.addSource(startSource)
+//            
+//            if let startImage = createMarkerImage(color: UIColor(hexString: "#22C55E"), size: 24) {
+//                try? snapshotter.addImage(startImage, id: "snapshot-start-marker")
+//            }
+//            
+//            var startLayer = SymbolLayer(id: "snapshot-start-layer", source: "snapshot-start-source")
+//            startLayer.iconImage = .constant(.name("snapshot-start-marker"))
+//            startLayer.iconAllowOverlap = .constant(true)
+//            try? snapshotter.addLayer(startLayer)
+//        }
+//        
+//        // 添加终点标记
+//        if let endPoint = allPoints.last, allPoints.count > 1 {
+//            var endSource = GeoJSONSource(id: "snapshot-end-source")
+//            endSource.data = .feature(Feature(geometry: .point(Point(endPoint))))
+//            try? snapshotter.addSource(endSource)
+//            
+//            if let endImage = createMarkerImage(color: UIColor(hexString: "#EF4444"), size: 24) {
+//                try? snapshotter.addImage(endImage, id: "snapshot-end-marker")
+//            }
+//            
+//            var endLayer = SymbolLayer(id: "snapshot-end-layer", source: "snapshot-end-source")
+//            endLayer.iconImage = .constant(.name("snapshot-end-marker"))
+//            endLayer.iconAllowOverlap = .constant(true)
+//            try? snapshotter.addLayer(endLayer)
+//        }
+    }
+    
     // MARK: - Private Methods - 图层更新
     
     private func updateRouteLayers() {
@@ -382,7 +695,7 @@ final class TrackingMapView: UIView {
         
         if mapView.mapboxMap.sourceExists(withId: SourceID.route) {
             // 更新现有源
-            try? mapView.mapboxMap.updateGeoJSONSource(withId: SourceID.route, geoJSON: .feature(geoJSON))
+            mapView.mapboxMap.updateGeoJSONSource(withId: SourceID.route, geoJSON: .feature(geoJSON))
         } else {
             // 创建新源
             var source = GeoJSONSource(id: SourceID.route)
@@ -413,15 +726,15 @@ final class TrackingMapView: UIView {
     private func addRouteLayer() {
         var routeLayer = LineLayer(id: LayerID.routeLine, source: SourceID.route)
         
-        // 渐变色
+        // 渐变色 - 橙色到金黄色
         routeLayer.lineGradient = .expression(
             Exp(.interpolate) {
                 Exp(.linear)
                 Exp(.lineProgress)
                 0.0
-                UIColor(hexString: "#6366F1") // 起始颜色
+                UIColor(hexString: "#FF680A") // 起始颜色 - 橙色
                 1.0
-                UIColor(hexString: "#EC4899") // 结束颜色
+                UIColor(hexString: "#FE9E19") // 结束颜色 - 金黄色
             }
         )
         
@@ -453,7 +766,7 @@ final class TrackingMapView: UIView {
         let feature = Feature(geometry: .point(Point(startPoint)))
         
         if mapView.mapboxMap.sourceExists(withId: SourceID.startPoint) {
-            try? mapView.mapboxMap.updateGeoJSONSource(withId: SourceID.startPoint, geoJSON: .feature(feature))
+            mapView.mapboxMap.updateGeoJSONSource(withId: SourceID.startPoint, geoJSON: .feature(feature))
         } else {
             var source = GeoJSONSource(id: SourceID.startPoint)
             source.data = .feature(feature)
@@ -481,7 +794,7 @@ final class TrackingMapView: UIView {
         let feature = Feature(geometry: .point(Point(endPoint)))
         
         if mapView.mapboxMap.sourceExists(withId: SourceID.endPoint) {
-            try? mapView.mapboxMap.updateGeoJSONSource(withId: SourceID.endPoint, geoJSON: .feature(feature))
+            mapView.mapboxMap.updateGeoJSONSource(withId: SourceID.endPoint, geoJSON: .feature(feature))
         } else {
             var source = GeoJSONSource(id: SourceID.endPoint)
             source.data = .feature(feature)
@@ -509,7 +822,7 @@ final class TrackingMapView: UIView {
         let featureCollection = FeatureCollection(features: features)
         
         if mapView.mapboxMap.sourceExists(withId: SourceID.pausePoints) {
-            try? mapView.mapboxMap.updateGeoJSONSource(withId: SourceID.pausePoints, geoJSON: .featureCollection(featureCollection))
+            mapView.mapboxMap.updateGeoJSONSource(withId: SourceID.pausePoints, geoJSON: .featureCollection(featureCollection))
         } else {
             var source = GeoJSONSource(id: SourceID.pausePoints)
             source.data = .featureCollection(featureCollection)
