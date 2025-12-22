@@ -490,7 +490,9 @@ final class TrackingMapView: UIView {
             pixelRatio: UIScreen.main.scale,
             glyphsRasterizationOptions: GlyphsRasterizationOptions(
                 rasterizationMode: .ideographsRasterizedLocally
-            )
+            ),
+            showsLogo: false,
+            showsAttribution: false
         )
         
         let snapshotter = Snapshotter(options: snapshotterOptions)
