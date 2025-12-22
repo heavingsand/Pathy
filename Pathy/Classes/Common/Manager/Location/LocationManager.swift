@@ -197,9 +197,13 @@ final class LocationManager: NSObject, ObservableObject {
         isPaused = true
         locationManager.stopUpdatingLocation()
         
-        // 创建新的轨迹段
-        trackSegments.append([])
-        lastRecordedLocation = nil
+        // 保存当前段的最后一个点，用于恢复时检查距离
+        // 不清空 lastRecordedLocation，这样恢复后可以正确计算距离
+        
+        // 只有当前段有数据时才创建新段
+        if let currentSegment = trackSegments.last, !currentSegment.isEmpty {
+            trackSegments.append([])
+        }
         
         BUDLog("Location tracking paused")
     }
@@ -306,24 +310,36 @@ extension LocationManager: CLLocationManagerDelegate {
     // MARK: - Private Methods
     
     private func recordTrackPoint(_ location: CLLocation) {
-        // 检查与上一个点的距离
-        if let lastLocation = lastRecordedLocation {
-            let distance = location.distance(from: lastLocation)
-            
-            // 过滤过于密集的点
-            guard distance >= minimumRecordDistance else { return }
-            
-            // 累加距离
-            totalDistance += distance
-        }
-        
         // 确保有当前段
         if trackSegments.isEmpty {
             trackSegments = [[]]
         }
         
-        // 添加到当前段
         let currentSegmentIndex = trackSegments.count - 1
+        
+        // 检查与上一个点的距离
+        if let lastLocation = lastRecordedLocation {
+            let distance = location.distance(from: lastLocation)
+            
+            // 过滤过于密集的点（距离小于阈值则跳过）
+            guard distance >= minimumRecordDistance else { return }
+            
+            // 累加距离（只在同一段内累加，跨段不累加）
+            if !trackSegments[currentSegmentIndex].isEmpty {
+                totalDistance += distance
+            }
+        } else if currentSegmentIndex > 0 {
+            // 新段的第一个点，检查与上一段最后一个点的距离
+            if let previousSegment = trackSegments[safe: currentSegmentIndex - 1],
+               let previousLastLocation = previousSegment.last {
+                let distance = location.distance(from: previousLastLocation)
+                
+                // 如果距离太近，跳过这个点
+                guard distance >= minimumRecordDistance else { return }
+            }
+        }
+        
+        // 添加到当前段
         trackSegments[currentSegmentIndex].append(location)
         lastRecordedLocation = location
     }

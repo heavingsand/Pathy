@@ -359,28 +359,25 @@ final class MapViewController: BaseViewController {
     
     /// 跳转到保存活动页面
     private func navigateToSaveActivity() {
-        // 先导出轨迹图片
-        mapView.exportSquareImage { [weak self] image in
-            guard let self = self else { return }
-            
-            // 创建活动数据
-            let activityData = ActivityData(
-                duration: self.viewModel.duration,
-                distance: self.viewModel.distance,
-                averageSpeed: self.viewModel.averageSpeed,
-                trackSegments: self.viewModel.trackSegments,
-                useMiles: self.viewModel.useMiles,
-                tripName: self.viewModel.tripName
-            )
-            
-            // 跳转到保存页面
-            let saveVC = SaveActivityViewController(activityData: activityData, trackImage: image)
-            saveVC.onSaveSuccess = { [weak self] in
-                self?.viewModel.resetTracking()
-            }
-            
-            self.navigationController?.pushViewController(saveVC, animated: true)
+        // 创建活动数据
+        let activityData = ActivityData(
+            duration: viewModel.duration,
+            distance: viewModel.distance,
+            averageSpeed: viewModel.averageSpeed,
+            trackSegments: viewModel.trackSegments,
+            useMiles: viewModel.useMiles,
+            tripName: viewModel.tripName
+        )
+        
+        // 跳转到保存页面，传入图片导出闭包
+        let saveVC = SaveActivityViewController(activityData: activityData) { [weak self] completion in
+            self?.mapView.exportSquareImage(sideLength: kScreenWidth, completion: completion)
         }
+        saveVC.onSaveSuccess = { [weak self] in
+            self?.viewModel.resetTracking()
+        }
+        
+        navigationController?.pushViewController(saveVC, animated: true)
     }
     
     // MARK: - Alerts
@@ -421,7 +418,7 @@ extension MapViewController {
             ToastView.showActivity()
             
             // 导出正方形图片
-            self.mapView.exportSquareImage { [weak self] image in
+            self.mapView.exportSquareImage(sideLength: kScreenWidth) { [weak self] image in
                 guard let self = self else { return }
                 
                 // 计算测试数据

@@ -27,17 +27,17 @@ final class SaveActivityViewController: BaseViewController {
     /// 活动数据
     private let activityData: ActivityData
     
-    /// 轨迹图片
-    private var trackImage: UIImage?
+    /// 图片导出闭包
+    private let exportImage: (@escaping (UIImage?) -> Void) -> Void
     
     /// 保存成功回调
     var onSaveSuccess: (() -> Void)?
     
     // MARK: - Initialization
     
-    init(activityData: ActivityData, trackImage: UIImage?) {
+    init(activityData: ActivityData, exportImage: @escaping (@escaping (UIImage?) -> Void) -> Void) {
         self.activityData = activityData
-        self.trackImage = trackImage
+        self.exportImage = exportImage
         super.init(nibName: nil, bundle: nil)
     }
     
@@ -130,35 +130,40 @@ final class SaveActivityViewController: BaseViewController {
         
         ToastView.showActivity()
         
-        // 保存图片
-        var imageName = ""
-        if let image = trackImage {
-            imageName = ActivityRecord.saveTrackImage(image) ?? ""
-        }
-        
-        // 创建活动记录
-        let record = ActivityRecord(
-            title: title,
-            notes: notes,
-            duration: activityData.duration,
-            distance: activityData.distance,
-            averageSpeed: activityData.averageSpeed,
-            trackImageName: imageName,
-            trackSegments: activityData.trackSegments
-        )
-        
-        // 保存到数据库
-        do {
-            try ActivityRecordService.shared.save(record)
-            BUDLog("Activity saved successfully: \(record.id)")
+        // 导出轨迹图片并保存
+        exportImage { [weak self] image in
+            guard let self = self else { return }
             
-            ToastView.hidden()
+            // 保存图片
+            var imageName = ""
+            if let image = image {
+                imageName = ActivityRecord.saveTrackImage(image) ?? ""
+            }
             
-            // 直接返回
-            finishAndReturn()
-        } catch {
-            BUDLog("Failed to save activity: \(error)")
-            ToastView.show(with: "Unable to save your activity. Please try again.")
+            // 创建活动记录
+            let record = ActivityRecord(
+                title: title,
+                notes: notes,
+                duration: self.activityData.duration,
+                distance: self.activityData.distance,
+                averageSpeed: self.activityData.averageSpeed,
+                trackImageName: imageName,
+                trackSegments: self.activityData.trackSegments
+            )
+            
+            // 保存到数据库
+            do {
+                try ActivityRecordService.shared.save(record)
+                BUDLog("Activity saved successfully: \(record.id)")
+                
+                ToastView.hidden()
+                
+                // 直接返回
+                self.finishAndReturn()
+            } catch {
+                BUDLog("Failed to save activity: \(error)")
+                ToastView.show(with: "Unable to save your activity. Please try again.")
+            }
         }
     }
     

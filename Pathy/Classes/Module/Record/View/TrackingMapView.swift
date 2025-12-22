@@ -30,9 +30,9 @@ struct TrackingMapConfig {
     static let `default` = TrackingMapConfig(
         routeStartColor: UIColor(hexString: "#FF680A"),  // 橙色
         routeEndColor: UIColor(hexString: "#FE9E19"),    // 金黄色
-        routeWidth: 6.0,
+        routeWidth: 3.0,
         shadowColor: UIColor(hexString: "#FF680A", alpha: 0.3),
-        shadowOffset: 4.0,
+        shadowOffset: 1.0,
         mapPadding: UIEdgeInsets(top: 80, left: 40, bottom: 300, right: 40)
     )
 }
@@ -231,14 +231,46 @@ final class TrackingMapView: UIView {
         }
         
         let lastIndex = trackSegments.count - 1
+        
+        // 检查是否与当前段的最后一个点相同（或非常接近）
+        if let lastPoint = trackSegments[lastIndex].last {
+            if isCoordinateEqual(coordinate, lastPoint) {
+                return // 跳过重复点
+            }
+        }
+        
+        // 如果当前段为空，检查是否与上一段的最后一个点相同
+        if trackSegments[lastIndex].isEmpty, lastIndex > 0 {
+            if let previousLastPoint = trackSegments[lastIndex - 1].last {
+                if isCoordinateEqual(coordinate, previousLastPoint) {
+                    return // 跳过重复点
+                }
+            }
+        }
+        
         trackSegments[lastIndex].append(coordinate)
         
         updateRouteLayers()
         updateEndPointLayer()
     }
     
+    /// 检查两个坐标是否相同（或非常接近，距离小于1米）
+    private func isCoordinateEqual(_ coord1: CLLocationCoordinate2D, _ coord2: CLLocationCoordinate2D) -> Bool {
+        // 使用简单的距离阈值判断（约1米）
+        let latDiff = abs(coord1.latitude - coord2.latitude)
+        let lonDiff = abs(coord1.longitude - coord2.longitude)
+        // 1米约等于 0.00001 度（在赤道附近）
+        let threshold: Double = 0.00001
+        return latDiff < threshold && lonDiff < threshold
+    }
+    
     /// 开始新的轨迹段（暂停恢复后）
     func startNewSegment() {
+        // 如果最后一段为空，不创建新段
+        if let lastSegment = trackSegments.last, lastSegment.isEmpty {
+            return
+        }
+        
         // 记录暂停点
         if let lastSegment = trackSegments.last, let lastPoint = lastSegment.last {
             pausePoints.append(lastPoint)
