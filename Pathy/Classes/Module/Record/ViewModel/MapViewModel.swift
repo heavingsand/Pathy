@@ -29,6 +29,9 @@ final class MapViewModel: ObservableObject {
     /// 平均速度（米/秒）
     @Published private(set) var averageSpeed: Double = 0
     
+    /// 当前速度（米/秒）- 实时速度
+    @Published private(set) var currentSpeed: Double = 0
+    
     /// 当前位置
     @Published private(set) var currentLocation: CLLocation?
     
@@ -44,6 +47,12 @@ final class MapViewModel: ObservableObject {
     
     /// 是否使用英里
     let useMiles: Bool = true
+    
+    /// 当前活动类型
+    var activityType: ActivityType {
+        get { locationManager.activityType }
+        set { locationManager.setActivityType(newValue) }
+    }
     
     // MARK: - Static Methods
     
@@ -122,6 +131,14 @@ final class MapViewModel: ObservableObject {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] segments in
                 self?.trackSegments = segments.map { $0.map { $0.coordinate } }
+            }
+            .store(in: &cancellables)
+        
+        // 监听实时速度变化
+        locationManager.$currentSpeed
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] speed in
+                self?.currentSpeed = speed
             }
             .store(in: &cancellables)
     }

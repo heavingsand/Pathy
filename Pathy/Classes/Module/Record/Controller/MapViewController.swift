@@ -24,77 +24,8 @@ final class MapViewController: BaseViewController {
     /// 是否已完成初始定位
     private var hasInitialLocationCentered = false
     
-    // MARK: - UI Components
-    
-    /// 地图视图
-    private lazy var mapView: TrackingMapView = {
-        let view = TrackingMapView()
-        view.showsUserLocation = true
-        view.onMapLoaded = { [weak self] in
-            self?.handleMapLoaded()
-        }
-        return view
-    }()
-    
-    /// 底部面板视图
-    private lazy var bottomPanelView: MapBottomPanelHostingView = {
-        let view = MapBottomPanelHostingView()
-        view.tripName = viewModel.tripName
-        view.useMiles = viewModel.useMiles
-        view.onStart = { [weak self] in self?.handleStart() }
-        view.onPause = { [weak self] in self?.handlePause() }
-        view.onResume = { [weak self] in self?.handleResume() }
-        view.onStop = { [weak self] in self?.handleStop() }
-        view.onOpenSettings = { [weak self] in self?.handleOpenSettings() }
-        return view
-    }()
-    
-    /// 返回按钮
-    private lazy var backButton: UIButton = {
-        let button = UIButton(type: .system)
-        button.setImage(UIImage(systemName: "chevron.left"), for: .normal)
-        button.tintColor = .darkGray
-        button.backgroundColor = UIColor.white.withAlphaComponent(0.9)
-        button.layer.cornerRadius = 20
-        button.layer.shadowColor = UIColor.black.cgColor
-        button.layer.shadowOffset = CGSize(width: 0, height: 2)
-        button.layer.shadowRadius = 4
-        button.layer.shadowOpacity = 0.1
-        button.addTarget(self, action: #selector(handleBackTapped), for: .touchUpInside)
-        return button
-    }()
-    
-    /// 定位按钮
-    private lazy var locationButton: UIButton = {
-        let button = UIButton(type: .system)
-        button.setImage(UIImage(systemName: "location.fill"), for: .normal)
-        button.tintColor = UIColor(hexString: "#6366F1")
-        button.backgroundColor = UIColor.white.withAlphaComponent(0.9)
-        button.layer.cornerRadius = 20
-        button.layer.shadowColor = UIColor.black.cgColor
-        button.layer.shadowOffset = CGSize(width: 0, height: 2)
-        button.layer.shadowRadius = 4
-        button.layer.shadowOpacity = 0.1
-        button.addTarget(self, action: #selector(handleLocationTapped), for: .touchUpInside)
-        return button
-    }()
-    
-    #if DEBUG
-    /// 测试按钮（仅DEBUG模式显示）
-    private lazy var testButton: UIButton = {
-        let button = UIButton(type: .system)
-        button.setImage(UIImage(systemName: "waveform.path.ecg"), for: .normal)
-        button.tintColor = UIColor(hexString: "#FF680A")
-        button.backgroundColor = UIColor.white.withAlphaComponent(0.9)
-        button.layer.cornerRadius = 20
-        button.layer.shadowColor = UIColor.black.cgColor
-        button.layer.shadowOffset = CGSize(width: 0, height: 2)
-        button.layer.shadowRadius = 4
-        button.layer.shadowOpacity = 0.1
-        button.addTarget(self, action: #selector(handleTestTapped), for: .touchUpInside)
-        return button
-    }()
-    #endif
+    /// 上一次的定位状态（用于检测权限变化）
+    private var previousLocationState: LocationServiceState = .checking
     
     // MARK: - Life Cycle
     
@@ -103,7 +34,12 @@ final class MapViewController: BaseViewController {
         
         setupUI()
         setupBindings()
+        setupNotifications()
         requestLocationPermission()
+    }
+    
+    deinit {
+        NotificationCenter.default.removeObserver(self)
     }
     
     // MARK: - Setup UI
@@ -189,8 +125,18 @@ final class MapViewController: BaseViewController {
         viewModel.$locationState
             .receive(on: DispatchQueue.main)
             .sink { [weak self] state in
-                self?.bottomPanelView.locationState = state
-                self?.updateLocationButtonState(state)
+                guard let self = self else { return }
+                self.bottomPanelView.locationState = state
+                self.updateLocationButtonState(state)
+                
+                // 检测是否从未授权变为已授权
+                if state == .available && self.previousLocationState != .available {
+                    BUDLog("Location permission granted, refreshing map location")
+                    // 权限刚授予，刷新地图位置显示
+                    self.hasInitialLocationCentered = false
+                    self.mapView.refreshUserLocation()
+                }
+                self.previousLocationState = state
             }
             .store(in: &cancellables)
         
@@ -228,6 +174,15 @@ final class MapViewController: BaseViewController {
             }
             .store(in: &cancellables)
         
+        // 监听实时速度变化（预留给下一版 UI 使用）
+        viewModel.$currentSpeed
+            .receive(on: DispatchQueue.main)
+            .sink { speed in
+                // 下一版在 UI 上显示实时速度
+                BUDLog("Current speed: \(speed) m/s")
+            }
+            .store(in: &cancellables)
+        
         // 监听当前位置变化
         viewModel.$currentLocation
             .receive(on: DispatchQueue.main)
@@ -250,6 +205,39 @@ final class MapViewController: BaseViewController {
     
     private func requestLocationPermission() {
         viewModel.requestLocationPermission()
+    }
+    
+    // MARK: - Notifications
+    
+    private func setupNotifications() {
+        // 监听 App 从后台回到前台
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleAppWillEnterForeground),
+            name: UIApplication.willEnterForegroundNotification,
+            object: nil
+        )
+    }
+    
+    @objc private func handleAppWillEnterForeground() {
+        BUDLog("App will enter foreground, checking location permission")
+        
+        // 重新检查权限状态并请求位置
+        if viewModel.locationState.isAvailable {
+            // 已有权限，请求位置更新
+            LocationManager.shared.startUpdatingCurrentLocation()
+            
+            // 刷新地图的用户位置显示
+            mapView.refreshUserLocation()
+            
+            // 如果当前有位置，居中到用户位置
+            if let location = viewModel.currentLocation {
+                mapView.centerTo(location.coordinate, animated: true)
+            } else {
+                // 没有位置，重置标记以便下次位置更新时居中
+                hasInitialLocationCentered = false
+            }
+        }
     }
     
     // MARK: - Actions
@@ -397,6 +385,79 @@ final class MapViewController: BaseViewController {
         
         present(alert, animated: true)
     }
+    
+    // MARK: - Lazyload
+    
+    /// 地图视图
+    private lazy var mapView: TrackingMapView = {
+        let view = TrackingMapView()
+        view.showsUserLocation = true
+        view.onMapLoaded = { [weak self] in
+            self?.handleMapLoaded()
+        }
+        return view
+    }()
+    
+    /// 底部面板视图
+    private lazy var bottomPanelView: MapBottomPanelHostingView = {
+        let view = MapBottomPanelHostingView()
+        view.tripName = viewModel.tripName
+        view.useMiles = viewModel.useMiles
+        view.onStart = { [weak self] in self?.handleStart() }
+        view.onPause = { [weak self] in self?.handlePause() }
+        view.onResume = { [weak self] in self?.handleResume() }
+        view.onStop = { [weak self] in self?.handleStop() }
+        view.onOpenSettings = { [weak self] in self?.handleOpenSettings() }
+        return view
+    }()
+    
+    /// 返回按钮
+    private lazy var backButton: UIButton = {
+        let button = UIButton(type: .system)
+        button.setImage(UIImage(systemName: "chevron.left"), for: .normal)
+        button.tintColor = .darkGray
+        button.backgroundColor = UIColor.white.withAlphaComponent(0.9)
+        button.layer.cornerRadius = 20
+        button.layer.shadowColor = UIColor.black.cgColor
+        button.layer.shadowOffset = CGSize(width: 0, height: 2)
+        button.layer.shadowRadius = 4
+        button.layer.shadowOpacity = 0.1
+        button.addTarget(self, action: #selector(handleBackTapped), for: .touchUpInside)
+        return button
+    }()
+    
+    /// 定位按钮
+    private lazy var locationButton: UIButton = {
+        let button = UIButton(type: .system)
+        button.setImage(UIImage(systemName: "location.fill"), for: .normal)
+        button.tintColor = UIColor(hexString: "#6366F1")
+        button.backgroundColor = UIColor.white.withAlphaComponent(0.9)
+        button.layer.cornerRadius = 20
+        button.layer.shadowColor = UIColor.black.cgColor
+        button.layer.shadowOffset = CGSize(width: 0, height: 2)
+        button.layer.shadowRadius = 4
+        button.layer.shadowOpacity = 0.1
+        button.addTarget(self, action: #selector(handleLocationTapped), for: .touchUpInside)
+        return button
+    }()
+    
+    #if DEBUG
+    /// 测试按钮（仅DEBUG模式显示）
+    private lazy var testButton: UIButton = {
+        let button = UIButton(type: .system)
+        button.setImage(UIImage(systemName: "waveform.path.ecg"), for: .normal)
+        button.tintColor = UIColor(hexString: "#FF680A")
+        button.backgroundColor = UIColor.white.withAlphaComponent(0.9)
+        button.layer.cornerRadius = 20
+        button.layer.shadowColor = UIColor.black.cgColor
+        button.layer.shadowOffset = CGSize(width: 0, height: 2)
+        button.layer.shadowRadius = 4
+        button.layer.shadowOpacity = 0.1
+        button.addTarget(self, action: #selector(handleTestTapped), for: .touchUpInside)
+        return button
+    }()
+    #endif
+    
 }
 
 // MARK: - Testing

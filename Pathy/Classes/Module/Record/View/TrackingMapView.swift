@@ -8,6 +8,7 @@
 import UIKit
 import MapboxMaps
 import CoreLocation
+import Combine
 
 // MARK: - 地图配置
 
@@ -895,6 +896,47 @@ final class TrackingMapView: UIView {
         } else {
             mapView.location.options.puckType = nil
         }
+    }
+    
+    // MARK: - Public Methods - 位置刷新
+    
+    /// 强制刷新用户位置显示（权限变化后调用）
+    func refreshUserLocation() {
+        guard isMapLoaded else { return }
+        
+        BUDLog("Refreshing user location display")
+        
+        // 先禁用再启用，强制刷新位置 puck
+        mapView.location.options.puckType = nil
+        
+        // 短暂延迟后重新启用
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+            guard let self = self, self.showsUserLocation else { return }
+            
+            let puckConfig = Puck2DConfiguration.makeDefault(showBearing: true)
+            self.mapView.location.options.puckType = .puck2D(puckConfig)
+            self.mapView.location.options.puckBearing = .heading
+            self.mapView.location.options.puckBearingEnabled = true
+            
+            // 如果有当前位置，居中显示
+            if let location = LocationManager.shared.currentLocation {
+                self.centerTo(location.coordinate, zoom: 15, animated: true)
+            }
+        }
+    }
+    
+    /// 添加位置变化监听（当位置更新时自动居中，仅首次）
+    func setupLocationObserver() {
+        LocationManager.shared.$currentLocation
+            .compactMap { $0 }
+            .first() // 只取第一次有效位置
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] location in
+                guard let self = self, self.isMapLoaded else { return }
+                BUDLog("First location received, centering map")
+                self.centerTo(location.coordinate, zoom: 15, animated: true)
+            }
+            .store(in: &cancellables)
     }
 }
 

@@ -4,12 +4,16 @@
 <dict>
 	<key>MBXAccessToken</key>
 	<string>pk.eyJ1IjoicG9pbnRvbmUiLCJhIjoiY21peTR2dzZnMDlxYTNlcG1nbWxxMW0xdyJ9.HFjIiYQ3kgOy9qZY8DkGlg</string>
-	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Pathy needs access to your location to track your routes and display them on the map.</string>
-	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>Pathy needs access to your location to track your routes in the background and display them on the map.</string>
-	<key>NSLocationAlwaysUsageDescription</key>
-	<string>Pathy needs access to your location to track your routes in the background.</string>
+	<key>UIAppFonts</key>
+	<array>
+		<string>DMSans-ExtraLight.ttf</string>
+		<string>DMSans-Black.ttf</string>
+		<string>DMSans-Bold.ttf</string>
+		<string>DMSans-Medium.ttf</string>
+		<string>DMSans-SemiBold.ttf</string>
+		<string>DMSans-ExtraBold.ttf</string>
+		<string>DMSans-Regular.ttf</string>
+	</array>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
@@ -29,15 +33,9 @@
 			</array>
 		</dict>
 	</dict>
-	<key>UIAppFonts</key>
+	<key>UIBackgroundModes</key>
 	<array>
-		<string>DMSans-ExtraLight.ttf</string>
-		<string>DMSans-Black.ttf</string>
-		<string>DMSans-Bold.ttf</string>
-		<string>DMSans-Medium.ttf</string>
-		<string>DMSans-SemiBold.ttf</string>
-		<string>DMSans-ExtraBold.ttf</string>
-		<string>DMSans-Regular.ttf</string>
+		<string>location</string>
 	</array>
 </dict>
 </plist>
