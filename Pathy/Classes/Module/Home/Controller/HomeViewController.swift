@@ -136,18 +136,16 @@ class HomeViewController: BaseViewController {
     
     /// 处理记录菜单点击
     private func handleMenuTapped(id: String) {
-        let alert = UIAlertController(
+        presentHomeMenu(
             title: nil,
             message: nil,
-            preferredStyle: .actionSheet
+            actions: [
+                ActionSheetAction(title: "Delete", style: .destructive) { [weak self] in
+                    self?.viewModel.deleteRecord(id: id)
+                },
+                ActionSheetAction(title: "Cancel", style: .cancel)
+            ]
         )
-
-        alert.addAction(UIAlertAction(title: "Delete", style: .destructive) { [weak self] _ in
-            self?.viewModel.deleteRecord(id: id)
-        })
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-
-        present(alert, animated: true)
     }
     
     /// 显示日期选择器

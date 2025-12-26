@@ -99,7 +99,7 @@ struct TrackingStatsView: View {
                     .font(.avenirBlack(96))
                     .foregroundColor(.black)
                 
-                Text(useMiles ? "Avg.speed (mph)" : "Avg.speed (km/h)")
+                Text(useMiles ? "Avg. speed (mph)" : "Avg. speed (km/h)")
                     .font(.avenirHeavy(20))
                     .foregroundColor(Color(hex: "#717171"))
             }
@@ -216,15 +216,13 @@ struct MapStatsCardView: View {
     /// 统计数据行
     private var statsRow: some View {
         // 使用底部对齐，确保所有 unit 在同一水平线
-        HStack(alignment: .bottom, spacing: 0) {
+        HStack(alignment: .bottom, spacing: 16) {
             // 时间 - 左侧
             statItem(
                 value: formattedDuration,
                 valueSize: 20,
                 unit: "Time"
             )
-            
-            Spacer()
             
             // 距离 - 中心（大字体）
             statItem(
@@ -233,13 +231,11 @@ struct MapStatsCardView: View {
                 unit: useMiles ? "Distance (mi)" : "Distance (km)"
             )
             
-            Spacer()
-            
             // 平均速度 - 右侧
             statItem(
                 value: formattedAverageSpeed,
                 valueSize: 20,
-                unit: useMiles ? "Avg.speed (mph)" : "Avg.speed (km/h)"
+                unit: useMiles ? "Avg. speed (mph)" : "Avg. speed (km/h)"
             )
         }
         .padding(.bottom, 30) // 子标题距离父视图底部固定 30pt
@@ -251,11 +247,14 @@ struct MapStatsCardView: View {
             Text(value)
                 .font(.avenirBlack(valueSize))
                 .foregroundColor(.black)
+                .multilineTextAlignment(.center)
             
             Text(unit)
-                .font(.avenirMedium(8))
+                .font(.avenirMedium(10))
                 .foregroundColor(.black)
+                .multilineTextAlignment(.center)
         }
+        .frame(maxWidth: .infinity) // 三等分宽度
     }
     
     // MARK: - Formatted Values

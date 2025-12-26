@@ -60,6 +60,7 @@ final class MapViewController: BaseViewController {
             make.height.equalTo(280 + kBottomSafeInset)
         }
         
+        #if DEBUG
         // 添加返回按钮
         view.addSubview(backButton)
         backButton.snp.makeConstraints { make in
@@ -76,7 +77,6 @@ final class MapViewController: BaseViewController {
             make.width.height.equalTo(40)
         }
         
-        #if DEBUG
         // 添加测试按钮（仅DEBUG模式，悬浮在最顶层）
         view.addSubview(testButton)
         testButton.snp.makeConstraints { make in
