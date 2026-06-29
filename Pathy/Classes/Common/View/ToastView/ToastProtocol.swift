@@ -17,7 +17,7 @@ public class ToastConfiguration {
     }
     
     /// 背景颜色
-    public var backColor: UIColor = UIColor(hexString: "#FFFFFF", alpha: 0.4)
+    public var backColor: UIColor = UIColor(hexString: "#000000", alpha: 0.4)
     
     /// 是否禁用手势
     public var isDisableGesture: Bool = false

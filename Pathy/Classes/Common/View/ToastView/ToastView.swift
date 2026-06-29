@@ -83,7 +83,6 @@ public class ToastView: UIView, ToastProtocol {
             toastView.addToastSubview(titleView)
             
             let fullView = UIView(frame: CGRect(x: 0, y: 0, width: mainView.frame.size.width, height: mainView.frame.size.height))
-            fullView.backgroundColor = UIColor.black.withAlphaComponent(0.5)
             fullView.tag = toastTag
             fullView.addSubview(toastView)
             mainView.addSubview(fullView)

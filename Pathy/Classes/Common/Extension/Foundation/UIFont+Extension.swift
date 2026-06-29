@@ -19,6 +19,8 @@ extension UIFont {
         return UIFont(name: "CormorantGaramond-BoldItalic", size: size)!
     }
     
+    // MARK: - AVenir
+    
     public static func heavyAvenir(size: CGFloat) -> UIFont {
         return UIFont(name: "Avenir-Heavy", size: size)!
     }
@@ -41,6 +43,36 @@ extension UIFont {
     
     public static func lightAvenir(size: CGFloat) -> UIFont {
         return UIFont(name: "Avenir-Light", size: size)!
+    }
+    
+    // MARK: - DMSans
+    
+    static func dmSansBlack(size: CGFloat) -> UIFont {
+        return UIFont(name: "DMSans-Black", size: size)!
+    }
+    
+    static func dmSansBold(size: CGFloat) -> UIFont {
+        return UIFont(name: "DMSans-Bold", size: size)!
+    }
+    
+    static func dmSansMedium(size: CGFloat) -> UIFont {
+        return UIFont(name: "DMSans-Medium", size: size)!
+    }
+    
+    static func dmSansSemiBold(size: CGFloat) -> UIFont {
+        return UIFont(name: "DMSans-SemiBold", size: size)!
+    }
+    
+    static func dmSansExtraBold(size: CGFloat) -> UIFont {
+        return UIFont(name: "DMSans-ExtraBold", size: size)!
+    }
+    
+    static func dmSansExtraLight(size: CGFloat) -> UIFont {
+        return UIFont(name: "DMSans-ExtraLight", size: size)!
+    }
+    
+    static func dmSansRegular(size: CGFloat) -> UIFont {
+        return UIFont(name: "DMSans-Regular", size: size)!
     }
     
 }

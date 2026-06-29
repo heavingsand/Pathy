@@ -36,7 +36,7 @@ class BaseNavigationBar: UIView {
         backButton.setImage(UIImage(named: "nav_back"), for: .normal)
 
         // 标题样式
-        titleLabel.font = .mediumAvenir(size: 18)
+        titleLabel.font = .heavyAvenir(size: 16)
         titleLabel.textColor = .black
         titleLabel.textAlignment = .center
 

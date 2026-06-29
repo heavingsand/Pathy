@@ -5,6 +5,14 @@ PODS:
   - LookinServer/Core (1.2.8)
   - LookinServer/Swift (1.2.8):
     - LookinServer/Core
+  - MapboxCommon (24.17.0):
+    - Turf (= 4.0.0)
+  - MapboxCoreMaps (11.17.0):
+    - MapboxCommon (= 24.17.0)
+  - MapboxMaps (11.17.0):
+    - MapboxCommon (= 24.17.0)
+    - MapboxCoreMaps (= 11.17.0)
+    - Turf (= 4.0.0)
   - PurchaseConnector (6.17.8):
     - PurchaseConnector/Main (= 6.17.8)
   - PurchaseConnector/Main (6.17.8):
@@ -25,9 +33,11 @@ PODS:
   - ThinkingSDK/Main (3.3.2):
     - ThinkingSDK/iOS
     - ThinkingSDK/OSX
+  - Turf (4.0.0)
 
 DEPENDENCIES:
   - LookinServer/Swift
+  - MapboxMaps
   - PurchaseConnector
   - ThinkingSDK
 
@@ -35,17 +45,25 @@ SPEC REPOS:
   trunk:
     - AppsFlyerFramework
     - LookinServer
+    - MapboxCommon
+    - MapboxCoreMaps
+    - MapboxMaps
     - PurchaseConnector
     - ThinkingDataCore
     - ThinkingSDK
+    - Turf
 
 SPEC CHECKSUMS:
   AppsFlyerFramework: 63577b60d6b9fcdab60135289979e7d1c9ec79b9
   LookinServer: 1b2b61c6402ae29fa22182d48f5cd067b4e99e80
+  MapboxCommon: 5cc0e77733478a7b2a3a28af7c38adc8485e07d8
+  MapboxCoreMaps: b7b7703cd8af3ae9088f42c6d23b591947a1eb1f
+  MapboxMaps: 10b01217e5634aa7b6fc1fb10d036598d9240ba6
   PurchaseConnector: 133a2818cf0c5aad7c81d1e7232ef9721221483e
   ThinkingDataCore: c2e4a93947c197e4f8e4539b71092d168b044b99
   ThinkingSDK: 907fb1ad4bdf4f98c0f6dc62577e23f63a67698f
+  Turf: c9eb11a65d96af58cac523460fd40fec5061b081
 
-PODFILE CHECKSUM: c982b48a993c90003c01bf5b4eb805b329474db5
+PODFILE CHECKSUM: 797f7828ddfa1faa131ba9bac74976cd09227f61
 
 COCOAPODS: 1.16.2

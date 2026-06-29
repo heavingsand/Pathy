@@ -6,6 +6,9 @@ target 'Pathy' do
   # Comment the next line if you don't want to use dynamic frameworks
   use_frameworks!
   
+  # 地图库
+  pod 'MapboxMaps'
+  
   # 第三方统计
   pod 'PurchaseConnector'
   pod 'ThinkingSDK'
