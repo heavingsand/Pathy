@@ -7,15 +7,6 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		3B77A34B2EF3E3BD00F7494C /* RealmSwift in Frameworks */ = {isa = PBXBuildFile; productRef = 3B77A34A2EF3E3BD00F7494C /* RealmSwift */; };
-		3B77A34C2EF3E3BD00F7494C /* RealmSwift in Embed Frameworks */ = {isa = PBXBuildFile; productRef = 3B77A34A2EF3E3BD00F7494C /* RealmSwift */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
-		3BA49CE92EE96C8D0051184E /* Alamofire in Frameworks */ = {isa = PBXBuildFile; productRef = 3BA49CE82EE96C8D0051184E /* Alamofire */; };
-		3BA49CEE2EE96CA80051184E /* BetterCodable in Frameworks */ = {isa = PBXBuildFile; productRef = 3BA49CED2EE96CA80051184E /* BetterCodable */; };
-		3BA49CF12EE96CC20051184E /* DeviceKit in Frameworks */ = {isa = PBXBuildFile; productRef = 3BA49CF02EE96CC20051184E /* DeviceKit */; };
-		3BA49CF42EE96CE00051184E /* Kingfisher in Frameworks */ = {isa = PBXBuildFile; productRef = 3BA49CF32EE96CE00051184E /* Kingfisher */; };
-		3BA49CF72EE96CF60051184E /* SnapKit in Frameworks */ = {isa = PBXBuildFile; productRef = 3BA49CF62EE96CF60051184E /* SnapKit */; };
-		3BA49CFC2EE96D0A0051184E /* Lottie in Frameworks */ = {isa = PBXBuildFile; productRef = 3BA49CFB2EE96D0A0051184E /* Lottie */; };
-		3BA49D012EE96D500051184E /* KingfisherWebP in Frameworks */ = {isa = PBXBuildFile; productRef = 3BA49D002EE96D500051184E /* KingfisherWebP */; };
 		50D2533A60DF6F2049907E7C /* Pods_Pathy.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A448342529EC80958498BD68 /* Pods_Pathy.framework */; };
 /* End PBXBuildFile section */
 
@@ -26,7 +17,6 @@
 			dstPath = "";
 			dstSubfolderSpec = 10;
 			files = (
-				3B77A34C2EF3E3BD00F7494C /* RealmSwift in Embed Frameworks */,
 			);
 			name = "Embed Frameworks";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -66,15 +56,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				3BA49CF42EE96CE00051184E /* Kingfisher in Frameworks */,
 				50D2533A60DF6F2049907E7C /* Pods_Pathy.framework in Frameworks */,
-				3BA49CFC2EE96D0A0051184E /* Lottie in Frameworks */,
-				3B77A34B2EF3E3BD00F7494C /* RealmSwift in Frameworks */,
-				3BA49CF12EE96CC20051184E /* DeviceKit in Frameworks */,
-				3BA49CF72EE96CF60051184E /* SnapKit in Frameworks */,
-				3BA49CEE2EE96CA80051184E /* BetterCodable in Frameworks */,
-				3BA49D012EE96D500051184E /* KingfisherWebP in Frameworks */,
-				3BA49CE92EE96C8D0051184E /* Alamofire in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -167,16 +149,6 @@
 			);
 			mainGroup = 3BA499882EE9658A0051184E;
 			minimizedProjectReferenceProxies = 1;
-			packageReferences = (
-				3BA49CE72EE96C8D0051184E /* XCRemoteSwiftPackageReference "Alamofire" */,
-				3BA49CEC2EE96CA80051184E /* XCRemoteSwiftPackageReference "BetterCodable" */,
-				3BA49CEF2EE96CC20051184E /* XCRemoteSwiftPackageReference "DeviceKit" */,
-				3BA49CF22EE96CE00051184E /* XCRemoteSwiftPackageReference "Kingfisher" */,
-				3BA49CF52EE96CF60051184E /* XCRemoteSwiftPackageReference "SnapKit" */,
-				3BA49CFA2EE96D0A0051184E /* XCRemoteSwiftPackageReference "lottie-ios" */,
-				3BA49CFF2EE96D500051184E /* XCRemoteSwiftPackageReference "KingfisherWebP" */,
-				3B77A3472EF3E25300F7494C /* XCRemoteSwiftPackageReference "realm-swift" */,
-			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 3BA499922EE9658A0051184E /* Products */;
 			projectDirPath = "";
@@ -206,13 +178,9 @@
 			inputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-Pathy/Pods-Pathy-frameworks-${CONFIGURATION}-input-files.xcfilelist",
 			);
-			inputPaths = (
-			);
 			name = "[CP] Embed Pods Frameworks";
 			outputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-Pathy/Pods-Pathy-frameworks-${CONFIGURATION}-output-files.xcfilelist",
-			);
-			outputPaths = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
@@ -227,13 +195,9 @@
 			inputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-Pathy/Pods-Pathy-resources-${CONFIGURATION}-input-files.xcfilelist",
 			);
-			inputPaths = (
-			);
 			name = "[CP] Copy Pods Resources";
 			outputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-Pathy/Pods-Pathy-resources-${CONFIGURATION}-output-files.xcfilelist",
-			);
-			outputPaths = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
@@ -502,116 +466,6 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
-
-/* Begin XCRemoteSwiftPackageReference section */
-		3B77A3472EF3E25300F7494C /* XCRemoteSwiftPackageReference "realm-swift" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/realm/realm-swift.git";
-			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 10.54.6;
-			};
-		};
-		3BA49CE72EE96C8D0051184E /* XCRemoteSwiftPackageReference "Alamofire" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/Alamofire/Alamofire.git";
-			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 5.10.2;
-			};
-		};
-		3BA49CEC2EE96CA80051184E /* XCRemoteSwiftPackageReference "BetterCodable" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/marksands/BetterCodable.git";
-			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 0.4.0;
-			};
-		};
-		3BA49CEF2EE96CC20051184E /* XCRemoteSwiftPackageReference "DeviceKit" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/devicekit/DeviceKit.git";
-			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 5.7.0;
-			};
-		};
-		3BA49CF22EE96CE00051184E /* XCRemoteSwiftPackageReference "Kingfisher" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/onevcat/Kingfisher.git";
-			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 8.6.2;
-			};
-		};
-		3BA49CF52EE96CF60051184E /* XCRemoteSwiftPackageReference "SnapKit" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/SnapKit/SnapKit.git";
-			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 5.7.1;
-			};
-		};
-		3BA49CFA2EE96D0A0051184E /* XCRemoteSwiftPackageReference "lottie-ios" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/airbnb/lottie-ios.git";
-			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 4.5.2;
-			};
-		};
-		3BA49CFF2EE96D500051184E /* XCRemoteSwiftPackageReference "KingfisherWebP" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/yeatse/KingfisherWebP.git";
-			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 1.7.2;
-			};
-		};
-/* End XCRemoteSwiftPackageReference section */
-
-/* Begin XCSwiftPackageProductDependency section */
-		3B77A34A2EF3E3BD00F7494C /* RealmSwift */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 3B77A3472EF3E25300F7494C /* XCRemoteSwiftPackageReference "realm-swift" */;
-			productName = RealmSwift;
-		};
-		3BA49CE82EE96C8D0051184E /* Alamofire */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 3BA49CE72EE96C8D0051184E /* XCRemoteSwiftPackageReference "Alamofire" */;
-			productName = Alamofire;
-		};
-		3BA49CED2EE96CA80051184E /* BetterCodable */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 3BA49CEC2EE96CA80051184E /* XCRemoteSwiftPackageReference "BetterCodable" */;
-			productName = BetterCodable;
-		};
-		3BA49CF02EE96CC20051184E /* DeviceKit */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 3BA49CEF2EE96CC20051184E /* XCRemoteSwiftPackageReference "DeviceKit" */;
-			productName = DeviceKit;
-		};
-		3BA49CF32EE96CE00051184E /* Kingfisher */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 3BA49CF22EE96CE00051184E /* XCRemoteSwiftPackageReference "Kingfisher" */;
-			productName = Kingfisher;
-		};
-		3BA49CF62EE96CF60051184E /* SnapKit */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 3BA49CF52EE96CF60051184E /* XCRemoteSwiftPackageReference "SnapKit" */;
-			productName = SnapKit;
-		};
-		3BA49CFB2EE96D0A0051184E /* Lottie */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 3BA49CFA2EE96D0A0051184E /* XCRemoteSwiftPackageReference "lottie-ios" */;
-			productName = Lottie;
-		};
-		3BA49D002EE96D500051184E /* KingfisherWebP */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 3BA49CFF2EE96D500051184E /* XCRemoteSwiftPackageReference "KingfisherWebP" */;
-			productName = KingfisherWebP;
-		};
-/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 3BA499892EE9658A0051184E /* Project object */;
 }
