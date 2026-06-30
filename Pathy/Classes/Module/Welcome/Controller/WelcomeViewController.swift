@@ -103,6 +103,7 @@ class WelcomeViewController: BaseViewController {
         viewModel.setHasGuideBefore()
         
         let mainTabBarController = BaseNavigationController(rootViewController: HomeViewController())
+			let keyWindow = self.view.window
         keyWindow?.rootViewController = mainTabBarController
         keyWindow?.makeKeyAndVisible()
     }

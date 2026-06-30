@@ -12,6 +12,8 @@ public class Helper {
     
     /// 获取当前页面
     public static func currentTopViewController() -> UIViewController? {
+				let keyWindow = UIApplication.shared.connectedScenes
+				.compactMap({ $0 as? UIWindowScene }).first?.keyWindow
         if let rootViewController = keyWindow?.rootViewController {
             return currentTopViewController(rootViewController: rootViewController)
         } else {

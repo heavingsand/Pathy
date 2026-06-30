@@ -93,7 +93,8 @@ final class SaveActivityViewController: BaseViewController {
         saveButton.snp.makeConstraints { make in
             make.leading.equalToSuperview().offset(20)
             make.trailing.equalToSuperview().offset(-20)
-            make.bottom.equalTo(-kBottomSafeInset - 12)
+						make.bottom
+						.equalTo(view.safeAreaLayoutGuide).inset(12)
             make.top.equalTo(25)
             make.height.equalTo(50)
         }

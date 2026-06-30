@@ -68,7 +68,7 @@ struct WelcomeStartView: View {
                     // 协议文字
                     agreementText
                         .padding(.horizontal, 50)
-                        .padding(.bottom, kBottomSafeInset + 2)
+                        .padding(.bottom, 2)
                 }
                 .frame(maxWidth: .infinity)
                 .background(Color.white)

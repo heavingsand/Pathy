@@ -32,6 +32,10 @@ public class ToastView: UIView, ToastProtocol {
     /// toast子视图
     private(set) var toastSubviews: Array<ToastProtocol> = []
     
+	class var keyWindow: UIWindow? {
+		UIApplication.shared.connectedScenes
+			.compactMap({ $0 as? UIWindowScene }).first?.keyWindow
+	}
     // MARK: - Public Method
     
     /// 通用初始化
@@ -245,7 +249,7 @@ public class ToastView: UIView, ToastProtocol {
             }
         }
         maxWidth = min(maxWidth, self.maxWidth)
-        
+			
         // 父视图布局
         
         switch position {
@@ -253,7 +257,7 @@ public class ToastView: UIView, ToastProtocol {
             snp.remakeConstraints { make in
                 make.centerX.equalToSuperview()
                 make.width.equalTo(maxWidth)
-                make.bottom.equalTo(-kBottomSafeInset - 123)
+								make.bottom.equalTo(-(self.window?.safeAreaInsets.bottom ?? 0) - 123)
             }
         default:
             snp.remakeConstraints { make in

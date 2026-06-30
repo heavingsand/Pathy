@@ -52,7 +52,9 @@ final class MapViewController: BaseViewController {
         mapView.snp.makeConstraints { make in
             make.edges.equalToSuperview()
         }
-        
+			let kBottomSafeInset = UIApplication.shared.connectedScenes
+			.compactMap({ $0 as? UIWindowScene }).first?.keyWindow?
+			.safeAreaInsets.bottom ?? 0
         // 添加底部面板
         view.addSubview(bottomPanelView)
         bottomPanelView.snp.makeConstraints { make in
@@ -96,7 +98,7 @@ final class MapViewController: BaseViewController {
         UIView.animate(withDuration: 0.3) {
             // 追踪时隐藏地图，显示全屏统计
             self.mapView.alpha = isTracking ? 0 : 1
-            
+						let kBottomSafeInset = self.view.window?.safeAreaInsets.bottom ?? 0
             // 更新底部面板高度
             self.bottomPanelView.snp.updateConstraints { make in
                 let height = isTracking ? UIScreen.main.bounds.height : (280 + kBottomSafeInset)
@@ -359,7 +361,11 @@ final class MapViewController: BaseViewController {
         
         // 跳转到保存页面，传入图片导出闭包
         let saveVC = SaveActivityViewController(activityData: activityData) { [weak self] completion in
-            self?.mapView.exportSquareImage(sideLength: kScreenWidth, completion: completion)
+					self?.mapView
+						.exportSquareImage(
+							sideLength: UIScreen.main.bounds.width,
+							completion: completion
+						)
         }
         saveVC.onSaveSuccess = { [weak self] in
             self?.viewModel.resetTracking()
@@ -479,7 +485,7 @@ extension MapViewController {
             ToastView.showActivity()
             
             // 导出正方形图片
-            self.mapView.exportSquareImage(sideLength: kScreenWidth) { [weak self] image in
+            self.mapView.exportSquareImage(sideLength:  UIScreen.main.bounds.width) { [weak self] image in
                 guard let self = self else { return }
                 
                 // 计算测试数据

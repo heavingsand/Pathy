@@ -17,14 +17,9 @@ target 'Pathy' do
   pod 'LookinServer', :subspecs => ['Swift'], :configurations => ['Debug']
 	
 	pod 'BetterCodable'
-	pod 'Alamofire'
-	pod 'DeviceKit'
-	pod 'Kingfisher'
-	pod 'KingfisherWebP'
-	pod 'lottie-ios'
+#	pod 'Alamofire'
 	pod 'SnapKit'
 	pod 'Realm'
 	pod 'RealmSwift'
-	pod 'DeviceKit'
 
 end

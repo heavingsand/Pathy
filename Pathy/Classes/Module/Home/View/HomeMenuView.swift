@@ -147,7 +147,9 @@ final class ActionSheetHostingController: UIHostingController<SystemActionSheetV
         super.init(rootView: view)
 
         modalPresentationStyle = .pageSheet
-
+			let kBottomSafeInset = UIApplication.shared.connectedScenes
+			.compactMap({ $0 as? UIWindowScene }).first?.keyWindow?
+			.safeAreaInsets.bottom ?? 0
         if let sheet = sheetPresentationController {
             let header: CGFloat = (title == nil && message == nil) ? 0 : 60
             let height = CGFloat(actions.count) * 56 + header + kBottomSafeInset

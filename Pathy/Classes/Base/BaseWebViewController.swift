@@ -43,7 +43,7 @@ class BaseWebViewController: BaseViewController {
         
         view.addSubview(webView)
         webView.snp.makeConstraints { make in
-            make.top.equalTo(kNavigationBarHeight)
+					make.top.equalTo(view.safeAreaLayoutGuide)
             make.leading.trailing.bottom.equalToSuperview()
         }
         

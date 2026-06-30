@@ -24,11 +24,17 @@ class BaseViewController: UIViewController {
     // MARK: - Method
     
     func setupNavBar() {
-        view.addSubview(navBar)
+        view.addSubview(navBarContainer)
+			navBarContainer.addSubview(navBar)
+			navBarContainer.snp.makeConstraints { make in
+				make.top.equalToSuperview()
+				make.left.right.equalToSuperview()
+			}
         navBar.snp.makeConstraints { make in
-            make.top.equalToSuperview()
+					make.top.equalTo(view.safeAreaLayoutGuide)
             make.leading.trailing.equalToSuperview()
-            make.height.equalTo(kNavigationBarHeight)
+            make.height.equalTo(44)
+					make.bottom.equalToSuperview()
         }
         
         navBar.backButton.addTarget(self, action: #selector(handleBack), for: .touchUpInside)
@@ -45,5 +51,5 @@ class BaseViewController: UIViewController {
     // MARK: - Lazyload
     
     lazy var navBar = BaseNavigationBar()
-
+		private lazy var navBarContainer = UIView()
 }

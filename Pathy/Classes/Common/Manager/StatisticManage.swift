@@ -23,7 +23,14 @@ class StatisticManage: NSObject {
         static let thinking = Platform(rawValue: 1 << 1)
         static let all: Platform = [.appsFlyer, thinking]
     }
-    
+		/// 当前环境
+			static var environment: BUDNetworkEnvironment = {
+					#if DEBUG
+					return .development
+					#else
+					return .staging
+					#endif
+			}()
     enum Event {
         /// 订阅页曝光
         case subscribeShow
@@ -143,7 +150,8 @@ class StatisticManage: NSObject {
         
         // 设置公共属性
         var superProperties: [String : Any] = [:]
-        superProperties["environment"] = String(describing: BUDNetworkConfig.environment)
+			
+        superProperties["environment"] = String(describing: Self.environment)
         superProperties["packageType"] = Setting.appPackageType.headerDescription
         TDAnalytics.setSuperProperties(superProperties)
         TDAnalytics.setDistinctId(appAccountToken().uuidString)
@@ -252,3 +260,24 @@ extension StatisticManage: PurchaseRevenueDataSource, PurchaseRevenueDelegate {
 //        return ["additionalParameters":["param1":"value1", "param2":"value2"]];
 //    }
 }
+
+	/// 网络环境类型
+ enum BUDNetworkEnvironment {
+		 case development    // 开发环境
+		 case staging        // 测试环境
+		 case production     // 生产环境
+		 case local          // 本地环境
+		 
+		 var baseURL: String {
+				 switch self {
+				 case .development:
+						 return "https://ai-portria-api-test.budcreate.xyz"
+				 case .staging:
+						 return "https://ai-portria-api-test.budcreate.xyz"
+				 case .production:
+						 return "https://ai-portria-api.budcreate.xyz"
+				 case .local:
+						 return "http://10.10.0.206:8000"
+				 }
+		 }
+ }

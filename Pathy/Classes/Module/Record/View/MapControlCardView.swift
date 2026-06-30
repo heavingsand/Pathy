@@ -41,7 +41,9 @@ struct MapControlCardView: View {
     private let gradientColors = [Color(hex: "#778EFE"), Color(hex: "#6665F1")]
     
     // MARK: - Body
-    
+	let kBottomSafeInset = UIApplication.shared.connectedScenes
+	.compactMap({ $0 as? UIWindowScene }).first?.keyWindow?
+	.safeAreaInsets.bottom ?? 0
     var body: some View {
         VStack(spacing: 0) {
             // 拖动指示条（仅在追踪中或暂停状态显示）

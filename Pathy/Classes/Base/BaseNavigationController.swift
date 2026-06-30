@@ -6,8 +6,7 @@ class BaseNavigationController: UINavigationController,
         super.viewDidLoad()
 
         configNavUI()
-        weak var weakSelf = self
-        interactivePopGestureRecognizer?.delegate = weakSelf
+        interactivePopGestureRecognizer?.delegate = self
     }
 
     override var prefersStatusBarHidden: Bool {
@@ -143,4 +142,21 @@ extension UINavigationController {
         CATransaction.commit()
     }
     
+}
+protocol UIViewControllerReturnProtocol {
+		var isShieldGestureBack: Bool { get set }
+}
+
+extension UIViewController: UIViewControllerReturnProtocol {
+		static var budShieldGesturKey: UInt8 = 0
+
+		/// Whether to mask the return gesture
+		var isShieldGestureBack: Bool {
+				get {
+						return objc_getAssociatedObject(self, &UIViewController.budShieldGesturKey) as? Bool ?? false
+				}
+				set {
+						objc_setAssociatedObject(self, &UIViewController.budShieldGesturKey, newValue, .OBJC_ASSOCIATION_ASSIGN)
+				}
+		}
 }
