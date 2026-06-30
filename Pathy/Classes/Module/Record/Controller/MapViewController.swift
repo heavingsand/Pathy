@@ -52,14 +52,17 @@ final class MapViewController: BaseViewController {
         mapView.snp.makeConstraints { make in
             make.edges.equalToSuperview()
         }
-			let kBottomSafeInset = UIApplication.shared.connectedScenes
-			.compactMap({ $0 as? UIWindowScene }).first?.keyWindow?
-			.safeAreaInsets.bottom ?? 0
-        // 添加底部面板
-        view.addSubview(bottomPanelView)
-        bottomPanelView.snp.makeConstraints { make in
+        // 添加底部数据视图与控制视图（数据视图在下层，控制视图在上层）
+        view.addSubview(statsView)
+        view.addSubview(controlView)
+
+        controlView.snp.makeConstraints { make in
             make.leading.trailing.bottom.equalToSuperview()
-            make.height.equalTo(280 + kBottomSafeInset)
+        }
+        statsView.snp.makeConstraints { make in
+            make.leading.equalToSuperview().offset(14)
+            make.trailing.equalToSuperview().offset(-14)
+            make.bottom.equalTo(controlView.snp.top).offset(-15)
         }
         
         #if DEBUG
@@ -91,18 +94,24 @@ final class MapViewController: BaseViewController {
         #endif
     }
     
-    /// 更新底部面板高度（根据追踪状态）
-    private func updateBottomPanelLayout(for state: TrackingState) {
+    /// 开始/结束记录时更新两视图布局（数据视图放大全屏、控制视图高度自适应）
+    private func updateRecordingLayout(for state: TrackingState) {
         let isTracking = state.isActive
         
         UIView.animate(withDuration: 0.3) {
             // 追踪时隐藏地图，显示全屏统计
             self.mapView.alpha = isTracking ? 0 : 1
-						let kBottomSafeInset = self.view.window?.safeAreaInsets.bottom ?? 0
-            // 更新底部面板高度
-            self.bottomPanelView.snp.updateConstraints { make in
-                let height = isTracking ? UIScreen.main.bounds.height : (280 + kBottomSafeInset)
-                make.height.equalTo(height)
+            // 数据视图：紧凑卡片 ↔ 全屏；控制视图高度由 intrinsicContentSize 自适应
+            self.statsView.mode = isTracking ? .expanded : .compact
+            self.statsView.snp.remakeConstraints { make in
+                if isTracking {
+                    make.top.leading.trailing.equalToSuperview()
+                    make.bottom.equalTo(self.controlView.snp.top)
+                } else {
+                    make.leading.equalToSuperview().offset(14)
+                    make.trailing.equalToSuperview().offset(-14)
+                    make.bottom.equalTo(self.controlView.snp.top).offset(-15)
+                }
             }
             
             // 隐藏/显示导航按钮
@@ -128,7 +137,8 @@ final class MapViewController: BaseViewController {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] state in
                 guard let self = self else { return }
-                self.bottomPanelView.locationState = state
+                self.statsView.locationState = state
+                self.controlView.locationState = state
                 self.updateLocationButtonState(state)
                 
                 // 检测是否从未授权变为已授权
@@ -146,9 +156,9 @@ final class MapViewController: BaseViewController {
         viewModel.$trackingState
             .receive(on: DispatchQueue.main)
             .sink { [weak self] state in
-                self?.bottomPanelView.trackingState = state
+                self?.controlView.state = state
                 self?.updateBackButtonVisibility(state)
-                self?.updateBottomPanelLayout(for: state)
+                self?.updateRecordingLayout(for: state)
             }
             .store(in: &cancellables)
         
@@ -156,7 +166,7 @@ final class MapViewController: BaseViewController {
         viewModel.$duration
             .receive(on: DispatchQueue.main)
             .sink { [weak self] duration in
-                self?.bottomPanelView.duration = duration
+                self?.statsView.duration = duration
             }
             .store(in: &cancellables)
         
@@ -164,7 +174,7 @@ final class MapViewController: BaseViewController {
         viewModel.$distance
             .receive(on: DispatchQueue.main)
             .sink { [weak self] distance in
-                self?.bottomPanelView.distance = distance
+                self?.statsView.distance = distance
             }
             .store(in: &cancellables)
         
@@ -172,7 +182,7 @@ final class MapViewController: BaseViewController {
         viewModel.$averageSpeed
             .receive(on: DispatchQueue.main)
             .sink { [weak self] speed in
-                self?.bottomPanelView.averageSpeed = speed
+                self?.statsView.averageSpeed = speed
             }
             .store(in: &cancellables)
         
@@ -404,16 +414,23 @@ final class MapViewController: BaseViewController {
         return view
     }()
     
-    /// 底部面板视图
-    private lazy var bottomPanelView: MapBottomPanelHostingView = {
-        let view = MapBottomPanelHostingView()
+    /// 数据记录视图（顶部）
+    private lazy var statsView: ActivityRecordingStatsView = {
+        let view = ActivityRecordingStatsView()
+        view.mode = .compact
         view.tripName = viewModel.tripName
         view.useMiles = viewModel.useMiles
+        view.onOpenSettings = { [weak self] in self?.handleOpenSettings() }
+        return view
+    }()
+
+    /// 控制视图（底部）
+    private lazy var controlView: ActivityRecordingControlView = {
+        let view = ActivityRecordingControlView()
         view.onStart = { [weak self] in self?.handleStart() }
         view.onPause = { [weak self] in self?.handlePause() }
         view.onResume = { [weak self] in self?.handleResume() }
         view.onStop = { [weak self] in self?.handleStop() }
-        view.onOpenSettings = { [weak self] in self?.handleOpenSettings() }
         return view
     }()
     

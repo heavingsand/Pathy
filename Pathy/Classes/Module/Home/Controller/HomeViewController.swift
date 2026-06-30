@@ -196,8 +196,8 @@ class HomeViewController: BaseViewController {
     }()
     
     /// 活动记录列表视图
-    private lazy var activityListView: ActivityRecordListHostingView = {
-        let view = ActivityRecordListHostingView()
+    private lazy var activityListView: HomeActivitiesListView = {
+        let view = HomeActivitiesListView()
         view.useMiles = viewModel.useMiles
         view.onTap = { [weak self] id in
             self?.handleRecordTapped(id: id)
