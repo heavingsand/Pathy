@@ -62,13 +62,12 @@ final class SaveActivityViewController: BaseViewController {
     // MARK: - Setup UI
     
     private func setupUI() {
-        setupNavBar()
         navBar.setTitle("Your Record")
         
         // 添加标题输入框
         view.addSubview(titleTextField)
         titleTextField.snp.makeConstraints { make in
-            make.top.equalTo(navBar.snp.bottom).offset(16)
+						make.top.equalTo(safeAreaLayoutGuide).offset(16)
             make.leading.equalToSuperview().offset(20)
             make.trailing.equalToSuperview().offset(-20)
             make.height.equalTo(42)

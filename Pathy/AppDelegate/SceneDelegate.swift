@@ -15,8 +15,13 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
         guard let windowScene = (scene as? UIWindowScene) else { return }
         
-        window = UIWindow(windowScene: windowScene)
-        window?.makeKeyAndVisible()
+			window = UIWindow(windowScene: windowScene)
+			window?.makeKeyAndVisible()
+			if #available(iOS 17.0, *) {
+				windowScene.traitOverrides.userInterfaceStyle = .light
+			} else {
+				window?.overrideUserInterfaceStyle = .light
+			}
         
         setupMainWindow()
     }

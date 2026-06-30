@@ -66,21 +66,14 @@ final class MapViewController: BaseViewController {
         }
         
         #if DEBUG
-        // 添加返回按钮
-        view.addSubview(backButton)
-        backButton.snp.makeConstraints { make in
-            make.top.equalTo(view.safeAreaLayoutGuide.snp.top).offset(12)
-            make.leading.equalToSuperview().offset(16)
-            make.width.height.equalTo(40)
-        }
-        
         // 添加定位按钮
-        view.addSubview(locationButton)
-        locationButton.snp.makeConstraints { make in
-            make.top.equalTo(view.safeAreaLayoutGuide.snp.top).offset(12)
-            make.trailing.equalToSuperview().offset(-16)
-            make.width.height.equalTo(40)
-        }
+			navBar.setBackImage("nav_back_bordered", style: .bordered)
+			navBar
+				.setRightItem(
+					image: UIImage(systemName: "location.fill"),
+					style: .bordered) { [weak self] in
+						self?.handleLocationTapped()
+					}
         
         // 添加测试按钮（仅DEBUG模式，悬浮在最顶层）
         view.addSubview(testButton)
@@ -91,13 +84,19 @@ final class MapViewController: BaseViewController {
         }
         // 确保测试按钮始终在最顶层
         view.bringSubviewToFront(testButton)
-        #endif
+        #else
+			navBar.setBackButtonHidden(true)
+				#endif
     }
     
     /// 开始/结束记录时更新两视图布局（数据视图放大全屏、控制视图高度自适应）
     private func updateRecordingLayout(for state: TrackingState) {
         let isTracking = state.isActive
-        
+#if DEBUG
+        // 隐藏/显示导航按钮（追踪时隐藏返回与定位按钮）
+        navBar.setBackButtonHidden(isTracking)
+        navBar.setRightItemHidden(isTracking)
+			#endif
         UIView.animate(withDuration: 0.3) {
             // 追踪时隐藏地图，显示全屏统计
             self.mapView.alpha = isTracking ? 0 : 1
@@ -113,13 +112,9 @@ final class MapViewController: BaseViewController {
                     make.bottom.equalTo(self.controlView.snp.top).offset(-15)
                 }
             }
-            
-            // 隐藏/显示导航按钮
-            self.backButton.alpha = isTracking ? 0 : 1
-            self.locationButton.alpha = isTracking ? 0 : 1
-            
+
             // 测试按钮始终可见，不隐藏
-            
+
             self.view.layoutIfNeeded()
             
             #if DEBUG
@@ -334,25 +329,24 @@ final class MapViewController: BaseViewController {
     }
     
     private func updateLocationButtonState(_ state: LocationServiceState) {
+			#if DEBUG
+        // 用着色表达定位权限状态（蓝=可用、红=拒绝、灰=检查中）
         switch state {
         case .available:
-            locationButton.tintColor = UIColor(hexString: "#6366F1")
-            locationButton.alpha = 1.0
+            navBar.setRightItemTintColor(UIColor(hexString: "#6366F1"))
         case .denied, .disabled:
-            locationButton.tintColor = UIColor(hexString: "#EF4444")
-            locationButton.alpha = 0.8
+            navBar.setRightItemTintColor(UIColor(hexString: "#EF4444"))
         case .checking:
-            locationButton.tintColor = .gray
-            locationButton.alpha = 0.6
+            navBar.setRightItemTintColor(.gray)
         }
+			#endif
     }
-    
+
     private func updateBackButtonVisibility(_ state: TrackingState) {
         // 追踪中时隐藏返回按钮
-        let shouldHide = state == .tracking
-        UIView.animate(withDuration: 0.2) {
-            self.backButton.alpha = shouldHide ? 0 : 1
-        }
+			#if DEBUG
+        navBar.setBackButtonHidden(state == .tracking)
+			#endif
     }
     
     // MARK: - Navigation
@@ -434,35 +428,6 @@ final class MapViewController: BaseViewController {
         return view
     }()
     
-    /// 返回按钮
-    private lazy var backButton: UIButton = {
-        let button = UIButton(type: .system)
-        button.setImage(UIImage(systemName: "chevron.left"), for: .normal)
-        button.tintColor = .darkGray
-        button.backgroundColor = UIColor.white.withAlphaComponent(0.9)
-        button.layer.cornerRadius = 20
-        button.layer.shadowColor = UIColor.black.cgColor
-        button.layer.shadowOffset = CGSize(width: 0, height: 2)
-        button.layer.shadowRadius = 4
-        button.layer.shadowOpacity = 0.1
-        button.addTarget(self, action: #selector(handleBackTapped), for: .touchUpInside)
-        return button
-    }()
-    
-    /// 定位按钮
-    private lazy var locationButton: UIButton = {
-        let button = UIButton(type: .system)
-        button.setImage(UIImage(systemName: "location.fill"), for: .normal)
-        button.tintColor = UIColor(hexString: "#6366F1")
-        button.backgroundColor = UIColor.white.withAlphaComponent(0.9)
-        button.layer.cornerRadius = 20
-        button.layer.shadowColor = UIColor.black.cgColor
-        button.layer.shadowOffset = CGSize(width: 0, height: 2)
-        button.layer.shadowRadius = 4
-        button.layer.shadowOpacity = 0.1
-        button.addTarget(self, action: #selector(handleLocationTapped), for: .touchUpInside)
-        return button
-    }()
     
     #if DEBUG
     /// 测试按钮（仅DEBUG模式显示）

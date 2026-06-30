@@ -7,77 +7,139 @@
 
 import UIKit
 
-class BaseNavigationBar: UIView {
-    
-    // MARK: - 子视图
-    let backButton = UIButton()
-    let titleLabel = UILabel()
-    let rightStackView = UIStackView()
+class BaseNavigationBar: UIView, NavigationBar {
 
-    // MARK: - 初始化
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        setupUI()
-    }
+	// MARK: - 子视图
+	let backButton = NavigationButton(image: "nav_back_plain")
+	let titleLabel = UILabel()
+	let rightStackView = UIStackView()
 
-    required init?(coder: NSCoder) {
-        super.init(coder: coder)
-        setupUI()
-    }
+	// MARK: - 自动显隐
+	var onContentChanged: (() -> Void)?
+	var hasVisibleContent: Bool {
+		let hasTitle = !(titleLabel.text ?? "").isEmpty
+		let hasBack = !backButton.isHidden
+		let hasRight = rightStackView.arrangedSubviews.contains { !$0.isHidden }
+		return hasTitle || hasBack || hasRight
+	}
 
-    // MARK: - UI 设置
-    private func setupUI() {
-        layer.shadowColor = UIColor.black.cgColor
-        layer.shadowOpacity = 0.05
-        layer.shadowOffset = CGSize(width: 0, height: 1)
-        layer.shadowRadius = 2
+	// MARK: - 初始化
+	override init(frame: CGRect) {
+		super.init(frame: frame)
+		setupUI()
+	}
 
-        // 返回按钮样式
-        backButton.setImage(UIImage(named: "nav_back"), for: .normal)
+	required init?(coder: NSCoder) {
+		super.init(coder: coder)
+		setupUI()
+	}
 
-        // 标题样式
-        titleLabel.font = .heavyAvenir(size: 16)
-        titleLabel.textColor = .black
-        titleLabel.textAlignment = .center
+	// MARK: - UI 设置
+	private func setupUI() {
+		layer.shadowColor = UIColor.black.cgColor
+		layer.shadowOpacity = 0.05
+		layer.shadowOffset = CGSize(width: 0, height: 1)
+		layer.shadowRadius = 2
 
-        // 右侧按钮区域
-        rightStackView.axis = .horizontal
-        rightStackView.spacing = 12
-        rightStackView.alignment = .center
+		// 返回按钮样式
+		backButton.style = .plain
 
-        // 添加到视图
-        addSubview(backButton)
-        addSubview(titleLabel)
-        addSubview(rightStackView)
+		// 标题样式
+		titleLabel.font = .heavyAvenir(size: 16)
+		titleLabel.textColor = .black
+		titleLabel.textAlignment = .center
 
-        // 布局（使用 SnapKit）
-        backButton.snp.makeConstraints { make in
-            make.leading.equalToSuperview().offset(16)
-            make.bottom.equalToSuperview().inset(12)
-            make.height.equalTo(30)
-        }
+		// 右侧按钮区域
+		rightStackView.axis = .horizontal
+		rightStackView.spacing = 12
+		rightStackView.alignment = .center
 
-        titleLabel.snp.makeConstraints { make in
-            make.centerX.equalToSuperview()
-            make.centerY.equalTo(backButton.snp.centerY)
-            make.trailing.lessThanOrEqualTo(rightStackView.snp.leading).offset(-8)
-        }
+		// 添加到视图
+		addSubview(backButton)
+		addSubview(titleLabel)
+		addSubview(rightStackView)
 
-        rightStackView.snp.makeConstraints { make in
-            make.trailing.equalToSuperview().inset(16)
-            make.centerY.equalTo(backButton.snp.centerY)
-            make.height.equalTo(30)
-        }
-    }
+		// 布局（使用 SnapKit）
+		backButton.snp.makeConstraints { make in
+			make.leading.equalToSuperview().offset(16)
+			make.bottom.equalToSuperview().inset(12)
+//			make.height.equalTo(30)
+		}
 
-    // MARK: - 公共方法
-    func setTitle(_ title: String) {
-        titleLabel.text = title
-    }
+		titleLabel.snp.makeConstraints { make in
+			make.centerX.equalToSuperview()
+			make.centerY.equalTo(backButton.snp.centerY)
+			make.trailing.lessThanOrEqualTo(rightStackView.snp.leading).offset(-8)
+		}
 
-    func setRightButtons(_ buttons: [UIButton]) {
-        rightStackView.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        buttons.forEach { rightStackView.addArrangedSubview($0) }
-    }
+		rightStackView.snp.makeConstraints { make in
+			make.trailing.equalToSuperview().inset(16)
+			make.centerY.equalTo(backButton.snp.centerY)
+//			make.height.equalTo(30)
+		}
+		backButton.onTap = { [weak self] in
+			self?.handleBack()
+		}
+	}
 
+	// MARK: - 公共方法
+	func setTitle(_ title: String) {
+		titleLabel.text = title
+		onContentChanged?()
+	}
+
+	func setRightButtons(_ buttons: [UIButton]) {
+		rightStackView.arrangedSubviews.forEach { $0.removeFromSuperview() }
+		buttons.forEach { rightStackView.addArrangedSubview($0) }
+		onContentChanged?()
+	}
+	func setBackImage(_ image: String) {
+		backButton.setImage(UIImage(named: image), for: .normal)
+	}
+	func setBackImage(_ image: String, style: NavigationButton.Style) {
+		backButton.setImage(UIImage(named: image), for: .normal)
+		backButton.style = style
+	}
+	
+	/// 右侧主按钮（单个），用于后续更新着色/显隐
+	private var rightItemButton: NavigationButton?
+	func setRightItem(
+		image: UIImage?,
+		style: NavigationButton.Style,
+		action: (() -> Void)?
+	) {
+		// 保持单一主按钮：先移除旧的再添加新的
+		rightStackView.arrangedSubviews.forEach { $0.removeFromSuperview() }
+		let button = NavigationButton(image: image)
+		button.style = style
+		button.onTap = action
+		rightStackView.addArrangedSubview(button)
+		rightItemButton = button
+		onContentChanged?()
+	}
+
+	func setRightItemTintColor(_ color: UIColor?) {
+		rightItemButton?.tintColor = color
+	}
+
+	func setRightItemHidden(_ hidden: Bool) {
+		rightItemButton?.isHidden = hidden
+		onContentChanged?()
+	}
+
+	func setBackButtonHidden(_ hidden: Bool) {
+		backButton.isHidden = hidden
+		onContentChanged?()
+	}
+
+	private var goBackAction: (() -> Void)?
+	func setBackAction(_ action: (() -> Void)?) {
+		self.goBackAction = action
+		// 与 iOS 26 行为一致：传 nil 时隐藏返回按钮
+		setBackButtonHidden(action == nil)
+	}
+
+	@objc private func handleBack() {
+		goBackAction?()
+	}
 }

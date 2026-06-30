@@ -45,6 +45,7 @@ class HomeViewController: BaseViewController {
     
     private func setupUI() {
         view.backgroundColor = .white
+			navBar.setBackButtonHidden(true)
         
         // 添加标题
         let titleWidth = titleLabel.sizeThatFits(CGSize(width: 0, height: 26)).width

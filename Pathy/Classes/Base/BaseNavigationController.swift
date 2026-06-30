@@ -1,12 +1,25 @@
 import UIKit
 
 class BaseNavigationController: UINavigationController,
-                                   UIGestureRecognizerDelegate {
+                                   UIGestureRecognizerDelegate,
+                                   UINavigationControllerDelegate {
     override func viewDidLoad() {
         super.viewDidLoad()
 
         configNavUI()
         interactivePopGestureRecognizer?.delegate = self
+        delegate = self
+    }
+
+    // MARK: - UINavigationControllerDelegate
+
+    func navigationController(_ navigationController: UINavigationController,
+                              didShow viewController: UIViewController,
+                              animated: Bool) {
+        // 隐藏返回按钮（hidesBackButton / 自定义导航栏）会让系统禁用交互式返回手势，
+        // 这里在每次转场后恢复 isEnabled；手势能否真正触发仍由
+        // gestureRecognizerShouldBegin 决定（根控制器、isShieldGestureBack 等）。
+        interactivePopGestureRecognizer?.isEnabled = true
     }
 
     override var prefersStatusBarHidden: Bool {
@@ -86,10 +99,14 @@ class BaseNavigationController: UINavigationController,
 
 extension BaseNavigationController {
     func configNavUI() {
-        // 设置这个属性隐藏 navigationBar
-        isNavigationBarHidden = true
-        // 设置这个属性隐藏 false, 会导致nav 下的viewController 的所有view从navigationBar下开始计算
-        navigationBar.isTranslucent = false
+			if #available(iOS 26.0, *) {
+				
+			} else {
+					// 设置这个属性隐藏 navigationBar
+					isNavigationBarHidden = true
+					// 设置这个属性隐藏 false, 会导致nav 下的viewController 的所有view从navigationBar下开始计算
+					navigationBar.isTranslucent = false
+			}
     }
 }
 

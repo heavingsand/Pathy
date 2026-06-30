@@ -39,7 +39,6 @@ class BaseWebViewController: BaseViewController {
     
     override func viewDidLoad() {
         super.viewDidLoad()
-        setupNavBar()
         
         view.addSubview(webView)
         webView.snp.makeConstraints { make in
