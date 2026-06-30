@@ -181,8 +181,8 @@ class HomeViewController: BaseViewController {
     }()
     
     /// 周日历视图
-    private lazy var weekCalendarView: BUDWeekCalendarHostingView = {
-        let view = BUDWeekCalendarHostingView(viewModel: viewModel.weekCalendarViewModel)
+    private lazy var weekCalendarView: HomeRecordCalendarView = {
+        let view = HomeRecordCalendarView(viewModel: viewModel.weekCalendarViewModel)
         view.onCalendarButtonTapped = { [weak self] in
             self?.showDatePicker()
         }
