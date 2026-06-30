@@ -1,30 +1,7 @@
 PODS:
-  - Alamofire (5.11.2)
-  - AppsFlyerFramework (6.17.8):
-    - AppsFlyerFramework/Main (= 6.17.8)
-  - AppsFlyerFramework/Main (6.17.8)
-  - BetterCodable (0.4.0)
-  - DeviceKit (5.8.0)
-  - Kingfisher (8.10.0)
-  - KingfisherWebP (1.7.3):
-    - Kingfisher (~> 8.0)
-    - libwebp (>= 1.1.0)
-  - libwebp (1.5.0):
-    - libwebp/demux (= 1.5.0)
-    - libwebp/mux (= 1.5.0)
-    - libwebp/sharpyuv (= 1.5.0)
-    - libwebp/webp (= 1.5.0)
-  - libwebp/demux (1.5.0):
-    - libwebp/webp
-  - libwebp/mux (1.5.0):
-    - libwebp/demux
-  - libwebp/sharpyuv (1.5.0)
-  - libwebp/webp (1.5.0):
-    - libwebp/sharpyuv
   - LookinServer/Core (1.2.8)
   - LookinServer/Swift (1.2.8):
     - LookinServer/Core
-  - lottie-ios (4.6.1)
   - MapboxCommon (24.25.0):
     - Turf (= 4.0.0)
   - MapboxCoreMaps (11.25.0):
@@ -33,92 +10,48 @@ PODS:
     - MapboxCommon (= 24.25.0)
     - MapboxCoreMaps (= 11.25.0)
     - Turf (= 4.0.0)
-  - PurchaseConnector (6.17.8):
-    - PurchaseConnector/Main (= 6.17.8)
-  - PurchaseConnector/Main (6.17.8):
-    - AppsFlyerFramework (= 6.17.8)
   - Realm (20.0.4):
     - Realm/Headers (= 20.0.4)
   - Realm/Headers (20.0.4)
   - RealmSwift (20.0.4):
     - Realm (= 20.0.4)
   - SnapKit (5.7.1)
-  - ThinkingDataCore (1.3.2):
-    - ThinkingDataCore/Main (= 1.3.2)
-  - ThinkingDataCore/iOS (1.3.2)
-  - ThinkingDataCore/Main (1.3.2):
-    - ThinkingDataCore/iOS
-    - ThinkingDataCore/OSX
-    - ThinkingDataCore/tvOS
-    - ThinkingDataCore/versionOS
-    - ThinkingDataCore/watchOS
-  - ThinkingSDK (3.3.2):
-    - ThinkingSDK/Main (= 3.3.2)
-  - ThinkingSDK/iOS (3.3.2):
-    - ThinkingDataCore (= 1.3.2)
-  - ThinkingSDK/Main (3.3.2):
-    - ThinkingSDK/iOS
-    - ThinkingSDK/OSX
+  - SVProgressHUD (2.3.1):
+    - SVProgressHUD/Core (= 2.3.1)
+  - SVProgressHUD/Core (2.3.1)
   - Turf (4.0.0)
 
 DEPENDENCIES:
-  - Alamofire
-  - BetterCodable
-  - DeviceKit
-  - Kingfisher
-  - KingfisherWebP
   - LookinServer/Swift
-  - lottie-ios
   - MapboxMaps (= 11.25.0)
-  - PurchaseConnector
   - Realm
   - RealmSwift
   - SnapKit
-  - ThinkingSDK
+  - SVProgressHUD
 
 SPEC REPOS:
   trunk:
-    - Alamofire
-    - AppsFlyerFramework
-    - BetterCodable
-    - DeviceKit
-    - Kingfisher
-    - KingfisherWebP
-    - libwebp
     - LookinServer
-    - lottie-ios
     - MapboxCommon
     - MapboxCoreMaps
     - MapboxMaps
-    - PurchaseConnector
     - Realm
     - RealmSwift
     - SnapKit
-    - ThinkingDataCore
-    - ThinkingSDK
+    - SVProgressHUD
     - Turf
 
 SPEC CHECKSUMS:
-  Alamofire: 400275dd1c6d87d95a041861d2a59da4b520a203
-  AppsFlyerFramework: 63577b60d6b9fcdab60135289979e7d1c9ec79b9
-  BetterCodable: 3f2a765c9f4089b19debd2a7b904a69fca0a5fda
-  DeviceKit: 57636054c827d171a22baa3fd320b65a70f3fda7
-  Kingfisher: db468f911dd666c9134dcbeec4db8bed52e4132d
-  KingfisherWebP: 064869d5f1201396ec121dcc4c9cfbdba6ecb900
-  libwebp: 02b23773aedb6ff1fd38cec7a77b81414c6842a8
   LookinServer: 1b2b61c6402ae29fa22182d48f5cd067b4e99e80
-  lottie-ios: 6467ca7035120c5b0e0acee58bb679cf15875686
   MapboxCommon: 6840791a55beca2be90c6251462d8994fc972824
   MapboxCoreMaps: ebf447a998dc312366e05764c00adbb0f245a1b5
   MapboxMaps: 8bb1372be05039df5e92cc8f2782bd39f260e0e7
-  PurchaseConnector: 133a2818cf0c5aad7c81d1e7232ef9721221483e
   Realm: 1fca83c42ac1d5c7767974882c8de5a7abca4d89
   RealmSwift: 84f36320f6133dea78d05c55bb46bba4387d6828
   SnapKit: d612e99e678a2d3b95bf60b0705ed0a35c03484a
-  ThinkingDataCore: c2e4a93947c197e4f8e4539b71092d168b044b99
-  ThinkingSDK: 907fb1ad4bdf4f98c0f6dc62577e23f63a67698f
+  SVProgressHUD: 4837c74bdfe2e51e8821c397825996a8d7de6e22
   Turf: c9eb11a65d96af58cac523460fd40fec5061b081
 
-PODFILE CHECKSUM: bc20cb16b356b1378832eaa61955d8f9458a3c84
+PODFILE CHECKSUM: 26e9ce07c66a7cc8ffb030a90421deba195c0767
 
 COCOAPODS: 1.16.2

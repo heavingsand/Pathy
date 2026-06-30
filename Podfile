@@ -10,16 +10,15 @@ target 'Pathy' do
 	pod 'MapboxMaps', '11.25.0'
   
   # 第三方统计
-  pod 'PurchaseConnector'
-  pod 'ThinkingSDK'
+#  pod 'PurchaseConnector'
+#  pod 'ThinkingSDK'
 
   # UI 调试库
   pod 'LookinServer', :subspecs => ['Swift'], :configurations => ['Debug']
 	
-	pod 'BetterCodable'
-#	pod 'Alamofire'
 	pod 'SnapKit'
 	pod 'Realm'
 	pod 'RealmSwift'
+	pod 'SVProgressHUD'
 
 end

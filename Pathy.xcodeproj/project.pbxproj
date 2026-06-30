@@ -114,7 +114,6 @@
 				3BA4998E2EE9658A0051184E /* Frameworks */,
 				3BA4998F2EE9658A0051184E /* Resources */,
 				0BF469C96B0AAF3F254A2586 /* [CP] Embed Pods Frameworks */,
-				1E9E78E30CBECE21FF46E32A /* [CP] Copy Pods Resources */,
 				3B77A34D2EF3E3BD00F7494C /* Embed Frameworks */,
 			);
 			buildRules = (
@@ -185,38 +184,13 @@
 			inputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-Pathy/Pods-Pathy-frameworks-${CONFIGURATION}-input-files.xcfilelist",
 			);
-			inputPaths = (
-			);
 			name = "[CP] Embed Pods Frameworks";
 			outputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-Pathy/Pods-Pathy-frameworks-${CONFIGURATION}-output-files.xcfilelist",
 			);
-			outputPaths = (
-			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "\"${PODS_ROOT}/Target Support Files/Pods-Pathy/Pods-Pathy-frameworks.sh\"\n";
-			showEnvVarsInLog = 0;
-		};
-		1E9E78E30CBECE21FF46E32A /* [CP] Copy Pods Resources */ = {
-			isa = PBXShellScriptBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			inputFileListPaths = (
-				"${PODS_ROOT}/Target Support Files/Pods-Pathy/Pods-Pathy-resources-${CONFIGURATION}-input-files.xcfilelist",
-			);
-			inputPaths = (
-			);
-			name = "[CP] Copy Pods Resources";
-			outputFileListPaths = (
-				"${PODS_ROOT}/Target Support Files/Pods-Pathy/Pods-Pathy-resources-${CONFIGURATION}-output-files.xcfilelist",
-			);
-			outputPaths = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-			shellPath = /bin/sh;
-			shellScript = "\"${PODS_ROOT}/Target Support Files/Pods-Pathy/Pods-Pathy-resources.sh\"\n";
 			showEnvVarsInLog = 0;
 		};
 		A31A510CF08A277A5DB24A55 /* [CP] Check Pods Manifest.lock */ = {

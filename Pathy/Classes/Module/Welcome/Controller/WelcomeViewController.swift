@@ -23,7 +23,6 @@ class WelcomeViewController: BaseViewController {
         setupUI()
         // 标记已启动
         Setting.hasLaunchedBefore = true
-        StatisticManage.shared.logEvent(eventName: .welcomePageShow)
     }
     
     // MARK: - UI Setup
