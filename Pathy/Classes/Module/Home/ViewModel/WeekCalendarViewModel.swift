@@ -45,17 +45,29 @@ class WeekCalendarViewModel: ObservableObject {
     
     /// 当前显示的周索引
     @Published var currentWeekIndex: Int = 0
-    
+
     /// 当前选中的日期
     @Published var selectedDate: Date = Date()
-    
+
+    /// 当前显示的天数据列表（用于列表区按天左右翻页，旧 → 今，升序）
+    @Published var dayPages: [Date] = []
+
+    /// 当前显示的天索引
+    @Published var currentDayIndex: Int = 0
+
     // MARK: - Private Properties
-    
+
     private let calendar: Calendar
     private let today: Date
-    
+
     /// 周几缩写符号（周一到周日）
     private let weekdaySymbols = ["M", "T", "W", "T", "F", "S", "S"]
+
+    /// 初始生成的历史天数（在锚点之前）
+    private let pastDaysWindow = 30
+
+    /// 每次向头部追加的历史天数
+    private let pastDaysBatch = 15
     
     // MARK: - Initialization
     
@@ -65,8 +77,9 @@ class WeekCalendarViewModel: ObservableObject {
         self.calendar = cal
         self.today = Date()
         self.selectedDate = today
-        
+
         setupInitialWeeks()
+        setupInitialDays()
     }
     
     // MARK: - Public Methods
@@ -78,8 +91,9 @@ class WeekCalendarViewModel: ObservableObject {
         
         selectedDate = date
         refreshAllWeeks()
+        syncDayIndex(to: date)
     }
-    
+
     /// 跳转到指定日期所在的周
     func jumpToDate(_ date: Date) {
         // 不允许跳转到未来的周
@@ -99,8 +113,31 @@ class WeekCalendarViewModel: ObservableObject {
         }
         
         rebuildWeeksAroundDate(selectedDate)
+        rebuildDaysAroundDate(selectedDate)
     }
-    
+
+    /// 滑动到指定的天索引（用户左右滑动列表 pager 时调用）
+    /// - Parameter index: `dayPages` 中的目标索引
+    func scrollToDay(at index: Int) {
+        guard index >= 0, index < dayPages.count else { return }
+
+        let date = dayPages[index]
+        // 兜底：不允许切到未来日期
+        guard !isFutureDate(date) else { return }
+
+        currentDayIndex = index
+        selectedDate = date
+        // 先刷新周高亮（不产生滚动），再变更 currentWeekIndex 触发带动画的跨周滚动，
+        // 避免动画被 weeks 重载（reloadData）打断
+        refreshAllWeeks()
+        repositionWeek(to: date)
+
+        // 滑动接近头部时加载更多历史天
+        if index <= 2 {
+            loadMorePastDays()
+        }
+    }
+
     /// 滑动到指定的周索引
     func scrollToWeek(at index: Int) {
         guard index >= 0 && index < weeks.count else { return }
@@ -198,6 +235,80 @@ class WeekCalendarViewModel: ObservableObject {
         currentWeekIndex = previousIndex + newWeeks.count
     }
     
+    // MARK: - Day Paging
+
+    /// 设置初始的天数据
+    private func setupInitialDays() {
+        rebuildDaysAroundDate(selectedDate)
+    }
+
+    /// 重建以指定日期为锚点的天数据（生成 `[锚点-pastDaysWindow … 今天]`）
+    private func rebuildDaysAroundDate(_ date: Date) {
+        let clampedDate = isFutureDate(date) ? today : date
+        let anchorStart = calendar.startOfDay(for: clampedDate)
+        let todayStart = calendar.startOfDay(for: today)
+
+        guard let windowStart = calendar.date(byAdding: .day, value: -pastDaysWindow, to: anchorStart) else {
+            dayPages = [anchorStart]
+            currentDayIndex = 0
+            return
+        }
+
+        var days: [Date] = []
+        var cursor = windowStart
+        while cursor <= todayStart {
+            days.append(cursor)
+            guard let next = calendar.date(byAdding: .day, value: 1, to: cursor) else { break }
+            cursor = next
+        }
+
+        dayPages = days
+        if let index = dayPages.firstIndex(where: { calendar.isDate($0, inSameDayAs: anchorStart) }) {
+            currentDayIndex = index
+        } else {
+            currentDayIndex = max(0, dayPages.count - 1)
+        }
+    }
+
+    /// 加载更多过去的天，向头部插入并修正当前索引
+    private func loadMorePastDays() {
+        guard let firstDay = dayPages.first else { return }
+
+        var newDays: [Date] = []
+        for offset in stride(from: -pastDaysBatch, through: -1, by: 1) {
+            if let day = calendar.date(byAdding: .day, value: offset, to: firstDay) {
+                newDays.append(day)
+            }
+        }
+        guard !newDays.isEmpty else { return }
+
+        let previousIndex = currentDayIndex
+        dayPages.insert(contentsOf: newDays, at: 0)
+        currentDayIndex = previousIndex + newDays.count
+    }
+
+    /// 将天索引同步到指定日期：已在窗口内则移动索引，否则重建窗口
+    private func syncDayIndex(to date: Date) {
+        let dayStart = calendar.startOfDay(for: date)
+        if let index = dayPages.firstIndex(where: { calendar.isDate($0, inSameDayAs: dayStart) }) {
+            currentDayIndex = index
+        } else {
+            rebuildDaysAroundDate(date)
+        }
+    }
+
+    /// 将周索引定位到指定日期所在的周：已加载则直接定位，否则重建周数据
+    private func repositionWeek(to date: Date) {
+        let weekStart = getWeekStartDate(for: date)
+        if let index = weeks.firstIndex(where: { calendar.isDate($0.weekStartDate, inSameDayAs: weekStart) }) {
+            currentWeekIndex = index
+        } else {
+            rebuildWeeksAroundDate(date)
+        }
+    }
+
+    // MARK: - Week Data Builders
+
     /// 为指定的周起始日期创建周数据
     private func createWeekData(for weekStart: Date) -> BUDWeekData {
         var days: [BUDDayItem] = []

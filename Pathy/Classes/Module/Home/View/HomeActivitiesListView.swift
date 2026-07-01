@@ -18,7 +18,10 @@ final class HomeActivitiesListView: UIView {
 
     /// 活动记录列表
     var records: [ActivityRecordViewModel] = [] {
-        didSet { tableView.reloadData() }
+        didSet {
+            guard !suppressReload else { return }
+            tableView.reloadData()
+        }
     }
 
     /// 是否使用英里
@@ -26,11 +29,17 @@ final class HomeActivitiesListView: UIView {
         didSet { tableView.reloadData() }
     }
 
+    /// 列表是否为空
+    var isEmpty: Bool { records.isEmpty }
+
+    /// 抑制 records didSet 的整表刷新（动画增删期间使用）
+    private var suppressReload = false
+
     /// 点击记录回调
     var onTap: ((String) -> Void)?
 
-    /// 菜单记录回调
-    var onMenu: ((String) -> Void)?
+    /// 菜单记录回调（携带记录 id 与菜单按钮，作为 popover 锚点）
+    var onMenu: ((String, UIView) -> Void)?
 
     // MARK: - Subviews
 
@@ -70,6 +79,28 @@ final class HomeActivitiesListView: UIView {
             make.edges.equalToSuperview()
         }
     }
+
+    // MARK: - Public Methods
+
+    /// 带动画删除指定记录（行左滑移除）
+    /// - Parameters:
+    ///   - id: 记录 id
+    ///   - completion: 动画结束回调
+    func deleteRecord(id: String, completion: (() -> Void)? = nil) {
+        guard let index = records.firstIndex(where: { $0.id == id }) else {
+            completion?()
+            return
+        }
+        suppressReload = true
+        records.remove(at: index)
+        suppressReload = false
+        tableView.performBatchUpdates {
+					tableView
+						.deleteRows(at: [IndexPath(row: index, section: 0)], with: .fade)
+        } completion: { _ in
+            completion?()
+        }
+    }
 }
 
 // MARK: - UITableViewDataSource
@@ -90,8 +121,8 @@ extension HomeActivitiesListView: UITableViewDataSource {
 
         let record = records[indexPath.row]
         cell.configure(record: record, useMiles: useMiles)
-        cell.onMenu = { [weak self] in
-            self?.onMenu?(record.id)
+        cell.onMenu = { [weak self] sourceView in
+            self?.onMenu?(record.id, sourceView)
         }
         return cell
     }
@@ -118,8 +149,8 @@ final class ActivityRecordCardCell: UITableViewCell {
 
     // MARK: - Properties
 
-    /// 菜单按钮回调
-    var onMenu: (() -> Void)?
+    /// 菜单按钮回调（携带菜单按钮自身，作为 popover 锚点）
+    var onMenu: ((UIView) -> Void)?
 
     private var hasImage = false
     private var hasNotes = false
@@ -245,7 +276,7 @@ final class ActivityRecordCardCell: UITableViewCell {
     // MARK: - Actions
 
     @objc private func handleMenuTapped() {
-        onMenu?()
+        onMenu?(menuButton)
     }
 }
 

@@ -92,17 +92,24 @@ final class HomeRecordCalendarView: UIView {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] weeks in
                 guard let self else { return }
+                // 仅在周数据结构变化（重建 / 加载更多历史周）时无动画地恢复位置；
+                // 纯高亮刷新（refreshAllWeeks）不触碰滚动位置，跨周滚动交给 currentWeekIndex 的动画处理。
+                let structurallyChanged = self.weeks.count != weeks.count
+                    || self.weeks.first?.weekStartDate != weeks.first?.weekStartDate
+                    || self.weeks.last?.weekStartDate != weeks.last?.weekStartDate
                 self.weeks = weeks
                 self.weekCollectionView.reloadData()
                 self.weekCollectionView.layoutIfNeeded()
-                self.scrollToCurrentWeek(animated: false)
+                if structurallyChanged {
+                    self.scrollToCurrentWeek(animated: false)
+                }
             }
             .store(in: &cancellables)
 
         viewModel.$currentWeekIndex
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
-                self?.scrollToCurrentWeek(animated: false)
+                self?.scrollToCurrentWeek(animated: true)
             }
             .store(in: &cancellables)
     }
@@ -115,8 +122,11 @@ final class HomeRecordCalendarView: UIView {
         let index = viewModel.currentWeekIndex
         guard width > 0, index >= 0, index < weeks.count else { return }
 
-        isProgrammaticScroll = true
         let target = CGPoint(x: CGFloat(index) * width, y: 0)
+        // 已在目标位置则跳过：避免 animated 时动画回调不触发，导致 isProgrammaticScroll 卡死
+        guard abs(weekCollectionView.contentOffset.x - target.x) > 0.5 else { return }
+
+        isProgrammaticScroll = true
         weekCollectionView.setContentOffset(target, animated: animated)
         if !animated {
             isProgrammaticScroll = false

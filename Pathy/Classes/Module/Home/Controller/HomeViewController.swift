@@ -7,30 +7,27 @@
 
 import UIKit
 import SnapKit
-import Combine
 
 class HomeViewController: BaseViewController {
-    
+
     // MARK: - Properties
-    
+
     private let viewModel = HomeViewModel()
-    private var cancellables = Set<AnyCancellable>()
-    
+
     // MARK: - Life Cycle
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        
+
         setupUI()
-        setupBindings()
         preWarmLocationManager()
     }
-    
+
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        
-        // 每次显示时刷新数据
-        viewModel.refreshData()
+
+        // 每次显示时刷新当前可见页的数据（覆盖从地图记录返回、删除后的场景）
+        activitiesPagerView.reloadVisiblePages()
     }
     
     // MARK: - Pre-warm
@@ -75,22 +72,14 @@ class HomeViewController: BaseViewController {
             make.height.equalTo(80)
         }
         
-        // 添加空状态视图
-        view.addSubview(emptyStateView)
-        emptyStateView.snp.makeConstraints { make in
-            make.top.equalTo(weekCalendarView.snp.bottom)
-            make.leading.trailing.equalToSuperview()
-            make.bottom.equalTo(view.safeAreaLayoutGuide.snp.bottom).offset(-100)
-        }
-        
-        // 添加活动记录列表视图
-        view.addSubview(activityListView)
-        activityListView.snp.makeConstraints { make in
+        // 添加按天翻页的活动列表容器
+        view.addSubview(activitiesPagerView)
+        activitiesPagerView.snp.makeConstraints { make in
             make.top.equalTo(weekCalendarView.snp.bottom).offset(10)
             make.leading.trailing.equalToSuperview()
             make.bottom.equalToSuperview()
         }
-        
+
         // 添加按钮
         view.addSubview(addButton)
         addButton.snp.makeConstraints { make in
@@ -98,27 +87,6 @@ class HomeViewController: BaseViewController {
             make.bottom.equalTo(view.safeAreaLayoutGuide.snp.bottom).offset(-13)
             make.width.height.equalTo(65)
         }
-    }
-    
-    // MARK: - Bindings
-    
-    private func setupBindings() {
-        // 监听空状态变化
-        viewModel.$isEmptyState
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] isEmpty in
-                self?.emptyStateView.isHidden = !isEmpty
-                self?.activityListView.isHidden = isEmpty
-            }
-            .store(in: &cancellables)
-        
-        // 监听活动记录列表变化
-        viewModel.$activityRecords
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] records in
-                self?.activityListView.records = records
-            }
-            .store(in: &cancellables)
     }
     
     // MARK: - Actions
@@ -136,13 +104,15 @@ class HomeViewController: BaseViewController {
     }
     
     /// 处理记录菜单点击
-    private func handleMenuTapped(id: String) {
+    private func handleMenuTapped(id: String, sourceView: UIView) {
         presentHomeMenu(
             title: nil,
             message: nil,
+            sourceView: sourceView,
             actions: [
                 ActionSheetAction(title: "Delete", style: .destructive) { [weak self] in
                     self?.viewModel.deleteRecord(id: id)
+                    self?.activitiesPagerView.deleteRecord(id: id)
                 },
                 ActionSheetAction(title: "Cancel", style: .cancel)
             ]
@@ -190,21 +160,18 @@ class HomeViewController: BaseViewController {
         return view
     }()
     
-    /// 空状态视图
-    private lazy var emptyStateView: HomeEmptyView = {
-        let view = HomeEmptyView()
-        return view
-    }()
-    
-    /// 活动记录列表视图
-    private lazy var activityListView: HomeActivitiesListView = {
-        let view = HomeActivitiesListView()
+    /// 按天翻页的活动列表容器
+    private lazy var activitiesPagerView: HomeActivitiesPagerView = {
+        let view = HomeActivitiesPagerView(viewModel: viewModel.weekCalendarViewModel)
         view.useMiles = viewModel.useMiles
+        view.recordsProvider = { [weak viewModel] date in
+            viewModel?.records(for: date) ?? []
+        }
         view.onTap = { [weak self] id in
             self?.handleRecordTapped(id: id)
         }
-        view.onMenu = { [weak self] id in
-            self?.handleMenuTapped(id: id)
+        view.onMenu = { [weak self] id, source in
+            self?.handleMenuTapped(id: id, sourceView: source)
         }
         return view
     }()
