@@ -79,7 +79,7 @@ final class DatePickerSheetView: UIView {
 		let button = GradientPillButton()
 		button.setTitle("Continue", for: .normal)
 		button.setTitleColor(.white, for: .normal)
-		button.titleLabel?.font = .heavyAvenir(size: 16)
+		button.titleLabel?.font = .bud.heavyAvenir(size: 16)
 		button.addTarget(
 			self,
 			action: #selector(handleConfirm),
@@ -129,12 +129,10 @@ final class DatePickerSheetView: UIView {
 	// MARK: - Sizing
 
 	override var intrinsicContentSize: CGSize {
-		sizeThatFits(
-			CGSize(
-				width: UIScreen.main.bounds.width,
-				height: .greatestFiniteMagnitude
-			)
-		)
+		return sizeThatFits(CGSize(
+			width: CGFloat.greatestFiniteMagnitude,
+			height: CGFloat.greatestFiniteMagnitude
+		))
 	}
 
 	override func layoutSubviews() {
@@ -249,7 +247,7 @@ extension DatePickerSheetView: UIPickerViewDataSource, UIPickerViewDelegate {
 		reusing view: UIView?
 	) -> UIView {
 		let label = (view as? UILabel) ?? UILabel()
-		label.font = .romanAvenir(size: 22)
+		label.font = .bud.romanAvenir(size: 22)
 		label.textColor = .black
 		label.textAlignment = .center
 

@@ -107,7 +107,7 @@ final class ActivityRecordingStatsView: UIView {
 
     private lazy var tripNameLabel: UILabel = {
         let label = UILabel()
-        label.font = .mediumAvenir(size: 16)
+        label.font = .bud.mediumAvenir(size: 16)
         label.textColor = UIColor(hexString: "#1F2937")
         label.textAlignment = .center
         return label
@@ -116,7 +116,7 @@ final class ActivityRecordingStatsView: UIView {
     private lazy var deniedLabel: UILabel = {
         let label = UILabel()
         label.text = "Location Services Off"
-        label.font = .mediumAvenir(size: 16)
+        label.font = .bud.mediumAvenir(size: 16)
         label.textColor = UIColor(hexString: "#EF4444")
         label.textAlignment = .center
         label.isUserInteractionEnabled = true
@@ -133,7 +133,7 @@ final class ActivityRecordingStatsView: UIView {
 
     private lazy var exDurationLabel: UILabel = {
         let label = UILabel()
-        label.font = .heavyAvenir(size: 68)
+        label.font = .bud.heavyAvenir(size: 68)
         label.textColor = .black
         label.textAlignment = .center
         return label
@@ -141,7 +141,7 @@ final class ActivityRecordingStatsView: UIView {
 
     private lazy var exDistanceValueLabel: UILabel = {
         let label = UILabel()
-        label.font = .heavyAvenir(size: 118)
+        label.font = .bud.heavyAvenir(size: 118)
         label.textColor = .black
         label.textAlignment = .center
         label.numberOfLines = 1
@@ -152,7 +152,7 @@ final class ActivityRecordingStatsView: UIView {
 
     private lazy var exDistanceUnitLabel: UILabel = {
         let label = UILabel()
-        label.font = .heavyAvenir(size: 20)
+        label.font = .bud.heavyAvenir(size: 20)
         label.textColor = UIColor(hexString: "#717171")
         label.textAlignment = .center
         return label
@@ -160,7 +160,7 @@ final class ActivityRecordingStatsView: UIView {
 
     private lazy var exSpeedValueLabel: UILabel = {
         let label = UILabel()
-        label.font = .blackAvenir(size: 96)
+        label.font = .bud.blackAvenir(size: 96)
         label.textColor = .black
         label.textAlignment = .center
         return label
@@ -168,7 +168,7 @@ final class ActivityRecordingStatsView: UIView {
 
     private lazy var exSpeedUnitLabel: UILabel = {
         let label = UILabel()
-        label.font = .heavyAvenir(size: 20)
+        label.font = .bud.heavyAvenir(size: 20)
         label.textColor = UIColor(hexString: "#717171")
         label.textAlignment = .center
         return label
@@ -237,9 +237,10 @@ final class ActivityRecordingStatsView: UIView {
     // MARK: - Sizing
 
     override var intrinsicContentSize: CGSize {
-        // compact 卡片高度（expanded 时控制器用四边约束覆盖，此值被忽略）
-        let width = UIScreen.main.bounds.width - 28
-        return sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
+			return sizeThatFits(CGSize(
+				width: CGFloat.greatestFiniteMagnitude,
+				height: CGFloat.greatestFiniteMagnitude
+			))
     }
 
     // MARK: - Private
@@ -339,7 +340,7 @@ final class MapStatItemView: UIView {
 
     private lazy var unitLabel: UILabel = {
         let label = UILabel()
-        label.font = .mediumAvenir(size: 10)
+        label.font = .bud.mediumAvenir(size: 10)
         label.textColor = .black
         label.textAlignment = .center
         return label
@@ -353,7 +354,7 @@ final class MapStatItemView: UIView {
     }
 
     func configure(value: String, valueSize: CGFloat, unit: String) {
-        valueLabel.font = .blackAvenir(size: valueSize)
+        valueLabel.font = .bud.blackAvenir(size: valueSize)
         valueLabel.text = value
         unitLabel.text = unit
         setNeedsLayout()

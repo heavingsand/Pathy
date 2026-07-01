@@ -135,7 +135,10 @@ final class ActivityRecordingControlView: UIView {
     // MARK: - Sizing
 
     override var intrinsicContentSize: CGSize {
-        sizeThatFits(CGSize(width: UIScreen.main.bounds.width, height: .greatestFiniteMagnitude))
+			return sizeThatFits(CGSize(
+				width: CGFloat.greatestFiniteMagnitude,
+				height: CGFloat.greatestFiniteMagnitude
+			))
     }
 
     override func safeAreaInsetsDidChange() {
@@ -233,7 +236,7 @@ final class ControlPillView: UIView {
 
     private lazy var titleLabel: UILabel = {
         let label = UILabel()
-        label.font = .dmSansSemiBold(size: 14)
+        label.font = .bud.dmSansSemiBold(size: 14)
         label.textColor = .white
         label.textAlignment = .center
         return label
@@ -325,7 +328,7 @@ final class StartButtonView: UIView {
     private lazy var titleLabel: UILabel = {
         let label = UILabel()
         label.text = "Start"
-        label.font = .dmSansSemiBold(size: 14)
+        label.font = .bud.dmSansSemiBold(size: 14)
         label.textColor = UIColor(hexString: "#6366F1")
         label.textAlignment = .center
         return label

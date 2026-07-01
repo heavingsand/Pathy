@@ -88,7 +88,7 @@ final class RecordInputView: UIView, UITextViewDelegate {
         let textView = UITextView()
         textView.textColor = .black
         textView.backgroundColor = .clear
-        textView.font = .romanAvenir(size: 14)
+				textView.font = .bud.romanAvenir(size: 14)
         textView.delegate = self
         textView.isScrollEnabled = true
         return textView
@@ -98,7 +98,7 @@ final class RecordInputView: UIView, UITextViewDelegate {
         let label = UILabel()
         label.text = "How was the drive? Add details about traffic, road conditions, or stops."
         label.textColor = UIColor(hexString: "#8F8F8F")
-        label.font = .romanAvenir(size: 14)
+        label.font = .bud.romanAvenir(size: 14)
         label.numberOfLines = 0
         return label
     }()

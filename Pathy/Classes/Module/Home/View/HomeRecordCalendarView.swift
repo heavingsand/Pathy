@@ -247,7 +247,7 @@ final class DayItemView: UIView {
 
     private lazy var weekdayLabel: UILabel = {
         let label = UILabel()
-        label.font = .blackAvenir(size: 14)
+        label.font = .bud.blackAvenir(size: 14)
         label.textAlignment = .center
         return label
     }()
@@ -261,7 +261,7 @@ final class DayItemView: UIView {
 
     private lazy var numberLabel: UILabel = {
         let label = UILabel()
-        label.font = .blackAvenir(size: 12)
+        label.font = .bud.blackAvenir(size: 12)
         label.textAlignment = .center
         return label
     }()

@@ -56,7 +56,7 @@ final class SaveActivityViewController: BaseViewController {
     override func viewWillLayoutSubviews() {
         super.viewWillLayoutSubviews()
         
-        saveButton.setGradientBackground(colors: [UIColor(hexString: "#778EFE"), UIColor(hexString: "#6665F1")],  cornerRadius: 25)
+        saveButton.bud.setGradientBackground(colors: [UIColor(hexString: "#778EFE"), UIColor(hexString: "#6665F1")],  cornerRadius: 25)
     }
     
     // MARK: - Setup UI
@@ -190,7 +190,7 @@ final class SaveActivityViewController: BaseViewController {
     private lazy var titleTextField: UITextField = {
         let textField = UITextField()
         textField.text = activityData.tripName
-        textField.font = .romanAvenir(size: 14)
+        textField.font = .bud.romanAvenir(size: 14)
         textField.textColor = .black
         textField.borderStyle = .none
         textField.backgroundColor = .white
@@ -223,7 +223,7 @@ final class SaveActivityViewController: BaseViewController {
         let button = UIButton(type: .custom)
         button.setTitle("Save Activity", for: .normal)
         button.setTitleColor(.white, for: .normal)
-        button.titleLabel?.font = .dmSansSemiBold(size: 14)
+        button.titleLabel?.font = .bud.dmSansSemiBold(size: 14)
         button.backgroundColor = UIColor(hexString: "#6366F1")
         button.layer.cornerRadius = 25
         button.addTarget(self, action: #selector(handleSaveTapped), for: .touchUpInside)

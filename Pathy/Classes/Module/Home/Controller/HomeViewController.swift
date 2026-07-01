@@ -149,7 +149,7 @@ class HomeViewController: BaseViewController {
     private lazy var titleLabel: UILabel = {
         let label = UILabel()
         label.text = "Pathy"
-        label.font = .dmSansBold(size: 24)
+        label.font = .bud.dmSansBold(size: 24)
         label.textColor = .black
         return label
     }()
@@ -158,7 +158,7 @@ class HomeViewController: BaseViewController {
     private lazy var subtitleLabel: UILabel = {
         let label = UILabel()
         label.text = "Your Record"
-        label.font = .blackAvenir(size: 16)
+        label.font = .bud.blackAvenir(size: 16)
         label.textColor = .black
         return label
     }()
