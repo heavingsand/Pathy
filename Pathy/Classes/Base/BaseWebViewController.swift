@@ -42,8 +42,8 @@ class BaseWebViewController: BaseViewController {
         
         view.addSubview(webView)
         webView.snp.makeConstraints { make in
-					make.top.equalTo(view.safeAreaLayoutGuide)
-            make.leading.trailing.bottom.equalToSuperview()
+					make.top.left.right.equalTo(view.safeAreaLayoutGuide)
+            make.bottom.equalToSuperview()
         }
         
         // 配置缓存，指定缓存大小
@@ -53,6 +53,7 @@ class BaseWebViewController: BaseViewController {
         URLCache.shared = urlCache
         
         navBar.setTitle(navTitle)
+			setNavigationBackground(.white)
         loadUrl(url)
     }
     

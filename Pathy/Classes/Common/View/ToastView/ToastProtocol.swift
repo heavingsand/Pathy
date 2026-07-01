@@ -29,7 +29,7 @@ public class ToastConfiguration {
     public var titleText: String = ""
 
     /// 标题字体
-    public var titleFont: UIFont = .regularAvenir(size: 14)
+    public var titleFont: UIFont = .bud.regularAvenir(size: 14)
 
     /// 标题字体颜色
     public var titleColor: UIColor = UIColor(hexString: "#FFFFFF")

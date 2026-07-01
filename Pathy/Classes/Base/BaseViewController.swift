@@ -272,7 +272,7 @@ class BaseNavigationBar_iOS26: UIView, NavigationBar {
 	/// 自定义标题 label，让 iOS 26 系统导航栏标题字体与 iOS<26 自定义栏保持一致
 	private lazy var titleLabel: UILabel = {
 		let label = UILabel()
-		label.font = .heavyAvenir(size: 16)
+		label.font = .bud.heavyAvenir(size: 16)
 		label.textColor = .black
 		label.textAlignment = .center
 		return label

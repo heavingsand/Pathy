@@ -7,8 +7,8 @@
 
 import UIKit
 
-extension UILabel {
-    
+extension BUDWrapper where Base: UILabel {
+
     /// 设置渐变色文本
     func setGradientText(fullText: String,
                          gradientText: String,
@@ -25,48 +25,48 @@ extension UILabel {
         guard range.location != NSNotFound else { return }
 
         fullAttr.addAttributes(gradientAttributes, range: range)
-        self.attributedText = fullAttr
+        base.attributedText = fullAttr
         // 不调用 sizeToFit()，保持约束定义的大小
-        self.layoutIfNeeded()
+        base.layoutIfNeeded()
 
         // 获取 gradient 字体
-        guard ((gradientAttributes[.font] as? UIFont) ?? self.font) != nil else { return }
-        
+        guard ((gradientAttributes[.font] as? UIFont) ?? base.font) != nil else { return }
+
         // 使用 UIGraphicsImageRenderer 创建文本图片作为 mask
-        let renderer = UIGraphicsImageRenderer(size: self.bounds.size)
+        let renderer = UIGraphicsImageRenderer(size: base.bounds.size)
         let textImage = renderer.image { context in
             // 清空背景
             UIColor.clear.setFill()
-            context.fill(CGRect(origin: .zero, size: self.bounds.size))
-            
+            context.fill(CGRect(origin: .zero, size: base.bounds.size))
+
             // 为mask创建白色文本属性（mask只使用alpha通道）
             var maskAttributes = gradientAttributes
             maskAttributes[.foregroundColor] = UIColor.white
-            
+
             let attrString = NSAttributedString(string: gradientText, attributes: maskAttributes)
             let textSize = attrString.size()
-            
+
             // 根据对齐方式计算绘制位置
             var drawPoint: CGPoint = .zero
-            switch self.textAlignment {
+            switch base.textAlignment {
             case .center:
-                drawPoint.x = (self.bounds.width - textSize.width) / 2
+                drawPoint.x = (base.bounds.width - textSize.width) / 2
             case .right:
-                drawPoint.x = self.bounds.width - textSize.width
+                drawPoint.x = base.bounds.width - textSize.width
             case .left, .natural, .justified:
                 drawPoint.x = 0
             @unknown default:
                 drawPoint.x = 0
             }
-            drawPoint.y = (self.bounds.height - textSize.height) / 2
-            
+            drawPoint.y = (base.bounds.height - textSize.height) / 2
+
             // 绘制文本
             attrString.draw(at: drawPoint)
         }
-        
+
         // 创建图片层作为 mask
         let maskLayer = CALayer()
-        maskLayer.frame = self.bounds
+        maskLayer.frame = base.bounds
         maskLayer.contents = textImage.cgImage
 
         // 创建渐变层
@@ -74,26 +74,26 @@ extension UILabel {
         gradientLayer.colors = gradientColors.map { $0.cgColor }
         gradientLayer.startPoint = gradientStartPoint
         gradientLayer.endPoint = gradientEndPoint
-        gradientLayer.frame = self.bounds
+        gradientLayer.frame = base.bounds
         gradientLayer.mask = maskLayer
 
         // 创建容器层并添加
         let container = CALayer()
-        container.frame = self.bounds
+        container.frame = base.bounds
         container.addSublayer(gradientLayer)
 
         // 清除旧图层
-        self.layer.sublayers?.removeAll(where: { $0.name == "GradientTextLayer" })
+        base.layer.sublayers?.removeAll(where: { $0.name == "GradientTextLayer" })
 
         container.name = "GradientTextLayer"
-        self.layer.addSublayer(container)
+        base.layer.addSublayer(container)
     }
-    
+
     /// 移除渐变文字图层
     func removeGradientText() {
-        self.layer.sublayers?.removeAll(where: { $0.name == "GradientTextLayer" })
+        base.layer.sublayers?.removeAll(where: { $0.name == "GradientTextLayer" })
     }
-    
+
     /// 设置文本中指定范围的字体和颜色（颜色可选，默认使用 label 的 textColor）
     /// - Parameters:
     ///   - text: 整体文字
@@ -103,17 +103,17 @@ extension UILabel {
         styles: [(NSRange, UIFont, UIColor?)]
     ) {
         let attributedString = NSMutableAttributedString(string: text)
-        
+
         for (range, font, color) in styles {
             attributedString.addAttribute(.font, value: font, range: range)
             attributedString.addAttribute(
                 .foregroundColor,
-                value: color ?? self.textColor ?? .black,
+                value: color ?? base.textColor ?? .black,
                 range: range
             )
         }
-        
-        self.attributedText = attributedString
+
+        base.attributedText = attributedString
     }
-    
+
 }

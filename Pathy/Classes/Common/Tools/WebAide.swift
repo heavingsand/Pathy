@@ -26,7 +26,7 @@ class WebAide {
     
     /// 展示 webview
     static func showWeb(title: String, url: String) {
-        let vc = BaseWebViewController(title: title, url: url)
+			let vc = BaseNavigationController(rootViewController: BaseWebViewController(title: title, url: url))
         vc.modalPresentationStyle = .overFullScreen
         Helper.currentTopViewController()?.present(vc, animated: true, completion: nil)
     }
