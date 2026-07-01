@@ -6,6 +6,7 @@
 //
 
 import QuickLayout
+import SnapKit
 import UIKit
 
 // MARK: - DatePickerSheetView
@@ -91,7 +92,7 @@ final class DatePickerSheetView: UIView {
 
 	var body: Layout {
 		VStack(spacing: 0) {
-			dragIndicator.frame(width: 35, height: 5).padding(.top, 10)
+			dragIndicator.frame(width: 35, height: 5).padding(.top, 0)
 
 			HStack {
 				closeButton.frame(width: 38, height: 38).padding(.leading, 28)
@@ -337,10 +338,10 @@ final class GradientPillButton: UIButton {
 	}
 }
 
-// MARK: - BUDDatePickerController
+// MARK: - DatePickerSheetController
 
-/// 日期选择器控制器（底部弹出）
-class BUDDatePickerController: UIViewController {
+/// 日期选择器控制器（系统 UISheetPresentationController 底部弹出）
+final class DatePickerSheetController: UIViewController {
 
 	// MARK: - Properties
 
@@ -349,27 +350,15 @@ class BUDDatePickerController: UIViewController {
 	/// 日期选择完成回调
 	var onDateSelected: ((Date) -> Void)?
 
-	private let containerHeight: CGFloat = 380
-
-	// 背景遮罩
-	private lazy var dimmingView: UIView = {
-		let view = UIView()
-		view.backgroundColor = UIColor.black.withAlphaComponent(0.2)
-		view.alpha = 0
-		let tap = UITapGestureRecognizer(
-			target: self,
-			action: #selector(handleDismiss)
-		)
-		view.addGestureRecognizer(tap)
-		return view
-	}()
-
-	// 内容容器
-	private lazy var containerView: UIView = {
-		let view = UIView()
-		view.backgroundColor = UIColor(red: 0.93, green: 0.93, blue: 0.93, alpha: 1)
-		view.layer.cornerRadius = 20
-		view.layer.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
+	private lazy var sheetView: DatePickerSheetView = {
+		let view = DatePickerSheetView(viewModel: viewModel)
+		view.onDismiss = { [weak self] in
+			self?.dismiss(animated: true)
+		}
+		view.onConfirm = { [weak self] date in
+			self?.onDateSelected?(date)
+			self?.dismiss(animated: true)
+		}
 		return view
 	}()
 
@@ -378,8 +367,7 @@ class BUDDatePickerController: UIViewController {
 	init(initialDate: Date = Date()) {
 		self.viewModel = DatePickerViewModel(initialDate: initialDate)
 		super.init(nibName: nil, bundle: nil)
-		modalPresentationStyle = .overFullScreen
-		modalTransitionStyle = .coverVertical
+		modalPresentationStyle = .pageSheet
 	}
 
 	required init?(coder: NSCoder) {
@@ -393,90 +381,14 @@ class BUDDatePickerController: UIViewController {
 		setupUI()
 	}
 
-	override func viewDidAppear(_ animated: Bool) {
-		super.viewDidAppear(animated)
-		showPicker()
-	}
-
 	// MARK: - Setup
 
 	private func setupUI() {
-		view.backgroundColor = .clear
-
-		// 添加遮罩
-		view.addSubview(dimmingView)
-		dimmingView.frame = view.bounds
-		dimmingView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-
-		// 添加内容容器
-		view.addSubview(containerView)
-
-		// 创建 UIKit 内容视图
-		let sheetView = DatePickerSheetView(viewModel: viewModel)
-		sheetView.onDismiss = { [weak self] in
-			self?.handleDismiss()
-		}
-		sheetView.onConfirm = { [weak self] date in
-			self?.onDateSelected?(date)
-			self?.handleDismiss()
-		}
-
-		containerView.addSubview(sheetView)
-		sheetView.translatesAutoresizingMaskIntoConstraints = false
-		NSLayoutConstraint.activate([
-			sheetView.topAnchor.constraint(equalTo: containerView.topAnchor),
-			sheetView.leadingAnchor.constraint(equalTo: containerView.leadingAnchor),
-			sheetView.trailingAnchor.constraint(
-				equalTo: containerView.trailingAnchor
-			),
-		])
-
-		// 初始位置在屏幕外
-		containerView.frame = CGRect(
-			x: 0,
-			y: view.bounds.height,
-			width: view.bounds.width,
-			height: containerHeight
-		)
-	}
-
-	// MARK: - Animation
-
-	private func showPicker() {
-		UIView.animate(
-			withDuration: 0.5,
-			delay: 0,
-			usingSpringWithDamping: 0.82,
-			initialSpringVelocity: 0,
-			options: [.curveEaseOut, .allowUserInteraction]
-		) {
-			self.dimmingView.alpha = 1
-			self.containerView.frame = CGRect(
-				x: 0,
-				y: self.view.bounds.height - self.containerHeight,
-				width: self.view.bounds.width,
-				height: self.containerHeight
-			)
-		}
-	}
-
-	@objc private func handleDismiss() {
-		UIView.animate(
-			withDuration: 0.4,
-			delay: 0,
-			usingSpringWithDamping: 0.9,
-			initialSpringVelocity: 0,
-			options: [.curveEaseIn, .allowUserInteraction]
-		) {
-			self.dimmingView.alpha = 0
-			self.containerView.frame = CGRect(
-				x: 0,
-				y: self.view.bounds.height,
-				width: self.view.bounds.width,
-				height: self.containerView.bounds.height
-			)
-		} completion: { _ in
-			self.dismiss(animated: false)
+		// 原 sheet 灰底，让系统圆角处颜色正确
+		view.backgroundColor = UIColor(red: 0.93, green: 0.93, blue: 0.93, alpha: 1)
+		view.addSubview(sheetView)
+		sheetView.snp.makeConstraints { make in
+			make.edges.equalToSuperview()
 		}
 	}
 }

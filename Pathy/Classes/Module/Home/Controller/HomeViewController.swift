@@ -120,15 +120,27 @@ class HomeViewController: BaseViewController {
     }
     
     /// 显示日期选择器
-    private func showDatePicker() {
-        let currentDate = viewModel.getCurrentSelectedDate()
-        let datePicker = BUDDatePickerController(initialDate: currentDate)
-        
-        datePicker.onDateSelected = { [weak self] selectedDate in
-            self?.viewModel.jumpToDate(selectedDate)
-        }
-        
-        present(datePicker, animated: false)
+	private func showDatePicker() {
+		let currentDate = viewModel.getCurrentSelectedDate()
+		let datePicker = DatePickerSheetController(initialDate: currentDate)
+		
+		datePicker.onDateSelected = { [weak self] selectedDate in
+			self?.viewModel.jumpToDate(selectedDate)
+		}
+
+		// 呈现前按控制器自适应高度设置好 sheet detent
+		if let sheet = datePicker.sheetPresentationController {
+			let height = datePicker.view.systemLayoutSizeFitting(
+				CGSize(width: view.bounds.width, height: UIView.layoutFittingCompressedSize.height),
+				withHorizontalFittingPriority: .required,
+				verticalFittingPriority: .fittingSizeLevel
+			).height
+			sheet.detents = [.custom { _ in height }]
+			sheet.preferredCornerRadius = 20
+			sheet.prefersGrabberVisible = false
+		}
+
+		present(datePicker, animated: true)
     }
     
     // MARK: - Lazyload
