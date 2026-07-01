@@ -7,6 +7,7 @@
 
 import UIKit
 @_exported import SnapKit
+@_exported import BUDRouterKit
 
 @main
 class AppDelegate: UIResponder, UIApplicationDelegate {

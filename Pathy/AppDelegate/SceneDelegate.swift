@@ -6,24 +6,33 @@
 //
 
 import UIKit
-
 class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     var window: UIWindow?
 
-
+	private var router: Router!
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
         guard let windowScene = (scene as? UIWindowScene) else { return }
-        
-			window = UIWindow(windowScene: windowScene)
-			window?.makeKeyAndVisible()
+			router = Router()
+			window = router.start(in: windowScene) { [weak router] vc in
+				Task { [weak vc, weak router] in
+					for urlContext in connectionOptions.urlContexts {
+						
+						await router?.open(url: urlContext.url)
+					}
+					for activity in connectionOptions.userActivities {
+						if let url = Self.deepLinkURL(from: activity) {
+							await router?.open(url: url)
+						}
+					}
+				}
+			}
+			window?.router = router
 			if #available(iOS 17.0, *) {
 				windowScene.traitOverrides.userInterfaceStyle = .light
 			} else {
 				window?.overrideUserInterfaceStyle = .light
 			}
-        
-        setupMainWindow()
     }
 
     func sceneDidDisconnect(_ scene: UIScene) {
@@ -53,18 +62,64 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         // Use this method to save data, release shared resources, and store enough scene-specific state information
         // to restore the scene back to its current state.
     }
+	
 
+	func scene(
+		_ scene: UIScene,
+		openURLContexts URLContexts: Set<UIOpenURLContext>
+	) {
+		guard let scene = scene as? UIWindowScene else { return }
+		// 巨量营销融合归因：解析 deeplink 中的 clickid
+		Task {
+			for URLContext in URLContexts {
+				// 微信回调（wx{appid}://）走 WXApi 处理，其它 URL 才进路由。
+				
+				await router.open(url: URLContext.url)
+			}
+		}
+	}
     // MARK: - Private Method
     
-    /// 设置主页面
-    private func setupMainWindow() {
-        // 检查是否首次启动
-        if Setting.hasWelcomeBefore {
-            window?.rootViewController = BaseNavigationController(rootViewController: HomeViewController()) 
-        } else {
-            window?.rootViewController = BaseNavigationController(rootViewController: WelcomeViewController())
-        }
-    }
-
+		/// 将 Universal Link `https://voca-zh.pointone.tech/link/<host>/<path>?<query>`
+		/// 转成内部 scheme `vocacn://<host>/<path>?<query>` 给 BUDRouter 处理。
+		private static func deepLinkURL(from activity: NSUserActivity) -> URL? {
+			guard activity.activityType == NSUserActivityTypeBrowsingWeb,
+						let webURL = activity.webpageURL,
+						var components = URLComponents(url: webURL, resolvingAgainstBaseURL: false) else {
+				return nil
+			}
+			let prefix = "/link/"
+			guard components.path.hasPrefix(prefix) else { return nil }
+			let trimmed = String(components.path.dropFirst(prefix.count))
+			let segments = trimmed.split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false)
+			guard let first = segments.first, !first.isEmpty else { return nil }
+			components.scheme = Router.appScheme
+			components.host = String(first)
+			components.path = segments.count > 1 ? "/" + segments[1] : ""
+			return components.url
+		}
 }
 
+private enum AssociatedKeys {
+	static var router = UInt8()
+}
+
+fileprivate extension UIWindow {
+	var router: Router? {
+		get { getAssociatedValue(for: &AssociatedKeys.router) }
+		set {
+			setAssociatedValue(
+				newValue,
+				for: &AssociatedKeys.router,
+				policy: .OBJC_ASSOCIATION_RETAIN_NONATOMIC
+			)
+		}
+	}
+}
+
+extension BUDWrapper where Base: UIWindow {
+	
+	var router: Router? {
+		get { base.router }
+	}
+}

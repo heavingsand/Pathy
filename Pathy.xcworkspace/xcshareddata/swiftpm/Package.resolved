@@ -1,6 +1,24 @@
 {
-  "originHash" : "2ac7ac6e0488fe5f321c6107fce04cfa4c09b354ee26cdbdc20f41f676dd6d6f",
+  "originHash" : "f9b0108d1fba0bd24543c7b64fa442ac7c27eef5f752692ad4ab00a42801c024",
   "pins" : [
+    {
+      "identity" : "budrouterkit",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/bud-technologies/BUDRouterKit.git",
+      "state" : {
+        "revision" : "0243610bdf93a0135c7724b3248fdf4396aa55dd",
+        "version" : "2.2.0"
+      }
+    },
+    {
+      "identity" : "interposekit",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/steipete/InterposeKit.git",
+      "state" : {
+        "revision" : "17853ad69961a5114e25c60c3ce7600feac0eabd",
+        "version" : "0.0.2"
+      }
+    },
     {
       "identity" : "quicklayout",
       "kind" : "remoteSourceControl",
