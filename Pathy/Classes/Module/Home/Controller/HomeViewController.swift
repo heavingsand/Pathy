@@ -7,7 +7,6 @@
 
 import UIKit
 import SnapKit
-import SVProgressHUD
 
 class HomeViewController: BaseViewController {
 
@@ -127,7 +126,7 @@ class HomeViewController: BaseViewController {
             if success {
                 self.activitiesPagerView.deleteRecord(id: id)
             } else {
-                SVProgressHUD.showError(withStatus: "Failed to delete. Please try again.")
+                HUD.showError("Failed to delete. Please try again.")
             }
         }
     }

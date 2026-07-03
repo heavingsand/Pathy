@@ -17,7 +17,6 @@ target 'Pathy' do
   pod 'LookinServer', :subspecs => ['Swift'], :configurations => ['Debug']
 	
 	pod 'SnapKit'
-	pod 'SVProgressHUD'
 	pod 'AWSS3'
 	pod 'Defaults'
 	pod 'Kingfisher'

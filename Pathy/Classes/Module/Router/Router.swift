@@ -8,7 +8,6 @@
 import BUDRouterKit
 import MessageUI
 import SwiftUI
-import SVProgressHUD
 
 @MainActor
 final class Router: NSObject {
@@ -136,9 +135,6 @@ extension Router: MFMailComposeViewControllerDelegate {
     didFinishWith _: MFMailComposeResult,
     error: (any Error)?
   ) {
-    if error != nil {
-//      controller.view.window?.bud.showToast("发送失败")
-    }
     controller.dismiss(animated: true)
   }
 }

@@ -8,7 +8,6 @@
 import Combine
 import SnapKit
 import UIKit
-import SVProgressHUD
 
 class OnboardingViewController: BaseViewController {
 
@@ -90,7 +89,7 @@ class OnboardingViewController: BaseViewController {
 			try await viewModel.login()
 			gotoHomePage()
 		} catch {
-			SVProgressHUD.showError(withStatus: error.localizedDescription)
+			HUD.showError(error.localizedDescription)
 		}
 	}
 }

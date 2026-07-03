@@ -52,7 +52,6 @@ struct ActivityCreateReq: Codable, Sendable {
     let activityDate: Int
     let duration: Double
     let distance: Double
-    let averageSpeed: Double
     let trackImageURL: String
     let trackDataJSON: String
 }
@@ -69,12 +68,12 @@ struct Activity: Codable, Sendable {
     let activityDate: Int
     let duration: Double
     let distance: Double
-    let averageSpeed: Double
     let trackImageURL: String
     let trackDataJSON: String
     let createTime: Int
 }
 
 struct ActivityListRes: Codable, Sendable {
-    let activities: [Activity]
+    /// 当天无活动时服务端可能返回 null（而非文档承诺的空数组），声明为可选做解码容错
+    let activities: [Activity]?
 }

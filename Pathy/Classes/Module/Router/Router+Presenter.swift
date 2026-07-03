@@ -8,18 +8,17 @@
 import BUDRouterKit
 import Foundation
 import UIKit
-import SVProgressHUD
 
 // MARK: - Loading
 
 extension Router: BUDRouteLoadingPresenting {
 	/// 在来源页所在 window 上展示 loading。来源页为 nil（如首次 root 导航）时不展示。
 	func showLoading(for route: any BUDRoute, from source: UIViewController?) async {
-		SVProgressHUD.show()
+		HUD.show()
 	}
 
 	func hideLoading(for route: any BUDRoute, from source: UIViewController?) async {
-		await SVProgressHUD.dismiss()
+		await HUD.dismiss()
 	}
 }
 
@@ -43,6 +42,6 @@ extension Router: BUDRouteErrorPresenting {
 		if nsError.domain == NSURLErrorDomain, nsError.code == NSURLErrorCancelled {
 			return
 		}
-		SVProgressHUD.showError(withStatus: error.localizedDescription)
+		HUD.showError(error.localizedDescription)
 	}
 }

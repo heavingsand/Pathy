@@ -70,7 +70,11 @@ final class LoadingIndicatorView: UIView {
         CGSize(width: Self.designSize, height: Self.designSize)
     }
 
-    override func layoutSubviews() {
+		override func sizeThatFits(_ size: CGSize) -> CGSize {
+			CGSize(width: Self.designSize, height: Self.designSize)
+		}
+
+	override func layoutSubviews() {
         super.layoutSubviews()
         let side = min(bounds.width, bounds.height)
         guard side > 0 else { return }

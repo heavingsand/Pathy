@@ -464,7 +464,7 @@ extension MapViewController {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
             guard let self = self else { return }
             
-            ToastView.showActivity()
+            HUD.show()
             
             // 导出正方形图片
             self.mapView.exportSquareImage(sideLength:  UIScreen.main.bounds.width) { [weak self] image in
@@ -480,8 +480,7 @@ extension MapViewController {
                     }
                 }
                 let duration = totalDistance / 10.0 // 假设平均10米/秒
-                let averageSpeed = duration > 0 ? totalDistance / duration : 0
-                
+
                 // 通过后端创建测试活动（与正式保存流程一致）
                 Task { @MainActor in
                     do {
@@ -490,20 +489,17 @@ extension MapViewController {
                             notes: "Test track generated for debugging",
                             duration: duration,
                             distance: totalDistance,
-                            averageSpeed: averageSpeed,
                             trackImage: image,
                             trackSegments: testSegments
                         )
                         BUDLog("Test activity saved successfully: \(activity.activityId)")
-                        ToastView.hidden()
-                        ToastView.show(with: "Test track saved!")
+                        HUD.showMessage("Test track saved!")
 
                         // 清除地图上的测试路线
                         self.mapView.clearTrack()
                     } catch {
                         BUDLog("Failed to save test activity: \(error)")
-                        ToastView.hidden()
-                        ToastView.show(with: "Failed to save test track")
+                        HUD.showMessage("Failed to save test track")
                     }
                 }
             }

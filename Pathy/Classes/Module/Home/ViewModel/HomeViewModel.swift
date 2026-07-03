@@ -25,7 +25,7 @@ final class HomeViewModel {
     /// 正在请求中的天，防止同一天重复发起请求
     private var loadingDayKeys: Set<Int> = []
 
-    /// 活动记录远端变更监听（创建/删除成功后失效缓存）
+    /// 活动记录远端变更监听（创建/删除成功后增量更新缓存）
     private var changeObserver: NSObjectProtocol?
 
     // MARK: - Initialization
@@ -34,9 +34,10 @@ final class HomeViewModel {
         weekCalendarViewModel = WeekCalendarViewModel()
         changeObserver = NotificationCenter.default.addObserver(
             forName: .activityRecordsDidChange, object: nil, queue: .main
-        ) { [weak self] _ in
+        ) { [weak self] notification in
+            let change = notification.userInfo?[ActivityChange.userInfoKey] as? ActivityChange
             MainActor.assumeIsolated {
-                self?.recordsCache.removeAll()
+                self?.apply(change)
             }
         }
     }
@@ -103,5 +104,24 @@ final class HomeViewModel {
     /// 添加新记录
     func addNewRecord() {
         // 跳转到地图页面进行记录
+    }
+
+    // MARK: - Private
+
+    /// 按变更内容增量更新缓存（只影响变更所在的那一天）；载荷缺失时兜底清空全部
+    private func apply(_ change: ActivityChange?) {
+        switch change {
+        case .created(let activity):
+            // 该天已缓存才头插（服务端列表按创建时间倒序）；未缓存的天访问时会全量拉取
+            recordsCache[activity.activityDate]?
+                .insert(ActivityRecordViewModel(from: activity), at: 0)
+        case .deleted(let activityId):
+            for (day, records) in recordsCache
+            where records.contains(where: { $0.id == activityId }) {
+                recordsCache[day]?.removeAll { $0.id == activityId }
+            }
+        case nil:
+            recordsCache.removeAll()
+        }
     }
 }

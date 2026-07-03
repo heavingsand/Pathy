@@ -8,7 +8,6 @@
 import UIKit
 import SnapKit
 import CoreLocation
-import SVProgressHUD
 
 /// 活动数据模型（用于传递数据）
 struct ActivityData {
@@ -125,10 +124,10 @@ final class SaveActivityViewController: BaseViewController {
 
         // 验证标题
         guard !title.isEmpty else {
-            ToastView.show(with: "Please enter a title for your activity.")
+            HUD.showMessage("Please enter a title for your activity.")
             return
         }
-			SVProgressHUD.show()
+			HUD.show()
         // 导出轨迹图片并提交后端
         exportImage { [weak self] image in
             guard let self = self else { return }
@@ -145,19 +144,16 @@ final class SaveActivityViewController: BaseViewController {
                 notes: notes,
                 duration: activityData.duration,
                 distance: activityData.distance,
-                averageSpeed: activityData.averageSpeed,
                 trackImage: image,
                 trackSegments: activityData.trackSegments
             )
             BUDLog("Activity saved successfully: \(activity.activityId)")
 
-            ToastView.hidden()
-
-            // 直接返回
+            // 直接返回（loading 由 PathyAPIPlugin 在请求完成时统一隐藏）
             finishAndReturn()
         } catch {
             BUDLog("Failed to save activity: \(error)")
-            ToastView.show(with: "Unable to save your activity. Please try again.")
+            HUD.showMessage("Unable to save your activity. Please try again.")
         }
     }
     
