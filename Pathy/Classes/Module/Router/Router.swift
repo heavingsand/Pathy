@@ -10,6 +10,7 @@ import MessageUI
 import SwiftUI
 import SVProgressHUD
 
+@MainActor
 final class Router: NSObject {
   nonisolated static let appScheme = "pathy"
   private var router: BUDRouter?

@@ -9,6 +9,7 @@
 
 import UIKit
 import BUDRouterKit
+import BUDWebKit
 
 extension Router {
 	func registerUserRoutes() {
@@ -24,10 +25,12 @@ extension Router {
 		} builder: {
 			hasNav,
 			_ in
-			let webVC = BaseWebViewController(
+		
+			let webVC =  WebViewController(
 				title: "Privacy Policy",
 				 url: "https://ai-picslide-h5.budcreate.xyz/privacy-policy.html"
 			 )
+			
 			let vc = hasNav ? webVC : BaseNavigationController(
 				rootViewController: webVC
 			)
@@ -41,7 +44,12 @@ extension Router {
 		} builder: {
 			hasNav,
 			_ in
-			let webVC = BaseWebViewController(title: "Terms of Service", url: "https://ai-picslide-h5.budcreate.xyz/terms-of-service.html")
+			let webVC = WebViewController(
+				title: "Terms of Service",
+				url: "https://ai-picslide-h5.budcreate.xyz/terms-of-service.html"
+			)
+			
+			
 			let vc = hasNav ? webVC : BaseNavigationController(
 				rootViewController: webVC
 			)

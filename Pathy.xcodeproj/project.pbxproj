@@ -9,8 +9,10 @@
 /* Begin PBXBuildFile section */
 		50D2533A60DF6F2049907E7C /* Pods_Pathy.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A448342529EC80958498BD68 /* Pods_Pathy.framework */; };
 		562DD4E22FF4F6F000827F59 /* BUDRouterKit in Frameworks */ = {isa = PBXBuildFile; productRef = 562DD4E12FF4F6F000827F59 /* BUDRouterKit */; };
+		56741B4D2FF7873C00C8AFC5 /* BUDWebKit in Frameworks */ = {isa = PBXBuildFile; productRef = 56741B4C2FF7873C00C8AFC5 /* BUDWebKit */; };
 		56C15DF92FF3885B00C2D8E6 /* FastResultBuilder in Frameworks */ = {isa = PBXBuildFile; productRef = 56C15DF82FF3885B00C2D8E6 /* FastResultBuilder */; };
 		56C15DFB2FF3885B00C2D8E6 /* QuickLayout in Frameworks */ = {isa = PBXBuildFile; productRef = 56C15DFA2FF3885B00C2D8E6 /* QuickLayout */; };
+		56CF37BD2FF66C420097FFF7 /* BUDNetworking in Frameworks */ = {isa = PBXBuildFile; productRef = 56CF37BC2FF66C420097FFF7 /* BUDNetworking */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -37,7 +39,6 @@
 		3BA499A32EE9658C0051184E /* Exceptions for "Pathy" folder in "Pathy" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
-				Classes/Common/BUDCursorRules.md,
 				SupportingFiles/Info.plist,
 			);
 			target = 3BA499902EE9658A0051184E /* Pathy */;
@@ -64,6 +65,8 @@
 				50D2533A60DF6F2049907E7C /* Pods_Pathy.framework in Frameworks */,
 				56C15DFB2FF3885B00C2D8E6 /* QuickLayout in Frameworks */,
 				56C15DF92FF3885B00C2D8E6 /* FastResultBuilder in Frameworks */,
+				56741B4D2FF7873C00C8AFC5 /* BUDWebKit in Frameworks */,
+				56CF37BD2FF66C420097FFF7 /* BUDNetworking in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -158,6 +161,8 @@
 			packageReferences = (
 				56C15DF72FF3885B00C2D8E6 /* XCRemoteSwiftPackageReference "QuickLayout" */,
 				562DD4E02FF4F6F000827F59 /* XCRemoteSwiftPackageReference "BUDRouterKit" */,
+				56CF37BB2FF66C420097FFF7 /* XCLocalSwiftPackageReference "Packages/BUDNetworking" */,
+				56741B4B2FF7873C00C8AFC5 /* XCLocalSwiftPackageReference "Packages/BUDWebKit" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 3BA499922EE9658A0051184E /* Products */;
@@ -242,9 +247,11 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Pathy/Pathy.entitlements;
+				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 4;
-				DEVELOPMENT_TEAM = 83434BGT83;
+				DEVELOPMENT_TEAM = 89P5DKC3MM;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Pathy/SupportingFiles/Info.plist;
@@ -261,15 +268,16 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.pointone.Pathy;
+				PRODUCT_BUNDLE_IDENTIFIER = com.pointone.bud.pathy;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				PROVISIONING_PROFILE_SPECIFIER = "";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
 				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
 				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
-				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = nonisolated;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
@@ -283,9 +291,11 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Pathy/Pathy.entitlements;
+				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 4;
-				DEVELOPMENT_TEAM = 83434BGT83;
+				DEVELOPMENT_TEAM = 89P5DKC3MM;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Pathy/SupportingFiles/Info.plist;
@@ -302,15 +312,16 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.pointone.Pathy;
+				PRODUCT_BUNDLE_IDENTIFIER = com.pointone.bud.pathy;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				PROVISIONING_PROFILE_SPECIFIER = "";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
 				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
 				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
-				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = nonisolated;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
@@ -462,6 +473,17 @@
 		};
 /* End XCConfigurationList section */
 
+/* Begin XCLocalSwiftPackageReference section */
+		56741B4B2FF7873C00C8AFC5 /* XCLocalSwiftPackageReference "Packages/BUDWebKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/BUDWebKit;
+		};
+		56CF37BB2FF66C420097FFF7 /* XCLocalSwiftPackageReference "Packages/BUDNetworking" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/BUDNetworking;
+		};
+/* End XCLocalSwiftPackageReference section */
+
 /* Begin XCRemoteSwiftPackageReference section */
 		562DD4E02FF4F6F000827F59 /* XCRemoteSwiftPackageReference "BUDRouterKit" */ = {
 			isa = XCRemoteSwiftPackageReference;
@@ -487,6 +509,10 @@
 			package = 562DD4E02FF4F6F000827F59 /* XCRemoteSwiftPackageReference "BUDRouterKit" */;
 			productName = BUDRouterKit;
 		};
+		56741B4C2FF7873C00C8AFC5 /* BUDWebKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = BUDWebKit;
+		};
 		56C15DF82FF3885B00C2D8E6 /* FastResultBuilder */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = 56C15DF72FF3885B00C2D8E6 /* XCRemoteSwiftPackageReference "QuickLayout" */;
@@ -496,6 +522,10 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 56C15DF72FF3885B00C2D8E6 /* XCRemoteSwiftPackageReference "QuickLayout" */;
 			productName = QuickLayout;
+		};
+		56CF37BC2FF66C420097FFF7 /* BUDNetworking */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = BUDNetworking;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

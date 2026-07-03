@@ -15,7 +15,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         guard let windowScene = (scene as? UIWindowScene) else { return }
 			router = Router()
 			window = router.start(in: windowScene) { [weak router] vc in
-				Task { [weak vc, weak router] in
+				Task { [weak router] in
 					for urlContext in connectionOptions.urlContexts {
 						
 						await router?.open(url: urlContext.url)
@@ -69,18 +69,15 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 		openURLContexts URLContexts: Set<UIOpenURLContext>
 	) {
 		guard let scene = scene as? UIWindowScene else { return }
-		// 巨量营销融合归因：解析 deeplink 中的 clickid
 		Task {
 			for URLContext in URLContexts {
-				// 微信回调（wx{appid}://）走 WXApi 处理，其它 URL 才进路由。
-				
-				await router.open(url: URLContext.url)
+				await scene.keyWindow?.router?.open(url: URLContext.url)
 			}
 		}
 	}
     // MARK: - Private Method
     
-		/// 将 Universal Link `https://voca-zh.pointone.tech/link/<host>/<path>?<query>`
+		/// 将 Universal Link `https://***.com/link/<host>/<path>?<query>`
 		/// 转成内部 scheme `vocacn://<host>/<path>?<query>` 给 BUDRouter 处理。
 		private static func deepLinkURL(from activity: NSUserActivity) -> URL? {
 			guard activity.activityType == NSUserActivityTypeBrowsingWeb,

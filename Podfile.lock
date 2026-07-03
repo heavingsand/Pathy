@@ -1,4 +1,9 @@
 PODS:
+  - AWSCore (2.41.0)
+  - AWSS3 (2.41.0):
+    - AWSCore (= 2.41.0)
+  - Defaults (4.2.2)
+  - Kingfisher (8.10.0)
   - LookinServer/Core (1.2.8)
   - LookinServer/Swift (1.2.8):
     - LookinServer/Core
@@ -10,11 +15,6 @@ PODS:
     - MapboxCommon (= 24.25.0)
     - MapboxCoreMaps (= 11.25.0)
     - Turf (= 4.0.0)
-  - Realm (20.0.4):
-    - Realm/Headers (= 20.0.4)
-  - Realm/Headers (20.0.4)
-  - RealmSwift (20.0.4):
-    - Realm (= 20.0.4)
   - SnapKit (5.7.1)
   - SVProgressHUD (2.3.1):
     - SVProgressHUD/Core (= 2.3.1)
@@ -22,36 +22,41 @@ PODS:
   - Turf (4.0.0)
 
 DEPENDENCIES:
+  - AWSS3
+  - Defaults
+  - Kingfisher
   - LookinServer/Swift
   - MapboxMaps (= 11.25.0)
-  - Realm
-  - RealmSwift
   - SnapKit
   - SVProgressHUD
 
 SPEC REPOS:
   trunk:
+    - AWSCore
+    - AWSS3
+    - Defaults
+    - Kingfisher
     - LookinServer
     - MapboxCommon
     - MapboxCoreMaps
     - MapboxMaps
-    - Realm
-    - RealmSwift
     - SnapKit
     - SVProgressHUD
     - Turf
 
 SPEC CHECKSUMS:
+  AWSCore: ee7594bda3132cde8666328bf9a09d8770c1c100
+  AWSS3: 50da7408a26c1c2886d02968807f2a0b6bf936ca
+  Defaults: d785e56c0fb8890dc40351603f05c8e1df1bdd45
+  Kingfisher: db468f911dd666c9134dcbeec4db8bed52e4132d
   LookinServer: 1b2b61c6402ae29fa22182d48f5cd067b4e99e80
   MapboxCommon: 6840791a55beca2be90c6251462d8994fc972824
   MapboxCoreMaps: ebf447a998dc312366e05764c00adbb0f245a1b5
   MapboxMaps: 8bb1372be05039df5e92cc8f2782bd39f260e0e7
-  Realm: 1fca83c42ac1d5c7767974882c8de5a7abca4d89
-  RealmSwift: 84f36320f6133dea78d05c55bb46bba4387d6828
   SnapKit: d612e99e678a2d3b95bf60b0705ed0a35c03484a
   SVProgressHUD: 4837c74bdfe2e51e8821c397825996a8d7de6e22
   Turf: c9eb11a65d96af58cac523460fd40fec5061b081
 
-PODFILE CHECKSUM: 26e9ce07c66a7cc8ffb030a90421deba195c0767
+PODFILE CHECKSUM: 96e032ceda1300fa4b919794dde837e2903a6f66
 
 COCOAPODS: 1.16.2

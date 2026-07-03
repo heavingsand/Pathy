@@ -19,12 +19,6 @@ final class WelcomeStartView: UIView {
     /// 继续按钮点击回调
     var onContinue: (() -> Void)?
 
-    /// 隐私政策点击回调
-    var onPrivacyPolicyTapped: (() -> Void)?
-
-    /// 用户协议点击回调
-    var onTermsOfServiceTapped: (() -> Void)?
-
     // MARK: - Subviews
 
     private lazy var welcomeLabel: UILabel = {

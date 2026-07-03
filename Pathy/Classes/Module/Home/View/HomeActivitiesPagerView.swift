@@ -19,8 +19,11 @@ final class HomeActivitiesPagerView: UIView {
 
     // MARK: - Public API
 
-    /// 提供某一天的活动记录
-    var recordsProvider: ((Date) -> [ActivityRecordViewModel])?
+    /// 提供某一天的活动记录（同步读取缓存快照；nil 表示尚未加载完成，页面显示 loading）
+    var recordsProvider: ((Date) -> [ActivityRecordViewModel]?)?
+
+    /// 某一天数据缺失时的按需加载钩子；加载完成后通过回调刷新可见页
+    var onNeedsLoad: ((Date, @escaping () -> Void) -> Void)?
 
     /// 是否使用英里
     var useMiles: Bool = true
@@ -150,13 +153,16 @@ final class HomeActivitiesPagerView: UIView {
 
     private func configure(_ cell: DayActivitiesPageCell, at index: Int) {
         let date = days[index]
-        let records = recordsProvider?(date) ?? []
+        let records = recordsProvider?(date)
         cell.configure(
             records: records,
             useMiles: useMiles,
             onTap: { [weak self] id in self?.onTap?(id) },
             onMenu: { [weak self] id, source in self?.onMenu?(id, source) }
         )
+        onNeedsLoad?(date) { [weak self] in
+            self?.reloadVisiblePages()
+        }
     }
 }
 
@@ -234,11 +240,18 @@ final class DayActivitiesPageCell: UICollectionViewCell {
     // MARK: - Configure
 
     func configure(
-        records: [ActivityRecordViewModel],
+        records: [ActivityRecordViewModel]?,
         useMiles: Bool,
         onTap: @escaping (String) -> Void,
         onMenu: @escaping (String, UIView) -> Void
     ) {
+        // 数据尚未加载完成：先不展示内容（加载 HUD 由网络层 PathyAPIPlugin 统一显示）
+        guard let records else {
+            listView.isHidden = true
+            emptyView.isHidden = true
+            return
+        }
+
         let isEmpty = records.isEmpty
         listView.alpha = 1
         emptyView.alpha = 1

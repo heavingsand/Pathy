@@ -8,6 +8,7 @@
 import UIKit
 import SnapKit
 import CoreLocation
+import SVProgressHUD
 
 /// 活动数据模型（用于传递数据）
 struct ActivityData {
@@ -121,49 +122,42 @@ final class SaveActivityViewController: BaseViewController {
         // 获取输入内容
         let title = titleTextField.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let notes = notesTextView.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        
+
         // 验证标题
         guard !title.isEmpty else {
             ToastView.show(with: "Please enter a title for your activity.")
             return
         }
-        
-        ToastView.showActivity()
-        
-        // 导出轨迹图片并保存
+			SVProgressHUD.show()
+        // 导出轨迹图片并提交后端
         exportImage { [weak self] image in
             guard let self = self else { return }
-            
-            // 保存图片
-            var imageName = ""
-            if let image = image {
-                imageName = ActivityRecord.saveTrackImage(image) ?? ""
-            }
-            
-            // 创建活动记录
-            let record = ActivityRecord(
+            Task { await self.saveActivity(title: title, notes: notes, image: image) }
+        }
+    }
+
+    /// 上传轨迹图并创建活动（服务端数据为准）
+    @MainActor
+    private func saveActivity(title: String, notes: String, image: UIImage?) async {
+        do {
+            let activity = try await ActivityService.create(
                 title: title,
                 notes: notes,
-                duration: self.activityData.duration,
-                distance: self.activityData.distance,
-                averageSpeed: self.activityData.averageSpeed,
-                trackImageName: imageName,
-                trackSegments: self.activityData.trackSegments
+                duration: activityData.duration,
+                distance: activityData.distance,
+                averageSpeed: activityData.averageSpeed,
+                trackImage: image,
+                trackSegments: activityData.trackSegments
             )
-            
-            // 保存到数据库
-            do {
-                try ActivityRecordService.shared.save(record)
-                BUDLog("Activity saved successfully: \(record.id)")
-                
-                ToastView.hidden()
-                
-                // 直接返回
-                self.finishAndReturn()
-            } catch {
-                BUDLog("Failed to save activity: \(error)")
-                ToastView.show(with: "Unable to save your activity. Please try again.")
-            }
+            BUDLog("Activity saved successfully: \(activity.activityId)")
+
+            ToastView.hidden()
+
+            // 直接返回
+            finishAndReturn()
+        } catch {
+            BUDLog("Failed to save activity: \(error)")
+            ToastView.show(with: "Unable to save your activity. Please try again.")
         }
     }
     

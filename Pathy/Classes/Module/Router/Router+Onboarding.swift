@@ -19,7 +19,7 @@ extension Router {
 			route,
 			ctx in
 			let vc = OnboardingNavigationController(
-				rootViewController: WelcomeStartViewController()
+				rootViewController: OnboardingViewController()
 			)
 
 			vc.BUD.setTransitionStyle(.root)

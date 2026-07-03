@@ -7,6 +7,7 @@
 
 import UIKit
 import SnapKit
+import SVProgressHUD
 
 class HomeViewController: BaseViewController {
 
@@ -111,12 +112,24 @@ class HomeViewController: BaseViewController {
             sourceView: sourceView,
             actions: [
                 ActionSheetAction(title: "Delete", style: .destructive) { [weak self] in
-                    self?.viewModel.deleteRecord(id: id)
-                    self?.activitiesPagerView.deleteRecord(id: id)
+                    self?.deleteRecord(id: id)
                 },
                 ActionSheetAction(title: "Cancel", style: .cancel)
             ]
         )
+    }
+
+    /// 请求后端删除记录，成功后做列表移除动画，失败提示用户
+    private func deleteRecord(id: String) {
+        Task { [weak self] in
+            guard let self else { return }
+            let success = await self.viewModel.deleteRecord(id: id)
+            if success {
+                self.activitiesPagerView.deleteRecord(id: id)
+            } else {
+                SVProgressHUD.showError(withStatus: "Failed to delete. Please try again.")
+            }
+        }
     }
     
     /// 显示日期选择器
@@ -177,7 +190,10 @@ class HomeViewController: BaseViewController {
         let view = HomeActivitiesPagerView(viewModel: viewModel.weekCalendarViewModel)
         view.useMiles = viewModel.useMiles
         view.recordsProvider = { [weak viewModel] date in
-            viewModel?.records(for: date) ?? []
+            viewModel?.records(for: date)
+        }
+        view.onNeedsLoad = { [weak viewModel] date, onUpdate in
+            viewModel?.loadRecordsIfNeeded(for: date, onUpdate: onUpdate)
         }
         view.onTap = { [weak self] id in
             self?.handleRecordTapped(id: id)

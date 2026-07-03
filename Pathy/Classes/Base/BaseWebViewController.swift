@@ -39,7 +39,12 @@ class BaseWebViewController: BaseViewController {
     
     override func viewDidLoad() {
         super.viewDidLoad()
-        
+			
+			navBar.setBackAction { [weak self] in
+				self?.navigationController?.dismiss(animated: true)
+				self?.dismiss(animated: true)
+				self?.navigationController?.popViewController(animated: true)
+			}
         view.addSubview(webView)
         webView.snp.makeConstraints { make in
 					make.top.left.right.equalTo(view.safeAreaLayoutGuide)

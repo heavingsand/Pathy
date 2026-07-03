@@ -482,36 +482,29 @@ extension MapViewController {
                 let duration = totalDistance / 10.0 // 假设平均10米/秒
                 let averageSpeed = duration > 0 ? totalDistance / duration : 0
                 
-                // 保存图片
-                var imageName = ""
-                if let image = image {
-                    imageName = ActivityRecord.saveTrackImage(image) ?? ""
-                }
-                
-                // 创建活动记录
-                let record = ActivityRecord(
-                    title: self.viewModel.tripName,
-                    notes: "Test track generated for debugging",
-                    duration: duration,
-                    distance: totalDistance,
-                    averageSpeed: averageSpeed,
-                    trackImageName: imageName,
-                    trackSegments: testSegments
-                )
-                
-                // 保存到数据库
-                do {
-                    try ActivityRecordService.shared.save(record)
-                    BUDLog("Test activity saved successfully: \(record.id)")
-                    ToastView.hidden()
-                    ToastView.show(with: "Test track saved!")
-                    
-                    // 清除地图上的测试路线
-                    self.mapView.clearTrack()
-                } catch {
-                    BUDLog("Failed to save test activity: \(error)")
-                    ToastView.hidden()
-                    ToastView.show(with: "Failed to save test track")
+                // 通过后端创建测试活动（与正式保存流程一致）
+                Task { @MainActor in
+                    do {
+                        let activity = try await ActivityService.create(
+                            title: self.viewModel.tripName,
+                            notes: "Test track generated for debugging",
+                            duration: duration,
+                            distance: totalDistance,
+                            averageSpeed: averageSpeed,
+                            trackImage: image,
+                            trackSegments: testSegments
+                        )
+                        BUDLog("Test activity saved successfully: \(activity.activityId)")
+                        ToastView.hidden()
+                        ToastView.show(with: "Test track saved!")
+
+                        // 清除地图上的测试路线
+                        self.mapView.clearTrack()
+                    } catch {
+                        BUDLog("Failed to save test activity: \(error)")
+                        ToastView.hidden()
+                        ToastView.show(with: "Failed to save test track")
+                    }
                 }
             }
         }

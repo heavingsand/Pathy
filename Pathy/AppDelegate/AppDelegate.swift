@@ -6,6 +6,7 @@
 //
 
 import UIKit
+import SVProgressHUD
 @_exported import SnapKit
 @_exported import BUDRouterKit
 
@@ -15,7 +16,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        // Override point for customization after application launch.
+        // 全局 HUD 样式
+        SVProgressHUD.applyPathyStyle()
         return true
     }
 
