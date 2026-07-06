@@ -13,6 +13,8 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 	private var router: Router!
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
         guard let windowScene = (scene as? UIWindowScene) else { return }
+			// 冷启动即创建订阅管理器，启动交易监听（处理续期/退款/Ask-to-Buy 批准等离线交易）
+			_ = SubscriptionManager.shared
 			router = Router()
 			window = router.start(in: windowScene) { [weak router] vc in
 				Task { [weak router] in

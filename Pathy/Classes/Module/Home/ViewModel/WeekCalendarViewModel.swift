@@ -176,8 +176,8 @@ class WeekCalendarViewModel: ObservableObject {
     
     /// 重建以指定日期为中心的周数据
     private func rebuildWeeksAroundDate(_ date: Date) {
-        weeks.removeAll()
-        
+        // 注意：不要先 removeAll 再赋值——@Published 会发出中间空状态，
+        // 视图侧 reload 空数据会使 contentOffset 越界失效，导致后续恢复滚动错位
         let targetWeekStart = getWeekStartDate(for: date)
         let todayWeekStart = getWeekStartDate(for: today)
         

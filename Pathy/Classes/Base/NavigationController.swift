@@ -1,6 +1,6 @@
 import UIKit
 
-class BaseNavigationController: UINavigationController,
+class NavigationController: UINavigationController,
                                    UIGestureRecognizerDelegate,
                                    UINavigationControllerDelegate {
     override func viewDidLoad() {
@@ -97,7 +97,7 @@ class BaseNavigationController: UINavigationController,
     }
 }
 
-extension BaseNavigationController {
+extension NavigationController {
     func configNavUI() {
 			if #available(iOS 26.0, *) {
 				

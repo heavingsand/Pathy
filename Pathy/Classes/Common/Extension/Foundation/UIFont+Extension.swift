@@ -21,27 +21,27 @@ extension BUDWrapper where Base == UIFont {
 
     // MARK: - AVenir
 
-    public static func heavyAvenir(size: CGFloat) -> UIFont {
+    public static func heavy(size: CGFloat) -> UIFont {
         return UIFont(name: "Avenir-Heavy", size: size)!
     }
 
-    public static func mediumAvenir(size: CGFloat) -> UIFont {
+    public static func medium(size: CGFloat) -> UIFont {
         return UIFont(name: "Avenir-Medium", size: size)!
     }
 
-    public static func romanAvenir(size: CGFloat) -> UIFont {
+    public static func roman(size: CGFloat) -> UIFont {
         return UIFont(name: "Avenir-Roman", size: size)!
     }
 
-    public static func regularAvenir(size: CGFloat) -> UIFont {
+    public static func regular(size: CGFloat) -> UIFont {
         return UIFont(name: "Avenir-Book", size: size)!
     }
 
-    public static func blackAvenir(size: CGFloat) -> UIFont {
+    public static func black(size: CGFloat) -> UIFont {
         return UIFont(name: "Avenir-Black", size: size)!
     }
 
-    public static func lightAvenir(size: CGFloat) -> UIFont {
+    public static func light(size: CGFloat) -> UIFont {
         return UIFont(name: "Avenir-Light", size: size)!
     }
 

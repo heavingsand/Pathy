@@ -169,7 +169,7 @@ final class ActivityRecordCardCell: UITableViewCell {
 
 	private lazy var titleLabel: UILabel = {
 		let label = UILabel()
-		label.font = .bud.blackAvenir(size: 16)
+		label.font = .bud.black(size: 16)
 		label.textColor = .black
 		return label
 	}()
@@ -209,7 +209,7 @@ final class ActivityRecordCardCell: UITableViewCell {
 
 	private lazy var notesLabel: UILabel = {
 		let label = UILabel()
-		label.font = .bud.romanAvenir(size: 14)
+		label.font = .bud.roman(size: 14)
 		label.textColor = UIColor(hexString: "#242424")
 		label.numberOfLines = 0
 		return label
@@ -318,14 +318,14 @@ final class StatItemView: UIView {
 
 	private lazy var titleLabel: UILabel = {
 		let label = UILabel()
-		label.font = .bud.romanAvenir(size: 10)
+		label.font = .bud.roman(size: 10)
 		label.textColor = UIColor(hexString: "#43423F")
 		return label
 	}()
 
 	private lazy var valueLabel: UILabel = {
 		let label = UILabel()
-		label.font = .bud.blackAvenir(size: 16)
+		label.font = .bud.black(size: 16)
 		label.textColor = .black
 		return label
 	}()

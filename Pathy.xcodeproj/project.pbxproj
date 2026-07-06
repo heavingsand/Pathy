@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		50D2533A60DF6F2049907E7C /* Pods_Pathy.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A448342529EC80958498BD68 /* Pods_Pathy.framework */; };
 		562DD4E22FF4F6F000827F59 /* BUDRouterKit in Frameworks */ = {isa = PBXBuildFile; productRef = 562DD4E12FF4F6F000827F59 /* BUDRouterKit */; };
+		5642A0402FFB5E880073850C /* IAPKit in Frameworks */ = {isa = PBXBuildFile; productRef = 5642A03F2FFB5E880073850C /* IAPKit */; };
 		56741B4D2FF7873C00C8AFC5 /* BUDWebKit in Frameworks */ = {isa = PBXBuildFile; productRef = 56741B4C2FF7873C00C8AFC5 /* BUDWebKit */; };
 		56C15DF92FF3885B00C2D8E6 /* FastResultBuilder in Frameworks */ = {isa = PBXBuildFile; productRef = 56C15DF82FF3885B00C2D8E6 /* FastResultBuilder */; };
 		56C15DFB2FF3885B00C2D8E6 /* QuickLayout in Frameworks */ = {isa = PBXBuildFile; productRef = 56C15DFA2FF3885B00C2D8E6 /* QuickLayout */; };
@@ -61,6 +62,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				5642A0402FFB5E880073850C /* IAPKit in Frameworks */,
 				562DD4E22FF4F6F000827F59 /* BUDRouterKit in Frameworks */,
 				50D2533A60DF6F2049907E7C /* Pods_Pathy.framework in Frameworks */,
 				56C15DFB2FF3885B00C2D8E6 /* QuickLayout in Frameworks */,
@@ -161,8 +163,9 @@
 			packageReferences = (
 				56C15DF72FF3885B00C2D8E6 /* XCRemoteSwiftPackageReference "QuickLayout" */,
 				562DD4E02FF4F6F000827F59 /* XCRemoteSwiftPackageReference "BUDRouterKit" */,
-				56CF37BB2FF66C420097FFF7 /* XCLocalSwiftPackageReference "BUDNetworking" */,
-				56741B4B2FF7873C00C8AFC5 /* XCLocalSwiftPackageReference "BUDWebKit" */,
+				56CF37BB2FF66C420097FFF7 /* XCLocalSwiftPackageReference "Packages/BUDNetworking" */,
+				56741B4B2FF7873C00C8AFC5 /* XCLocalSwiftPackageReference "Packages/BUDWebKit" */,
+				5642A03E2FFB5E880073850C /* XCLocalSwiftPackageReference "Packages/IAPKit" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 3BA499922EE9658A0051184E /* Products */;
@@ -193,9 +196,13 @@
 			inputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-Pathy/Pods-Pathy-frameworks-${CONFIGURATION}-input-files.xcfilelist",
 			);
+			inputPaths = (
+			);
 			name = "[CP] Embed Pods Frameworks";
 			outputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-Pathy/Pods-Pathy-frameworks-${CONFIGURATION}-output-files.xcfilelist",
+			);
+			outputPaths = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
@@ -470,11 +477,15 @@
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
-		56741B4B2FF7873C00C8AFC5 /* XCLocalSwiftPackageReference "BUDWebKit" */ = {
+		5642A03E2FFB5E880073850C /* XCLocalSwiftPackageReference "Packages/IAPKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/IAPKit;
+		};
+		56741B4B2FF7873C00C8AFC5 /* XCLocalSwiftPackageReference "Packages/BUDWebKit" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/BUDWebKit;
 		};
-		56CF37BB2FF66C420097FFF7 /* XCLocalSwiftPackageReference "BUDNetworking" */ = {
+		56CF37BB2FF66C420097FFF7 /* XCLocalSwiftPackageReference "Packages/BUDNetworking" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/BUDNetworking;
 		};
@@ -504,6 +515,10 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 562DD4E02FF4F6F000827F59 /* XCRemoteSwiftPackageReference "BUDRouterKit" */;
 			productName = BUDRouterKit;
+		};
+		5642A03F2FFB5E880073850C /* IAPKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = IAPKit;
 		};
 		56741B4C2FF7873C00C8AFC5 /* BUDWebKit */ = {
 			isa = XCSwiftPackageProductDependency;

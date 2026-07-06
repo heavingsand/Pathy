@@ -25,7 +25,7 @@ class HomeEmptyView: UIView {
 	private lazy var titleLabel: UILabel = {
 		let label = UILabel()
 		label.text = "You haven't logged any routes yet."
-		label.font = .bud.romanAvenir(size: 12)
+		label.font = .bud.roman(size: 12)
 		label.textColor = UIColor(hexString: "#666666")
 		label.textAlignment = .center
 		return label
@@ -35,7 +35,7 @@ class HomeEmptyView: UIView {
 	private lazy var subtitleLabel: UILabel = {
 		let label = UILabel()
 		label.text = "Start your first track now!"
-		label.font = .bud.romanAvenir(size: 12)
+		label.font = .bud.roman(size: 12)
 		label.textColor = UIColor(hexString: "#666666")
 		label.textAlignment = .center
 		return label

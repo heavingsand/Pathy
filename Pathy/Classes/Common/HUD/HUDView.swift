@@ -164,7 +164,7 @@ private final class HUDContentView: UIView {
 
     private lazy var statusLabel: UILabel = {
         let label = UILabel()
-        label.font = .bud.mediumAvenir(size: 15)
+        label.font = .bud.medium(size: 15)
         label.textColor = .black
         label.textAlignment = .center
         label.numberOfLines = 0
@@ -175,7 +175,7 @@ private final class HUDContentView: UIView {
 
     private lazy var messageLabel: UILabel = {
         let label = UILabel()
-        label.font = .bud.regularAvenir(size: 14)
+        label.font = .bud.regular(size: 14)
         label.textColor = .white
         label.textAlignment = .center
         label.numberOfLines = 0

@@ -1,0 +1,111 @@
+//
+//  NavigationBar_iOS26.swift
+//  Pathy
+//
+//  Created by liujie on 2026/7/6.
+//
+
+import UIKit
+
+@available(iOS 26.0, *)
+class NavigationBar_iOS26: UIView, NativeNavigationBar {
+	weak var navigationItem: UINavigationItem? {
+		didSet { applyBackButton() }
+	}
+	var onContentChanged: (() -> Void)?
+	var hasVisibleContent: Bool {
+		guard let navigationItem else { return false }
+		let hasTitle = !(navigationItem.title ?? "").isEmpty
+		let hasBack = !navigationItem.hidesBackButton
+		let hasLeft = navigationItem.leftBarButtonItem != nil
+		let hasRight = navigationItem.rightBarButtonItem.map { !$0.isHidden } ?? false
+		return hasTitle || hasBack || hasLeft || hasRight
+	}
+	/// 自定义标题 label，让 iOS 26 系统导航栏标题字体与 iOS<26 自定义栏保持一致
+	private lazy var titleLabel: UILabel = {
+		let label = UILabel()
+		label.font = .bud.heavy(size: 16)
+		label.textColor = .black
+		label.textAlignment = .center
+		return label
+	}()
+	func setTitle(_ title: String) {
+		titleLabel.text = title
+		// 同时设置 title（语义/无障碍/hasVisibleContent）与 titleView（自定义字体）
+		navigationItem?.title = title
+		navigationItem?.titleView = title.isEmpty ? nil : titleLabel
+		onContentChanged?()
+	}
+	private var onGoBack: (() -> Void)?
+	private var onRightItemTapped: (() -> Void)?
+	private var backButtonHidden = false
+	func setBackAction(_ action: (() -> Void)?) {
+		self.onGoBack = action
+		// 传 nil 表示该页无返回按钮
+		self.backButtonHidden = (action == nil)
+		applyBackButton()
+	}
+	/// 统一维护 backAction 与 hidesBackButton：
+	/// 非 nil 的 backAction 会让系统持续显示返回按钮，单设 hidesBackButton 无法隐藏，
+	/// 因此隐藏时必须同时清空 backAction。
+	private func applyBackButton() {
+		guard let navigationItem else { return }
+		if backButtonHidden || onGoBack == nil {
+			navigationItem.backAction = nil
+			navigationItem.hidesBackButton = true
+		} else {
+			// 系统会忽略 backBarButtonItem 的 target/action，需用 backAction 才能拦截返回
+			navigationItem.backAction = UIAction { [weak self] _ in
+				self?.onGoBack?()
+			}
+			navigationItem.hidesBackButton = false
+		}
+		onContentChanged?()
+	}
+	func setBackImage(_ image: String, style: NavigationButton.Style) {
+//		if let item = navigationItem?.backBarButtonItem {
+//			item.image = .init(named: image)
+//			return
+//		}
+//		navigationItem?.backBarButtonItem = .init(
+//			image: UIImage(named: image),
+//			style: .prominent,
+//			target: self,
+//			action: #selector(handleGoBack)
+//		)
+	}
+	func setBackButtonHidden(_ hidden: Bool) {
+		self.backButtonHidden = hidden
+		applyBackButton()
+	}
+	func setRightItem(
+		image: UIImage?,
+		style: NavigationButton.Style,
+		action: (
+			() -> Void
+		)?
+	) {
+		self.onRightItemTapped = action
+		self.navigationItem?.rightBarButtonItem = .init(
+			image: image,
+			style: style == .plain ? .plain : .prominent,
+			target: self,
+			action: #selector(rightItemAction)
+		)
+		onContentChanged?()
+	}
+	func setRightItemTintColor(_ color: UIColor?) {
+		navigationItem?.rightBarButtonItem?.tintColor = color
+	}
+	func setRightItemHidden(_ hidden: Bool) {
+		navigationItem?.rightBarButtonItem?.isHidden = hidden
+		onContentChanged?()
+	}
+	@objc private func rightItemAction() {
+		onRightItemTapped?()
+	}
+
+	@objc private func handleGoBack() {
+		onGoBack?()
+	}
+}

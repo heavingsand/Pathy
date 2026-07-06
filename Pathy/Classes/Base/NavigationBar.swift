@@ -7,7 +7,7 @@
 
 import UIKit
 
-class BaseNavigationBar: UIView, NavigationBar {
+class NavigationBar: UIView, NativeNavigationBar {
 
 	// MARK: - 子视图
 	let backButton = NavigationButton(image: "nav_back_plain")
@@ -45,7 +45,7 @@ class BaseNavigationBar: UIView, NavigationBar {
 		backButton.style = .plain
 
 		// 标题样式
-		titleLabel.font = .bud.heavyAvenir(size: 16)
+		titleLabel.font = .bud.heavy(size: 16)
 		titleLabel.textColor = .black
 		titleLabel.textAlignment = .center
 

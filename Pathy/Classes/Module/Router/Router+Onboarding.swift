@@ -11,7 +11,7 @@ import UIKit
 /// Why: `BUDNavigator` 在 `.root` 切换前会按类名匹配根 TabBar 的子控制器，命中即切到对应 tab。
 /// MainViewController 的 5 个 tab 都是 `BUDNavigationController`，
 /// 若 landing 也直接用 `BUDNavigationController` 包装，会被首个 tab（home）吃掉 `.root` 跳转。
-final class OnboardingNavigationController: BaseNavigationController {}
+final class OnboardingNavigationController: NavigationController {}
 
 extension Router {
 	func registerOnboardingRoutes() {

@@ -45,7 +45,6 @@ final class Router: NSObject {
       url: "\(Self.appScheme)://home",
       completion: completion
     )
-//    windowScene.traitOverrides.safeAreaInsets = window.safeAreaInsets
 
     return window
   }
@@ -61,37 +60,12 @@ final class Router: NSObject {
 		}
 		registerOnboardingRoutes()
 		registerTabsRoutes()
-		registerUserRoutes()
+		registerSettingsRoutes()
   }
-	
-	@discardableResult
-	public func open(
-		url: URL,
-		animated: Bool = true,
-		ctx: Any? = nil,
-		onDismiss: (@MainActor () -> Void)? = nil
-	) async -> UIViewController? {
-		await router?.open(
-			url: url,
-			options: RouteOptions(animated: animated, userInfo: ctx),
-			onDismiss: onDismiss
-		)
-	}
-
-	@discardableResult
-	public func open(
-		urlString: String,
-		animated: Bool = true,
-		ctx: Any? = nil,
-		onDismiss: (@MainActor () -> Void)? = nil
-	) async -> UIViewController? {
-		await router?.open(
-			urlString: urlString,
-			options: RouteOptions(animated: animated, userInfo: ctx),
-			onDismiss: onDismiss
-		)
-	}
 }
+
+// MARK: - Router + Register
+
 extension Router {
 
 	/// 注册「数据加载 + 控制器构建」分离的路由：`resolver` 异步拉取模型，
@@ -124,11 +98,60 @@ extension Router {
 	}
 }
 
+// MARK: - Router+Navigation
+
+extension Router {
+	
+	
+	@discardableResult
+	public func open(
+		route: Route,
+		animated: Bool = true,
+		ctx: Any? = nil,
+		onDismiss: (@MainActor () -> Void)? = nil
+	) async -> UIViewController? {
+		await router?.open(
+			url: route.url,
+			options: RouteOptions(animated: animated, userInfo: ctx),
+			onDismiss: onDismiss
+		)
+	}
+
+	@discardableResult
+	public func open(
+		url: URL,
+		animated: Bool = true,
+		ctx: Any? = nil,
+		onDismiss: (@MainActor () -> Void)? = nil
+	) async -> UIViewController? {
+		await router?.open(
+			url: url,
+			options: RouteOptions(animated: animated, userInfo: ctx),
+			onDismiss: onDismiss
+		)
+	}
+
+	@discardableResult
+	public func open(
+		urlString: String,
+		animated: Bool = true,
+		ctx: Any? = nil,
+		onDismiss: (@MainActor () -> Void)? = nil
+	) async -> UIViewController? {
+		await router?.open(
+			urlString: urlString,
+			options: RouteOptions(animated: animated, userInfo: ctx),
+			onDismiss: onDismiss
+		)
+	}
+}
+
 /// 业务路由错误：`localizedDescription` 即 `errorPresenter` 展示的 toast 文案。
 struct RouteError: LocalizedError {
 	let message: String
 	var errorDescription: String? { message }
 }
+
 extension Router: MFMailComposeViewControllerDelegate {
   public func mailComposeController(
     _ controller: MFMailComposeViewController,
@@ -138,6 +161,7 @@ extension Router: MFMailComposeViewControllerDelegate {
     controller.dismiss(animated: true)
   }
 }
+
 extension BUDRoute.RouteParameters: BUDCompatible {}
 
 extension BUDWrapper where Base == BUDRoute.RouteParameters {

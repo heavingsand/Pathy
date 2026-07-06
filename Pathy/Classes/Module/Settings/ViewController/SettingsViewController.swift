@@ -1,0 +1,278 @@
+//
+//  SettingsViewController.swift
+//  Pathy
+//
+//  Created by liujie on 2026/7/6.
+//
+
+import Combine
+import Defaults
+import UIKit
+
+class SettingsViewController: BUDViewController {
+	// MARK: - Views
+
+	// MARK: - Private
+
+	private lazy var subscriptionCardView = UIView()
+
+	private lazy var collectionView: UICollectionView = {
+		let collectionView = UICollectionView(
+			frame: .zero,
+			collectionViewLayout: createLayout()
+		)
+		collectionView.backgroundColor = .clear
+		collectionView.showsVerticalScrollIndicator = false
+
+		collectionView.delegate = self
+
+		collectionView
+			.register(
+				SettingItemCell.self,
+				forCellWithReuseIdentifier: SettingItemCell.identifier
+			)
+		collectionView
+			.register(
+				SettingSectionHeaderCell.self,
+				forSupplementaryViewOfKind: UICollectionView.elementKindSectionHeader,
+				withReuseIdentifier: SettingSectionHeaderCell.identifier
+			)
+		return collectionView
+	}()
+
+	// MARK: - Public
+
+	// MARK: - Properties
+
+	// MARK: - Private
+	private typealias DataSource = UICollectionViewDiffableDataSource<
+		SettingItemGroup, SettingItem
+	>
+
+	private lazy var dataSource = makeDataSource()
+
+	private lazy var cancellables = Set<AnyCancellable>()
+	private var sectionCount = 0
+	private nonisolated enum Section: Hashable, Sendable {
+		case main
+	}
+
+	private lazy var navToken = AsyncToken()
+	private lazy var paywallToken = AsyncToken()
+	private lazy var deleteAccountToken = AsyncToken()
+	private lazy var logoutToken = AsyncToken()
+
+	// MARK: - Public
+
+	// MARK: - Life cycles
+	override func viewDidLoad() {
+		super.viewDidLoad()
+		commonInit()
+	}
+	// MARK: - Private
+	private func commonInit() {
+		addSubviews()
+		layoutSubviews()
+		configure()
+	}
+	private func addSubviews() {
+		view.addSubview(subscriptionCardView)
+		view.addSubview(collectionView)
+	}
+	private func layoutSubviews() {
+		subscriptionCardView.snp.makeConstraints { make in
+			make.top.equalTo(safeAreaLayoutGuide)
+			make.left.right.equalTo(safeAreaLayoutGuide)
+		}
+		collectionView.snp.makeConstraints { make in
+			make.top.equalTo(subscriptionCardView.snp.bottom)
+			make.left.right.equalTo(safeAreaLayoutGuide)
+			make.bottom.equalToSuperview()
+		}
+	}
+	private func configure() {
+		navBar.setBackImage("icon-nav-close", style: .plain)
+		setNavigationBackground(.white)
+		navBar.setTitle("Settings")
+		applySnapshot()
+		
+		NotificationCenter.default.publisher(for: .subscriptionStatusDidChange)
+			
+			.receive(on: DispatchQueue.main)
+			.sink { _ in
+				
+			}
+			.store(in: &cancellables)
+	}
+
+	private func applySnapshot() {
+
+		var snapshot = NSDiffableDataSourceSnapshot<SettingItemGroup, SettingItem>.init()
+	
+		snapshot.appendSections([
+			.supportAndFeedback,
+			.legal,
+		])
+		
+		snapshot
+			.appendItems(SettingItem.supportAndFeedback, toSection: .supportAndFeedback)
+		snapshot.appendItems(
+			SettingItem.legal,
+			toSection: .legal
+		)
+
+		//== == == == DEBUG == == == == ==
+		#if DEBUG
+			snapshot.appendSections([.debug])
+			snapshot.appendItems(SettingItem.debug, toSection: .debug)
+		#endif
+		//== == == == DEBUG == == == == ==
+		sectionCount = snapshot.sectionIdentifiers.count
+		dataSource.apply(snapshot, animatingDifferences: false)
+	}
+}
+
+extension SettingsViewController {
+
+	private func createLayout() -> UICollectionViewLayout {
+		let layout = UICollectionViewCompositionalLayout {
+			sectionIndex,
+			layoutEnvironment
+				-> NSCollectionLayoutSection? in
+
+			//
+			// 为每个 item 创建不同高度的 layout item
+			// 由于 compositional layout 会为每个 item 创建一个 group，我们需要根据 item 的索引来确定高度
+			let itemHeight: CGFloat = 54
+			let itemSize = NSCollectionLayoutSize(
+				widthDimension: .fractionalWidth(1.0),
+				heightDimension: .estimated(itemHeight)
+			)
+			let item = NSCollectionLayoutItem(layoutSize: itemSize)
+
+			// 创建组大小
+			let groupSize = NSCollectionLayoutSize(
+				widthDimension: .fractionalWidth(1.0),
+				heightDimension: .estimated(itemHeight)
+			)
+
+			let group = NSCollectionLayoutGroup.horizontal(
+				layoutSize: groupSize,
+				subitems: [item]
+			)
+
+			// 创建段落
+			let section = NSCollectionLayoutSection(group: group)
+			section.interGroupSpacing = 1  // 组之间的细线
+			section.contentInsets = NSDirectionalEdgeInsets(
+				top: 0,
+				leading: 15,
+				bottom: 0,
+				trailing: 15
+			)
+
+			// 获取当前 section 的类型
+			// 为所有 section 添加标题 header
+			// 当 section 为 subscriptionWinback 时，header 高度为 0
+			let headerSize = NSCollectionLayoutSize(
+				widthDimension: .fractionalWidth(1.0),
+				heightDimension: .estimated(44)
+			)
+			let header = NSCollectionLayoutBoundarySupplementaryItem(
+				layoutSize: headerSize,
+				elementKind: UICollectionView.elementKindSectionHeader,
+				alignment: .top
+			)
+			return section
+		}
+
+		return layout
+	}
+
+	private func makeDataSource() -> DataSource {
+		let ds = DataSource(
+			collectionView: collectionView
+		) {
+			collectionView,
+			indexPath,
+			itemIdentifier in
+			let cell =
+				collectionView.dequeueReusableCell(
+					withReuseIdentifier: SettingItemCell.identifier,
+					for: indexPath
+				) as? SettingItemCell ?? .init()
+			cell.configure(
+				with: itemIdentifier
+			)
+			return cell
+		}
+		ds.supplementaryViewProvider = {
+			[weak self]
+			collectionView,
+			elementKind,
+			indexPath in
+			guard let self else { return UICollectionReusableView() }
+			switch elementKind {
+			case UICollectionView.elementKindSectionHeader:
+				let header =
+					(collectionView.dequeueReusableSupplementaryView(
+						ofKind: elementKind,
+						withReuseIdentifier: SettingSectionHeaderCell.identifier,
+						for: indexPath
+					) as? SettingSectionHeaderCell) ?? .init()
+				if indexPath.section
+					< self.dataSource.snapshot().sectionIdentifiers.count
+				{
+					let section = self.dataSource.snapshot().sectionIdentifiers[
+						indexPath.section
+					]
+					header.configure(with: section.title)
+				}
+				return header
+			default:
+				return UICollectionReusableView()
+			}
+		}
+
+		return ds
+	}
+
+}
+
+	// MARK: - UICollectionViewDelegate
+ extension SettingsViewController: UICollectionViewDelegate {
+
+	 func collectionView(
+		 _ collectionView: UICollectionView,
+		 didSelectItemAt indexPath: IndexPath
+	 ) {
+		 guard let itemType = dataSource.itemIdentifier(for: indexPath)?.type else {
+			 return
+		 }
+		 switch itemType {
+		 case .supportEmail:
+			 navToken.performOnMain { [weak self] in
+				 guard let self else { return }
+				 await view.window?.bud.router?.open(route: .supportEmail)
+			 }
+		 case .termOfService:
+			 navToken.performOnMain { [weak self] in
+				 guard let self else { return }
+				 await view.window?.bud.router?.open(route: .termOfService)
+			 }
+		 case .privacyPolicy:
+			 navToken.performOnMain { [weak self] in
+				 guard let self else { return }
+				 await view.window?.bud.router?.open(route: .privacyPolicy)
+			 }
+		 case .joinDiscord:
+			 break
+			 
+				 // == DEBUG ==
+		 case .copyUID:
+//			 copyUID()
+			 break
+		 // == DEBUG ==
+		 }
+	 }
+ }

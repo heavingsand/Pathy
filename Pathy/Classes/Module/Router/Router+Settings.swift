@@ -1,5 +1,5 @@
 //
-//  Router+User.swift
+//  Router+Settings.swift
 //  Pathy
 //
 //  Created by liujie on 2026/7/1.
@@ -10,17 +10,23 @@
 import UIKit
 import BUDRouterKit
 import BUDWebKit
+import MessageUI
 
 extension Router {
-	func registerUserRoutes() {
-//		register(path: "main") { route, _ in
-//			let vc = MainViewController()
-//			vc.BUD.setTransitionStyle(.root)
-//			return vc
-//		}
-
+	func registerSettingsRoutes() {
+		register(path: "settings/supportEmail") { context in
+			guard MFMailComposeViewController.canSendMail() else {
+				throw RouteError.init(message: "Unable to send email.")
+			}
+		} builder: { _, _ in
+			let mailComposeVC = MFMailComposeViewController()
+			mailComposeVC.mailComposeDelegate = self
+			mailComposeVC.setToRecipients(["support@budcreate.xyz"])
+			mailComposeVC.BUD.setTransitionStyle(.present(.formSheet))
+			return mailComposeVC
+		}
 		
-		register(path: "user/privacyPolicy") { context in
+		register(path: "settings/privacyPolicy") { context in
 			return context.fromViewController?.navigationController != nil
 		} builder: {
 			hasNav,
@@ -31,7 +37,7 @@ extension Router {
 				 url: "https://ai-picslide-h5.budcreate.xyz/privacy-policy.html"
 			 )
 			
-			let vc = hasNav ? webVC : BaseNavigationController(
+			let vc = hasNav ? webVC : NavigationController(
 				rootViewController: webVC
 			)
 			
@@ -39,7 +45,7 @@ extension Router {
 			return vc
 		}
 
-		register(path: "user/termOfService") { context in
+		register(path: "settings/termOfService") { context in
 			return context.fromViewController?.navigationController != nil
 		} builder: {
 			hasNav,
@@ -50,7 +56,7 @@ extension Router {
 			)
 			
 			
-			let vc = hasNav ? webVC : BaseNavigationController(
+			let vc = hasNav ? webVC : NavigationController(
 				rootViewController: webVC
 			)
 			

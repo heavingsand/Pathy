@@ -11,7 +11,7 @@ import Combine
 import CoreLocation
 
 /// 地图追踪页面 - 显示地图、轨迹、统计数据和控制按钮
-final class MapViewController: BaseViewController {
+final class MapViewController: BUDViewController {
     
     // MARK: - Properties
     

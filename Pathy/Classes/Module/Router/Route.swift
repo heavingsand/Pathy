@@ -18,8 +18,9 @@ nonisolated extension Route {
 	static let home = Route(path: "home")
 	static let onboarding = Route(path: "onboarding")
 
-	static let termOfService = Route(path: "user/termOfService")
-	static let privacyPolicy = Route(path: "user/privacyPolicy")
+	static let supportEmail = Route(path: "settings/supportEmail")
+	static let termOfService = Route(path: "settings/termOfService")
+	static let privacyPolicy = Route(path: "settings/privacyPolicy")
 
 	static func web(_ url: URL) -> Route {
 		Route(path: "system/web", parameters: ["url": url.absoluteString])

@@ -79,7 +79,7 @@ final class DatePickerSheetView: UIView {
 		let button = GradientPillButton()
 		button.setTitle("Continue", for: .normal)
 		button.setTitleColor(.white, for: .normal)
-		button.titleLabel?.font = .bud.heavyAvenir(size: 16)
+		button.titleLabel?.font = .bud.heavy(size: 16)
 		button.addTarget(
 			self,
 			action: #selector(handleConfirm),
@@ -247,7 +247,7 @@ extension DatePickerSheetView: UIPickerViewDataSource, UIPickerViewDelegate {
 		reusing view: UIView?
 	) -> UIView {
 		let label = (view as? UILabel) ?? UILabel()
-		label.font = .bud.romanAvenir(size: 22)
+		label.font = .bud.roman(size: 22)
 		label.textColor = .black
 		label.textAlignment = .center
 

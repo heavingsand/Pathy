@@ -123,8 +123,11 @@ final class HomeRecordCalendarView: UIView {
         guard width > 0, index >= 0, index < weeks.count else { return }
 
         let target = CGPoint(x: CGFloat(index) * width, y: 0)
-        // 已在目标位置则跳过：避免 animated 时动画回调不触发，导致 isProgrammaticScroll 卡死
-        guard abs(weekCollectionView.contentOffset.x - target.x) > 0.5 else { return }
+        // 仅动画滚动需要"已在目标位置则跳过"（避免动画回调不触发导致 isProgrammaticScroll 卡死）；
+        // 结构重建后的无动画恢复必须强制重设——reloadData 前后数值相同的 offset 不可信
+        if animated, abs(weekCollectionView.contentOffset.x - target.x) <= 0.5 {
+            return
+        }
 
         isProgrammaticScroll = true
         weekCollectionView.setContentOffset(target, animated: animated)
@@ -247,7 +250,7 @@ final class DayItemView: UIView {
 
     private lazy var weekdayLabel: UILabel = {
         let label = UILabel()
-        label.font = .bud.blackAvenir(size: 14)
+        label.font = .bud.black(size: 14)
         label.textAlignment = .center
         return label
     }()
@@ -261,7 +264,7 @@ final class DayItemView: UIView {
 
     private lazy var numberLabel: UILabel = {
         let label = UILabel()
-        label.font = .bud.blackAvenir(size: 12)
+        label.font = .bud.black(size: 12)
         label.textAlignment = .center
         return label
     }()

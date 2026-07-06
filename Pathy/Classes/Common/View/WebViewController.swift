@@ -8,7 +8,7 @@
 import BUDWebKit
 import UIKit
 
-class WebViewController: BaseViewController {
+class WebViewController: BUDViewController {
 		// MARK: - Views
 
 		// MARK: - Private

@@ -20,7 +20,7 @@ struct ActivityData {
 }
 
 /// 保存活动页面 - 输入标题和备注后保存活动记录
-final class SaveActivityViewController: BaseViewController {
+final class SaveActivityViewController: BUDViewController {
     
     // MARK: - Properties
     
@@ -180,7 +180,7 @@ final class SaveActivityViewController: BaseViewController {
     private lazy var titleTextField: UITextField = {
         let textField = UITextField()
         textField.text = activityData.tripName
-        textField.font = .bud.romanAvenir(size: 14)
+        textField.font = .bud.roman(size: 14)
         textField.textColor = .black
         textField.borderStyle = .none
         textField.backgroundColor = .white

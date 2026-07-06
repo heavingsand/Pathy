@@ -9,7 +9,7 @@ import Combine
 import SnapKit
 import UIKit
 
-class OnboardingViewController: BaseViewController {
+class OnboardingViewController: BUDViewController {
 
 	// MARK: - Property
 

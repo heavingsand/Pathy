@@ -16,6 +16,7 @@ PODS:
     - MapboxCoreMaps (= 11.25.0)
     - Turf (= 4.0.0)
   - SnapKit (5.7.1)
+  - Then (3.0.0)
   - Turf (4.0.0)
 
 DEPENDENCIES:
@@ -25,6 +26,7 @@ DEPENDENCIES:
   - LookinServer/Swift
   - MapboxMaps (= 11.25.0)
   - SnapKit
+  - Then
 
 SPEC REPOS:
   trunk:
@@ -37,6 +39,7 @@ SPEC REPOS:
     - MapboxCoreMaps
     - MapboxMaps
     - SnapKit
+    - Then
     - Turf
 
 SPEC CHECKSUMS:
@@ -49,8 +52,9 @@ SPEC CHECKSUMS:
   MapboxCoreMaps: ebf447a998dc312366e05764c00adbb0f245a1b5
   MapboxMaps: 8bb1372be05039df5e92cc8f2782bd39f260e0e7
   SnapKit: d612e99e678a2d3b95bf60b0705ed0a35c03484a
+  Then: 844265ae87834bbe1147d91d5d41a404da2ec27d
   Turf: c9eb11a65d96af58cac523460fd40fec5061b081
 
-PODFILE CHECKSUM: 70a0d222ed8892fe5523c0b46f8986cd848a119b
+PODFILE CHECKSUM: 8656398fbd17b7338166a841291695389a0674a2
 
 COCOAPODS: 1.16.2

@@ -35,7 +35,7 @@ final class WelcomeStartView: UIView {
         button.setTitle("Continue", for: .normal)
         button.setTitleColor(.white, for: .normal)
 			button.titleLabel?.font = .bud
-				.heavyAvenir(size: 18)
+				.heavy(size: 18)
         button.addTarget(self, action: #selector(handleContinue), for: .touchUpInside)
         return button
     }()
@@ -109,7 +109,7 @@ final class WelcomeStartView: UIView {
         let attributed = NSMutableAttributedString(
             string: fullText,
             attributes: [
-                .font: UIFont.bud.romanAvenir(size: 12),
+                .font: UIFont.bud.roman(size: 12),
                 .foregroundColor: UIColor.black,
                 .paragraphStyle: paragraph
             ]

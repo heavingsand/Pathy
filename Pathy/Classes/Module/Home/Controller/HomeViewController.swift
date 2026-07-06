@@ -8,7 +8,7 @@
 import UIKit
 import SnapKit
 
-class HomeViewController: BaseViewController {
+class HomeViewController: BUDViewController {
 
     // MARK: - Properties
 
@@ -170,7 +170,7 @@ class HomeViewController: BaseViewController {
     private lazy var subtitleLabel: UILabel = {
         let label = UILabel()
         label.text = "Your Record"
-        label.font = .bud.blackAvenir(size: 16)
+        label.font = .bud.black(size: 16)
         label.textColor = .black
         return label
     }()
