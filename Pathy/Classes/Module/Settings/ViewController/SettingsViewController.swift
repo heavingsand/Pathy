@@ -14,7 +14,7 @@ class SettingsViewController: BUDViewController {
 
 	// MARK: - Private
 
-	private lazy var subscriptionCardView = UIView()
+	private lazy var subscriptionView = SettingSubscriptionView()
 
 	private lazy var collectionView: UICollectionView = {
 		let collectionView = UICollectionView(
@@ -69,6 +69,13 @@ class SettingsViewController: BUDViewController {
 		super.viewDidLoad()
 		commonInit()
 	}
+
+	override func viewWillAppear(_ animated: Bool) {
+		super.viewWillAppear(animated)
+		// 退订发生在 App 外（App Store 订阅设置）且无交易事件，回到页面时主动刷新
+		Task { await SubscriptionManager.shared.refreshSubscriptionInfo() }
+	}
+
 	// MARK: - Private
 	private func commonInit() {
 		addSubviews()
@@ -76,16 +83,16 @@ class SettingsViewController: BUDViewController {
 		configure()
 	}
 	private func addSubviews() {
-		view.addSubview(subscriptionCardView)
+		view.addSubview(subscriptionView)
 		view.addSubview(collectionView)
 	}
 	private func layoutSubviews() {
-		subscriptionCardView.snp.makeConstraints { make in
-			make.top.equalTo(safeAreaLayoutGuide)
+		subscriptionView.snp.makeConstraints { make in
+			make.top.equalTo(safeAreaLayoutGuide).offset(10)
 			make.left.right.equalTo(safeAreaLayoutGuide)
 		}
 		collectionView.snp.makeConstraints { make in
-			make.top.equalTo(subscriptionCardView.snp.bottom)
+			make.top.equalTo(subscriptionView.snp.bottom).offset(5)
 			make.left.right.equalTo(safeAreaLayoutGuide)
 			make.bottom.equalToSuperview()
 		}
@@ -95,14 +102,32 @@ class SettingsViewController: BUDViewController {
 		setNavigationBackground(.white)
 		navBar.setTitle("Settings")
 		applySnapshot()
-		
+		if #available(iOS 26.0, *) {
+			collectionView.topEdgeEffect.style = .hard
+			collectionView.bottomEdgeEffect.style = .soft
+		}
+		subscriptionView.onTap = { [weak self] in
+			guard let self else { return }
+			paywallToken.performOnMain { [weak self] in
+				guard let self else { return }
+				await view.window?.bud.router?.open(route: .paywall)
+			}
+		}
+		updateSubscriptionUI()
+
 		NotificationCenter.default.publisher(for: .subscriptionStatusDidChange)
-			
 			.receive(on: DispatchQueue.main)
-			.sink { _ in
-				
+			.sink { [weak self] _ in
+				self?.updateSubscriptionUI()
 			}
 			.store(in: &cancellables)
+	}
+
+	/// 按订阅态刷新横幅与列表顶部留白（未订阅 12 / 订阅态 0）
+	private func updateSubscriptionUI() {
+		let info = SubscriptionManager.shared.subscriptionInfo
+		subscriptionView.update(info: info)
+		collectionView.contentInset.top = info == .notSubscribed ? 12 : 0
 	}
 
 	private func applySnapshot() {
@@ -163,7 +188,7 @@ extension SettingsViewController {
 
 			// 创建段落
 			let section = NSCollectionLayoutSection(group: group)
-			section.interGroupSpacing = 1  // 组之间的细线
+			section.interGroupSpacing = 0.6  // 组之间的细线
 			section.contentInsets = NSDirectionalEdgeInsets(
 				top: 0,
 				leading: 15,
@@ -183,6 +208,7 @@ extension SettingsViewController {
 				elementKind: UICollectionView.elementKindSectionHeader,
 				alignment: .top
 			)
+			section.boundarySupplementaryItems = [header]
 			return section
 		}
 

@@ -94,10 +94,12 @@ class NavigationBar: UIView, NativeNavigationBar {
 		onContentChanged?()
 	}
 	func setBackImage(_ image: String) {
-		backButton.setImage(UIImage(named: image), for: .normal)
+		backButton.updateImage(UIImage(named: image))
 	}
 	func setBackImage(_ image: String, style: NavigationButton.Style) {
-		backButton.setImage(UIImage(named: image), for: .normal)
+		// 必须走 updateImage 更新 _image：样式切换时会用 _image 回填图标，
+		// 只改 cfg 的话随后的 style 赋值会把图标打回 _image 的旧值
+		backButton.updateImage(UIImage(named: image))
 		backButton.style = style
 	}
 	
@@ -112,6 +114,30 @@ class NavigationBar: UIView, NativeNavigationBar {
 		rightStackView.arrangedSubviews.forEach { $0.removeFromSuperview() }
 		let button = NavigationButton(image: image)
 		button.style = style
+		button.onTap = action
+		rightStackView.addArrangedSubview(button)
+		rightItemButton = button
+		onContentChanged?()
+	}
+
+	func setRightItem(
+		title: String,
+		font: UIFont?,
+		color: UIColor?,
+		style: NavigationButton.Style,
+		action: (() -> Void)?
+	) {
+		// 保持单一主按钮：先移除旧的再添加新的
+		rightStackView.arrangedSubviews.forEach { $0.removeFromSuperview() }
+		let button = NavigationButton(image: nil)
+		button.style = style
+		button.bud.update { cfg in
+			cfg.updateNormal { normal in
+				normal.title = title
+				normal.font = font ?? .bud.medium(size: 14)
+				normal.textColor = color
+			}
+		}
 		button.onTap = action
 		rightStackView.addArrangedSubview(button)
 		rightItemButton = button

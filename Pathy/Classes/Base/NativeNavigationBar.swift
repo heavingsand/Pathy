@@ -27,6 +27,16 @@ protocol NativeNavigationBar: UIView {
 			() -> Void
 		)?
 	)
+	/// 右侧主按钮（文字），font / color 传 nil 时使用默认字体与颜色
+	func setRightItem(
+		title: String,
+		font: UIFont?,
+		color: UIColor?,
+		style: NavigationButton.Style,
+		action: (
+			() -> Void
+		)?
+	)
 	/// 更新右侧主按钮的着色
 	func setRightItemTintColor(_ color: UIColor?)
 	/// 动态显示/隐藏右侧主按钮
@@ -49,5 +59,28 @@ extension NativeNavigationBar {
 		)?
 	) {
 		setRightItem(image: UIImage(named: image), style: style, action: action)
+	}
+
+	/// 右侧主按钮（文字），使用默认字体与颜色
+	func setRightItem(
+		title: String,
+		style: NavigationButton.Style,
+		action: (
+			() -> Void
+		)?
+	) {
+		setRightItem(title: title, font: nil, color: nil, style: style, action: action)
+	}
+
+	/// 右侧主按钮（文字），使用默认颜色
+	func setRightItem(
+		title: String,
+		font: UIFont?,
+		style: NavigationButton.Style,
+		action: (
+			() -> Void
+		)?
+	) {
+		setRightItem(title: title, font: font, color: nil, style: style, action: action)
 	}
 }

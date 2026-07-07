@@ -55,6 +55,14 @@ public struct ButtonConfiguration {
 		Self.init()
 	}
 
+	public static func glass() -> Self {
+		Self.init(normal: .glass())
+	}
+
+	public static func prominentGlass() -> Self {
+		Self.init(normal: .prominentGlass())
+	}
+
 	private init(
 		normal: ButtonStyle = .plain()
 	) {
@@ -76,12 +84,7 @@ public struct ButtonConfiguration {
 				}
 			}
 
-			var config = normal.buildConfiguration()
-			if normal.useCustomBackgroundView == true {
-				config.background.customView = button.bud.backgroundView
-			}
-			button.configuration = config
-			
+			apply(normal, to: button)
 			return
 		}
 		if button.state.contains(.selected) {
@@ -89,22 +92,33 @@ public struct ButtonConfiguration {
 			if let t = selectedStyleTransformer {
 				t(&normal)
 			}
-			var config = normal.buildConfiguration()
-			if normal.useCustomBackgroundView == true {
-				config.background.customView = button.bud.backgroundView
-			}
-			button.configuration = config
-			
+			apply(normal, to: button)
 			return
 		}
 		if button.state.contains(.normal) {
-			var config = normal.buildConfiguration()
-			if normal.useCustomBackgroundView == true {
-				config.background.customView = button.bud.backgroundView
-			}
-			button.configuration = config
-			
+			apply(normal, to: button)
 		}
+	}
+
+	private func apply(_ style: ButtonStyle, to button: UIButton) {
+		var config = style.buildConfiguration()
+		if style.useCustomBackgroundView == true {
+			config.background.customView = button.bud.backgroundView
+		} else if #unavailable(iOS 26.0), style.base == .prominentGlass {
+			let gradientView = button.prominentGlassGradientView
+			// cornerStyle 为 .fixed 时降级背景跟随配置圆角，否则保持胶囊
+			gradientView.fixedCornerRadius =
+				style.cornerStyle == .fixed ? style.cornerRadius : nil
+			config.background.customView = gradientView
+			// 低版本无 Liquid Glass 自带按压反馈，按压时降低整体透明度
+			let alpha: CGFloat = button.isHighlighted ? 0.6 : 1
+			if button.alpha != alpha {
+				UIView.animate(withDuration: 0.15) {
+					button.alpha = alpha
+				}
+			}
+		}
+		button.configuration = config
 	}
 }
 
@@ -153,6 +167,14 @@ extension ShadowStyle {
 	}
 }
 public struct ButtonStyle {
+	/// 种子配置类型，决定 buildConfiguration 从哪个系统配置起步
+	public enum BaseConfiguration: Sendable {
+		case plain
+		case glass
+		case prominentGlass
+	}
+
+	public var base: BaseConfiguration = .plain
 	public var font: UIFont?
 	public var title: String?
 	public var attributedTitle: NSAttributedString?
@@ -174,10 +196,46 @@ public struct ButtonStyle {
 		Self.init()
 	}
 
+	/// iOS 26+ 为 Liquid Glass；以下降级为 plain + 系统材质毛玻璃（胶囊形）
+	public static func glass() -> Self {
+		var style = Self.init()
+		style.base = .glass
+		return style
+	}
+
+	/// iOS 26+ 为 prominent Liquid Glass；以下降级为水平渐变背景（白色前景，
+	/// 默认胶囊，cornerStyle == .fixed 时跟随 cornerRadius，按压时透明度降低）
+	public static func prominentGlass() -> Self {
+		var style = Self.init()
+		style.base = .prominentGlass
+		return style
+	}
+
+	private func buildBaseConfiguration() -> UIButton.Configuration {
+		switch base {
+		case .plain:
+			return .plain()
+		case .glass:
+			if #available(iOS 26.0, *) {
+				return .glass()
+			}
+			
+			return .plain()
+		case .prominentGlass:
+			if #available(iOS 26.0, *) {
+				return .prominentGlass()
+			}
+			// 渐变背景视图在 applyStyle 中挂到 background.customView（需按钮实例做缓存）
+			var cfg = UIButton.Configuration.plain()
+			cfg.baseForegroundColor = .white
+			return cfg
+		}
+	}
+
 	func buildConfiguration(fullbackTo other: ButtonStyle? = nil)
 		-> UIButton.Configuration
 	{
-		var cfg = UIButton.Configuration.plain()
+		var cfg = buildBaseConfiguration()
 		cfg.image = image ?? other?.image
 		cfg.title = title ?? other?.title
 		if let attributedTitle = (attributedTitle ?? other?.attributedTitle) {
@@ -187,8 +245,14 @@ public struct ButtonStyle {
 			cfg.cornerStyle = style
 		}
 
-		cfg.baseForegroundColor = textColor ?? other?.textColor
-		cfg.contentInsets = contentInsets ?? other?.contentInsets ?? .init()
+		if let textColor = textColor ?? other?.textColor {
+			cfg.baseForegroundColor = textColor
+		}
+		if let insets = contentInsets ?? other?.contentInsets {
+			cfg.contentInsets = insets
+		} else if base == .plain {
+			cfg.contentInsets = .init()
+		}
 		cfg.imagePlacement =
 			imagePlacement ?? other?.imagePlacement ?? cfg.imagePlacement
 		cfg.imagePadding = spacing ?? other?.spacing ?? cfg.imagePadding
@@ -202,26 +266,34 @@ public struct ButtonStyle {
 			return container
 		}
 		
-		cfg.background.backgroundColorTransformer = .init({ $0 })
-		cfg.background.cornerRadius = cornerRadius ?? other?.cornerRadius ?? 0
-		cfg.background.strokeColorTransformer = .init { $0 }
-		cfg.background.strokeColor = stroke?.color ?? other?.stroke?.color
-		cfg.background.strokeWidth = stroke?.width ?? other?.stroke?.width ?? 0
-		cfg.background.strokeOutset = stroke?.outset ?? other?.stroke?.outset ?? 0
-		cfg.background.visualEffect = visualEffect ?? other?.visualEffect
+		// 以下属性仅在显式设置时覆写，避免破坏 glass 种子配置自带的材质与形状
+		if let cornerRadius = cornerRadius ?? other?.cornerRadius {
+			cfg.background.cornerRadius = cornerRadius
+		}
+		if let stroke = stroke ?? other?.stroke {
+			cfg.background.strokeColorTransformer = .init { $0 }
+			cfg.background.strokeColor = stroke.color
+			cfg.background.strokeWidth = stroke.width
+			cfg.background.strokeOutset = stroke.outset ?? 0
+		}
+		if let visualEffect = visualEffect ?? other?.visualEffect {
+			cfg.background.visualEffect = visualEffect
+		}
 		if #available(iOS 18.0, *) {
 			(shadow ?? other?.shadow)?.applyStyle(to: &cfg)
 		}
-		cfg.baseBackgroundColor =
-			backgroundColor ?? other?.backgroundColor ?? .clear
-		cfg.background.backgroundColor =
-			backgroundColor ?? other?.backgroundColor ?? .clear
+		if let backgroundColor = backgroundColor ?? other?.backgroundColor {
+			cfg.background.backgroundColorTransformer = .init({ $0 })
+			cfg.baseBackgroundColor = backgroundColor
+			cfg.background.backgroundColor = backgroundColor
+		}
 		return cfg
 	}
 }
 private enum AssociatedKeys {
 	static var cfg: UInt8 = 0
 	static var customBackgroundView: UInt8 = 0
+	static var prominentGlassGradientView: UInt8 = 0
 }
 extension UIButton {
 	
@@ -231,6 +303,12 @@ extension UIButton {
 		}
 		set {
 			setAssociatedValue(newValue, for: &AssociatedKeys.cfg)
+			// 直接赋值 cfg（未经 bud.create 创建）时，自动安装应用管道
+			if newValue != nil, configurationUpdateHandler == nil {
+				configurationUpdateHandler = { btn in
+					btn.cfg?.applyStyle(to: btn)
+				}
+			}
 			setNeedsUpdateConfiguration()
 		}
 	}
@@ -275,13 +353,51 @@ extension BUDWrapper where Base: UIButton {
 
 
 private extension UIButton {
-	
+
 	var customBackgroundView: BackgroundView {
 		get {
 			getAssociatedValue(
 				for: &AssociatedKeys.customBackgroundView,
 				default: BackgroundView()
 			)
+		}
+	}
+
+	/// prominentGlass 在 iOS 26 以下的降级背景，按钮实例内缓存复用
+	var prominentGlassGradientView: ProminentGlassGradientView {
+		get {
+			getAssociatedValue(
+				for: &AssociatedKeys.prominentGlassGradientView,
+				default: ProminentGlassGradientView(
+					colors: [
+						UIColor(red: 0.47, green: 0.56, blue: 1, alpha: 1),
+						UIColor(red: 0.4, green: 0.4, blue: 0.95, alpha: 1),
+					],
+					direction: .horizontal
+				)
+			)
+		}
+	}
+}
+
+/// prominentGlass 在 iOS 26 以下的降级背景：水平渐变，默认胶囊圆角，可指定固定圆角
+private final class ProminentGlassGradientView: GradientView {
+	/// 显式固定圆角（对应 cornerStyle == .fixed），nil 时保持胶囊
+	var fixedCornerRadius: CGFloat? {
+		didSet {
+			guard fixedCornerRadius != oldValue else { return }
+			setNeedsLayout()
+		}
+	}
+
+	override func layoutSubviews() {
+		super.layoutSubviews()
+		if let fixedCornerRadius {
+			layer.cornerRadius = fixedCornerRadius
+			layer.cornerCurve = .continuous
+		} else {
+			layer.cornerRadius = min(bounds.width, bounds.height) / 2
+			layer.cornerCurve = .circular
 		}
 	}
 }

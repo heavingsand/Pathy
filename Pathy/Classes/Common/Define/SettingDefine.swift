@@ -41,22 +41,22 @@ public struct Setting {
     }
     
     /// 是否展示过欢迎页
-    static var hasWelcomeBefore: Bool {
-        get {
-            return UserDefaults.standard.object(forKey: "BUDSetting.hasWelcomeBefore") as? Bool ?? false
-        }
-        set {
-            UserDefaults.standard.set(newValue, forKey: "BUDSetting.hasWelcomeBefore")
-        }
-    }
+//    static var hasWelcomeBefore: Bool {
+//        get {
+//            return UserDefaults.standard.object(forKey: "BUDSetting.hasWelcomeBefore") as? Bool ?? false
+//        }
+//        set {
+//            UserDefaults.standard.set(newValue, forKey: "BUDSetting.hasWelcomeBefore")
+//        }
+//    }
   
     /// 是否曾经成功订阅过会员
-    static var hasEverSubscribed: Bool {
-        get {
-            return UserDefaults.standard.object(forKey: "BUDSetting.hasEverSubscribed") as? Bool ?? false
-        }
-        set {
-            UserDefaults.standard.set(newValue, forKey: "BUDSetting.hasEverSubscribed")
-        }
-    }
+//    static var hasEverSubscribed: Bool {
+//        get {
+//            return UserDefaults.standard.object(forKey: "BUDSetting.hasEverSubscribed") as? Bool ?? false
+//        }
+//        set {
+//            UserDefaults.standard.set(newValue, forKey: "BUDSetting.hasEverSubscribed")
+//        }
+//    }
 }

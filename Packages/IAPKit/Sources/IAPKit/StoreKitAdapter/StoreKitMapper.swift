@@ -14,13 +14,20 @@ internal enum StoreKitMapper {
     // MARK: - Product
 
     internal static func mapProduct(_ product: Product) -> IAPProduct {
-        IAPProduct(
+        let currencyCode: String?
+        if #available(iOS 16.0, *) {
+            currencyCode = product.priceFormatStyle.currencyCode
+        } else {
+            currencyCode = nil
+        }
+        return IAPProduct(
             id: product.id,
             type: mapProductType(product.type),
             displayName: product.displayName,
             productDescription: product.description,
             price: product.price,
             displayPrice: product.displayPrice,
+            currencyCode: currencyCode,
             subscription: product.subscription.map(mapSubscriptionMetadata),
             underlying: product
         )

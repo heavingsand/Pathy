@@ -10,8 +10,8 @@ import SnapKit
 
 /// 全局 HUD(自研,替代 SVProgressHUD 与 ToastView):
 /// - `show()` loading 菊花、`showError(_:)` 错误提示,居中玻璃(iOS 26+)/ blur 气泡
-/// - `showMessage(_:)` 居中暗色文本 toast
-/// - 挂载在独立透传 window(.alert 层级)上,不阻挡背景交互
+/// - `showMessage(_:)` 文本气泡(同 error 样式,不带图标)
+/// - 挂载在独立 window(.alert 层级)上;loading 阻断整屏交互,error/message 透传不阻挡背景交互
 /// - 静态方法任意线程可调,内部切到主线程;单一显示槽,新内容顶替旧内容
 /// - 无引用计数:并发请求时先完成者会提前隐藏(与 SVProgressHUD 行为一致)
 @MainActor
@@ -35,8 +35,6 @@ final class HUD {
     private var generation = 0
     private var autoDismissTask: Task<Void, Never>?
 
-    private static let fadeDuration: TimeInterval = 0.25
-
     // MARK: - Static API
 
     /// 显示 loading 菊花
@@ -53,7 +51,7 @@ final class HUD {
         }
     }
 
-    /// 显示居中文本 toast,`duration` 后自动消失
+    /// 显示居中文本气泡,`duration` 后自动消失
     nonisolated static func showMessage(_ message: String, duration: TimeInterval = 1.5) {
         Task { @MainActor in
             shared.show(.message(message), dismissAfter: duration)
@@ -86,12 +84,17 @@ final class HUD {
 
         let hud = ensureHUD()
         hud.configure(content)
-        applyPosition(for: content)
+        // loading 时整窗接收并吞掉触摸 → 阻断整屏交互;error/message 整窗不接收触摸 → 透传给主 window
+        if case .loading = content {
+            window?.isUserInteractionEnabled = true
+        } else {
+            window?.isUserInteractionEnabled = false
+        }
         hud.prepareForShow()
 
         // 对齐 SVProgressHUD show:EaseIn + pop 缩放;.beginFromCurrentState 打断淡出续接淡入
         UIView.animate(
-            withDuration: Self.fadeDuration,
+            withDuration: HUDView.fadeDuration,
             delay: 0,
             options: [.allowUserInteraction, .curveEaseIn, .beginFromCurrentState]
         ) {
@@ -114,11 +117,13 @@ final class HUD {
         autoDismissTask = nil
         generation &+= 1
         let current = generation
+        // dismiss 发起即恢复透传,淡出期间不再阻挡交互
+        window?.isUserInteractionEnabled = false
 
         await withCheckedContinuation { continuation in
             // 对齐 SVProgressHUD dismiss:EaseOut + 缩小,动画结束后整窗移除
             UIView.animate(
-                withDuration: Self.fadeDuration,
+                withDuration: HUDView.fadeDuration,
                 delay: 0,
                 options: [.allowUserInteraction, .curveEaseOut, .beginFromCurrentState]
             ) {
@@ -148,6 +153,11 @@ final class HUD {
         let root = UIViewController()
         root.view.backgroundColor = .clear
         root.view.addSubview(hud)
+        // 气泡居中,宽 ≤ 屏宽 80%
+        hud.snp.makeConstraints { make in
+            make.center.equalToSuperview()
+            make.width.lessThanOrEqualToSuperview().multipliedBy(0.8)
+        }
 
         let window: UIWindow
         if let scene = activeScene {
@@ -157,7 +167,7 @@ final class HUD {
         }
         window.windowLevel = .alert
         window.backgroundColor = .clear
-        // 整窗不接收触摸 → 系统将事件透传给下层主 window,不阻挡背景交互
+        // 默认整窗不接收触摸(透传给下层主 window);show 时按 content 切换:loading 置 true 阻断整屏交互
         window.isUserInteractionEnabled = false
         window.rootViewController = root
         window.isHidden = false
@@ -165,23 +175,6 @@ final class HUD {
         self.window = window
         self.hudView = hud
         return hud
-    }
-
-    /// 按内容切换气泡位置与宽度上限:均居中展示,loading/error ≤ 屏宽 80%,message ≤ 300pt
-    private func applyPosition(for content: Content) {
-        guard let hud = hudView else { return }
-        switch content {
-        case .loading, .error:
-            hud.snp.remakeConstraints { make in
-                make.center.equalToSuperview()
-                make.width.lessThanOrEqualToSuperview().multipliedBy(0.8)
-            }
-        case .message:
-            hud.snp.remakeConstraints { make in
-                make.center.equalToSuperview()
-                make.width.lessThanOrEqualTo(300)
-            }
-        }
     }
 
     private func teardown() {

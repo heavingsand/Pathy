@@ -18,11 +18,15 @@ target 'Pathy' do
 	
 	pod 'SnapKit'
 	pod 'AWSS3'
+	
 	pod 'Defaults'
+	
 	pod 'Kingfisher'
 	
+	pod 'Pageboy'
 	
 	pod 'Then'
+	
 	post_install do |installer|
 			installer.pods_project.targets.each do |target|
 				target.build_configurations.each do |config|

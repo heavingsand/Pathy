@@ -15,6 +15,7 @@ PODS:
     - MapboxCommon (= 24.25.0)
     - MapboxCoreMaps (= 11.25.0)
     - Turf (= 4.0.0)
+  - Pageboy (4.2.0)
   - SnapKit (5.7.1)
   - Then (3.0.0)
   - Turf (4.0.0)
@@ -25,6 +26,7 @@ DEPENDENCIES:
   - Kingfisher
   - LookinServer/Swift
   - MapboxMaps (= 11.25.0)
+  - Pageboy
   - SnapKit
   - Then
 
@@ -38,6 +40,7 @@ SPEC REPOS:
     - MapboxCommon
     - MapboxCoreMaps
     - MapboxMaps
+    - Pageboy
     - SnapKit
     - Then
     - Turf
@@ -51,10 +54,11 @@ SPEC CHECKSUMS:
   MapboxCommon: 6840791a55beca2be90c6251462d8994fc972824
   MapboxCoreMaps: ebf447a998dc312366e05764c00adbb0f245a1b5
   MapboxMaps: 8bb1372be05039df5e92cc8f2782bd39f260e0e7
+  Pageboy: 7f7886f61c76633df635861bf7839caf2cabdb3e
   SnapKit: d612e99e678a2d3b95bf60b0705ed0a35c03484a
   Then: 844265ae87834bbe1147d91d5d41a404da2ec27d
   Turf: c9eb11a65d96af58cac523460fd40fec5061b081
 
-PODFILE CHECKSUM: 8656398fbd17b7338166a841291695389a0674a2
+PODFILE CHECKSUM: 38eb22489f171f3d1be5c07a8b932dac2f6f855c
 
 COCOAPODS: 1.16.2

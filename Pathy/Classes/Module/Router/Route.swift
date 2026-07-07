@@ -16,17 +16,38 @@ nonisolated struct Route: Sendable {
 nonisolated extension Route {
 //	static let main = Route(path: "main")
 	static let home = Route(path: "home")
+	
+	static let landing = Route(path: "landing")
 	static let onboarding = Route(path: "onboarding")
+	static let tryForFree = Route(path: "onboarding/tryForFree")
+	static let trialReminder = Route(path: "onboarding/trialReminder")
+	
+	static let settings = Route(path: "settings")
 
 	static let supportEmail = Route(path: "settings/supportEmail")
 	static let termOfService = Route(path: "settings/termOfService")
 	static let privacyPolicy = Route(path: "settings/privacyPolicy")
 
+	static let paywall = Route(path: "paywall")
+
+	/// 付费墙
+	/// - Parameters:
+	///   - closable: 是否显示关闭按钮
+	///   - root: true 时以根控制器切换。routeTransitionStyle 是 BUDRouterKit
+	///     内置参数，在工厂设置转场之后应用，可覆盖注册处的全屏弹出
+	static func paywall(closable: Bool, root: Bool = false) -> Route {
+		var parameters = ["closable": closable ? "true" : "false"]
+		if root {
+			parameters["routeTransitionStyle"] = "root"
+		}
+		return Route(path: "paywall", parameters: parameters)
+	}
+
+	static let systemSetting = Route(path: "system/setting")
+
 	static func web(_ url: URL) -> Route {
 		Route(path: "system/web", parameters: ["url": url.absoluteString])
 	}
-
-	static let setting = Route(path: "system/setting")
 }
 
 // MARK: - BUDRoute

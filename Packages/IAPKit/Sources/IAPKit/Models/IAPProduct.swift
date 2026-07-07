@@ -97,6 +97,8 @@ public struct IAPProduct: Sendable, Identifiable {
     public let price: Decimal
     /// 本地化价格字符串。
     public let displayPrice: String
+    /// ISO 货币代码（如 "USD"），来源于商品所属店面；mock 构造或系统版本过低时为 nil。
+    public let currencyCode: String?
     /// 订阅元信息，仅自动续期订阅非空。
     public let subscription: SubscriptionMetadata?
     /// 底层 StoreKit `Product`（真实加载时非空；mock 构造为 nil）。
@@ -110,6 +112,7 @@ public struct IAPProduct: Sendable, Identifiable {
         productDescription: String,
         price: Decimal,
         displayPrice: String,
+        currencyCode: String? = nil,
         subscription: SubscriptionMetadata? = nil,
         underlying: Product? = nil
     ) {
@@ -119,8 +122,114 @@ public struct IAPProduct: Sendable, Identifiable {
         self.productDescription = productDescription
         self.price = price
         self.displayPrice = displayPrice
+        self.currencyCode = currencyCode
         self.subscription = subscription
         self.underlying = underlying
+    }
+}
+
+// MARK: - Price Formatting
+
+extension IAPProduct {
+
+    /// 店面货币符号（如 "$"、"¥"、"€"），从 `displayPrice` 解析并经回渲校验；
+    /// 解析失败时退回 ISO 货币代码。
+    public var currencySymbol: String {
+        if let format = PriceFormat(displayPrice: displayPrice, validating: price) {
+            let symbol = (format.symbolPrefix + format.symbolSuffix)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if !symbol.isEmpty {
+                return symbol
+            }
+        }
+        return currencyCode ?? ""
+    }
+
+    /// 以商品所属店面的货币格式渲染任意金额，与 `displayPrice` 严格同源。
+    ///
+    /// 优先从 `displayPrice`（店面对 `price` 的官方渲染）解析符号、位置、小数位与
+    /// 分隔符，并用 `price` 回渲对比校验，只在解析完全正确时采用。
+    /// - Note: 不直接使用 `priceFormatStyle`：沙盒及部分非美区账号下其 locale 与
+    ///   店面不一致，会渲染出 "US$" / "USD" 等与 `displayPrice` 不同的符号；
+    ///   仅在解析失败时才退回该样式（窄符号），最后退回 `currencyCode` 通用格式。
+    public func formattedPrice(_ value: Decimal) -> String {
+        if let format = PriceFormat(displayPrice: displayPrice, validating: price) {
+            return format.render(value)
+        }
+        if #available(iOS 16.0, *), let style = underlying?.priceFormatStyle {
+            return value.formatted(style.presentation(.narrow))
+        }
+        return value.formatted(
+            .currency(code: currencyCode ?? "USD").presentation(.narrow)
+        )
+    }
+}
+
+// MARK: - PriceFormat
+
+/// `displayPrice` 的结构化拆解：货币符号前后缀 + 数字格式。
+/// 通过「解析 → 用已知 price 回渲对比」自校验，保证只在解析完全正确时可用。
+internal struct PriceFormat {
+
+    internal let symbolPrefix: String
+    internal let symbolSuffix: String
+    internal let decimalSeparator: String
+    internal let groupingSeparator: String
+    internal let fractionDigits: Int
+
+    internal init?(displayPrice: String, validating price: Decimal) {
+        let digits = CharacterSet.decimalDigits
+        guard
+            let firstDigit = displayPrice.rangeOfCharacter(from: digits),
+            let lastDigit = displayPrice.rangeOfCharacter(from: digits, options: .backwards)
+        else {
+            return nil
+        }
+        symbolPrefix = String(displayPrice[..<firstDigit.lowerBound])
+        symbolSuffix = String(displayPrice[lastDigit.upperBound...])
+        let core = displayPrice[firstDigit.lowerBound..<lastDigit.upperBound]
+
+        // 数字段内的非数字字符逆序收集：最后一个若只带 1-2 位尾随数字视为小数分隔符，
+        // 其余为千分位分隔符（必须为同一字符，否则解析失败走回退）
+        var separators: [(char: Character, trailingDigits: Int)] = []
+        var trailingDigits = 0
+        for char in core.reversed() {
+            if char.isNumber {
+                trailingDigits += 1
+            } else {
+                separators.append((char, trailingDigits))
+                trailingDigits = 0
+            }
+        }
+        if let last = separators.first, (1...2).contains(last.trailingDigits) {
+            decimalSeparator = String(last.char)
+            fractionDigits = last.trailingDigits
+            separators.removeFirst()
+        } else {
+            decimalSeparator = "."
+            fractionDigits = 0
+        }
+        let groupingChars = Set(separators.map(\.char))
+        guard groupingChars.count <= 1 else { return nil }
+        groupingSeparator = groupingChars.first.map(String.init) ?? ""
+
+        // 回渲校验：用解析出的格式渲染 price，必须与 displayPrice 逐字符一致
+        guard render(price) == displayPrice else { return nil }
+    }
+
+    internal func render(_ value: Decimal) -> String {
+        let formatter = NumberFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.numberStyle = .decimal
+        formatter.minimumFractionDigits = fractionDigits
+        formatter.maximumFractionDigits = fractionDigits
+        formatter.decimalSeparator = decimalSeparator
+        formatter.usesGroupingSeparator = !groupingSeparator.isEmpty
+        if !groupingSeparator.isEmpty {
+            formatter.groupingSeparator = groupingSeparator
+        }
+        let number = formatter.string(from: NSDecimalNumber(decimal: value)) ?? "\(value)"
+        return symbolPrefix + number + symbolSuffix
     }
 }
 

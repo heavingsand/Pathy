@@ -6,7 +6,9 @@
 //
 
 import Foundation
+import StoreKit
 import IAPKit
+import Defaults
 
 /// 订阅管理器：封装 IAPKit，对外提供订阅状态、购买与恢复购买能力。
 /// IAPStore 在 init 时已自动启动交易监听、补扫未完成交易、拉取商品并刷新权益，
@@ -23,6 +25,9 @@ final class SubscriptionManager {
 
 	/// 当前激活的订阅档位，未订阅为 nil
 	private(set) var activeProductID: ProductID?
+
+	/// 订阅展示信息（未订阅 / 订阅中 / 已退订仍有效），供设置页横幅等 UI 使用
+	private(set) var subscriptionInfo: SubscriptionInfo = .notSubscribed
 
 	private let store: IAPStore
 	private var entitlementTask: Task<Void, Never>?
@@ -90,6 +95,23 @@ final class SubscriptionManager {
 		}
 	}
 
+	// MARK: - Status
+
+	/// 主动重算订阅展示信息。退订发生在 App 外（App Store 订阅设置）且不产生交易事件，
+	/// 相关页面出现时调用以捕捉变化；有变化时经 .subscriptionStatusDidChange 广播。
+	func refreshSubscriptionInfo() async {
+		await apply(store.entitlements)
+	}
+
+	/// 刷新并返回当前订阅状态：等待 StoreKit 本地 entitlement 快照重建完成后再读，
+	/// 冷启动 bootstrap 未完成时调用也能拿到准确值
+	/// - Note: Transaction.currentEntitlements 为本地缓存，可离线
+	func refreshSubscriptionStatus() async -> Bool {
+		await store.refreshEntitlements()
+		await refreshSubscriptionInfo()
+		return isSubscribed
+	}
+
 	// MARK: - Private
 
 	/// 监听权益快照流：订阅时立即收到当前快照完成初始状态填充，
@@ -98,31 +120,68 @@ final class SubscriptionManager {
 		entitlementTask = Task { [weak self, store] in
 			for await snapshot in store.entitlementUpdates() {
 				guard let self else { break }
-				self.apply(snapshot)
+				await self.apply(snapshot)
 			}
 		}
 	}
 
 	/// 由权益快照派生订阅状态，仅在实际变化时广播通知
-	private func apply(_ snapshot: EntitlementSnapshot) {
-		let active = ProductID.allCases.first {
-			snapshot.activeProductIDs.contains($0.rawValue)
-		}
-		let subscribed = active != nil
-		guard subscribed != isSubscribed || active != activeProductID else { return }
+	private func apply(_ snapshot: EntitlementSnapshot) async {
+		let entitlement = ProductID.allCases.lazy
+			.compactMap { id in
+				snapshot.entitlements.first { $0.productID == id.rawValue }
+			}
+			.first
+		let active = entitlement.flatMap { ProductID(rawValue: $0.productID) }
+		let subscribed = entitlement != nil
+		let info = await deriveInfo(entitlement: entitlement)
+		guard subscribed != isSubscribed
+			|| active != activeProductID
+			|| info != subscriptionInfo
+		else { return }
 		isSubscribed = subscribed
 		activeProductID = active
+		subscriptionInfo = info
 		if subscribed {
-			Setting.hasEverSubscribed = true
+			Defaults[.hasSubscribed] = true
 		}
 		Logger.info(
-			"[Paywall] Subscription status changed, isSubscribed: \(subscribed), product: \(active?.rawValue ?? "none")"
+			"[Paywall] Subscription status changed, isSubscribed: \(subscribed), product: \(active?.rawValue ?? "none"), info: \(info)"
 		)
 		NotificationCenter.default.post(
 			name: .subscriptionStatusDidChange,
 			object: self
 		)
 	}
+
+	/// 由活跃权益派生展示信息：查订阅组状态取自动续期开关；
+	/// 查询失败时默认续期开启（宁可展示订阅中，避免误报已退订）
+	private func deriveInfo(entitlement: Entitlement?) async -> SubscriptionInfo {
+		guard let entitlement else { return .notSubscribed }
+		var willAutoRenew = true
+		if let groupID = entitlement.subscriptionGroupID,
+			let statuses = try? await store.fetchSubscriptionStatuses(groupID: groupID) {
+			let status = statuses.first { $0.productID == entitlement.productID }
+				?? statuses.first
+			if let status {
+				willAutoRenew = status.willAutoRenew
+			}
+		}
+		return willAutoRenew
+			? .subscribed(since: entitlement.purchaseDate)
+			: .cancelled(until: entitlement.expirationDate)
+	}
+}
+
+// MARK: - SubscriptionInfo
+
+/// 订阅展示信息，按设置页横幅的三种形态建模
+enum SubscriptionInfo: Equatable {
+	case notSubscribed
+	/// 订阅中且自动续期开启，since 为最新一次交易的购买时间（当前周期开始）
+	case subscribed(since: Date?)
+	/// 已退订（自动续期关闭）但仍在有效期内，until 为到期日
+	case cancelled(until: Date?)
 }
 
 // MARK: - Notification
@@ -158,4 +217,51 @@ public enum ProductID: String, CaseIterable {
 	case weekly = "pathy_weekly"
 	case annual = "pathy_yearly"
 	case annualTrial = "pathy_yearly_trial"
+}
+
+// MARK: - Paywall Products
+
+/// 付费墙商品组合：yearly 按试用资格取带试用或普通年订阅
+struct PaywallProducts {
+	let weekly: IAPProduct
+	let yearly: IAPProduct
+	let isTrialEligible: Bool
+}
+
+extension SubscriptionManager {
+
+	/// 拉取付费墙商品并判定试用资格。
+	/// 资格以 StoreKit 订阅组维度判定（用过试用 / 订阅过组内任一档位即无资格）；
+	/// underlying 缺失（Mock 场景）时按无资格降级，避免向无资格用户虚假承诺免费试用。
+	func paywallProducts() async throws -> PaywallProducts {
+		let products = try await products
+		func product(_ id: ProductID) throws -> IAPProduct {
+			guard let found = products.first(where: { $0.id == id.rawValue }) else {
+				throw NSError(
+					domain: "SubscriptionManager",
+					code: -1,
+					userInfo: [NSLocalizedDescriptionKey: "Product unavailable: \(id.rawValue)"]
+				)
+			}
+			return found
+		}
+		let trial = try product(.annualTrial)
+		var isTrialEligible = false
+		if let subscription = trial.underlying?.subscription {
+			isTrialEligible = await subscription.isEligibleForIntroOffer
+		} else {
+			Logger.error("[Paywall] Missing underlying product, trial eligibility falls back to false")
+		}
+		let yearly: IAPProduct
+		if isTrialEligible {
+			yearly = trial
+		} else {
+			yearly = try product(.annual)
+		}
+		return PaywallProducts(
+			weekly: try product(.weekly),
+			yearly: yearly,
+			isTrialEligible: isTrialEligible
+		)
+	}
 }

@@ -158,7 +158,7 @@ final class TrackingMapView: UIView {
         }.store(in: &cancellables)
     }
     
-    private var cancellables = Set<AnyCancelable>()
+		private var cancellables = Set<AnyCancellable>()
     
     private func setupMapStyle() {
         // 添加标记图片

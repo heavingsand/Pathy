@@ -53,12 +53,6 @@ final class SaveActivityViewController: BUDViewController {
         setupKeyboardHandling()
     }
     
-    override func viewWillLayoutSubviews() {
-        super.viewWillLayoutSubviews()
-        
-        saveButton.bud.setGradientBackground(colors: [UIColor(hexString: "#778EFE"), UIColor(hexString: "#6665F1")],  cornerRadius: 25)
-    }
-    
     // MARK: - Setup UI
     
     private func setupUI() {
@@ -210,14 +204,17 @@ final class SaveActivityViewController: BUDViewController {
     
     /// 保存按钮
     private lazy var saveButton: UIButton = {
-        let button = UIButton(type: .custom)
-        button.setTitle("Save Activity", for: .normal)
-        button.setTitleColor(.white, for: .normal)
-        button.titleLabel?.font = .bud.dmSansSemiBold(size: 14)
-        button.backgroundColor = UIColor(hexString: "#6366F1")
-        button.layer.cornerRadius = 25
-        button.addTarget(self, action: #selector(handleSaveTapped), for: .touchUpInside)
-        return button
+			let button = UIButton.bud.create(using: .prominentGlass().normal({ style in
+				style.title = "Save Activity"
+				style.font = .bud.dmSansSemiBold(size: 14)
+				style.cornerStyle = .capsule
+			}))
+			button.bud
+				.addAction(for: .touchDown, action: { $0.bud.makeImpactHapticEffect() })
+			button.bud.addAction { [weak self] _ in
+				self?.handleSaveTapped()
+			}
+			return button
     }()
     
 }

@@ -75,7 +75,7 @@ extension AWSService {
             switch self {
             case .image(let string):
                 return
-                    "talkify/image/\(today)-\(weekOfYear)-\(UUID().uuidString).\(string)"
+                    "pathy/image/\(today)-\(weekOfYear)-\(UUID().uuidString).\(string)"
             }
         }
         var contentType: String {

@@ -83,7 +83,7 @@ final class SettingItemCell: UICollectionViewCell {
 			if item?.showTopLine == true {
 				divider
 					.frame(maxWidth: .infinity)
-					.frame(height: 1)
+					.frame(height: 0.6)
 			}
 		}
 	}

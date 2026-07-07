@@ -14,6 +14,11 @@ import MessageUI
 
 extension Router {
 	func registerSettingsRoutes() {
+		register(path: "settings") { _, _ in
+			let vc = NavigationController(rootViewController: SettingsViewController())
+			vc.BUD.setTransitionStyle(.present(.fullScreen))
+			return vc
+		}
 		register(path: "settings/supportEmail") { context in
 			guard MFMailComposeViewController.canSendMail() else {
 				throw RouteError.init(message: "Unable to send email.")
