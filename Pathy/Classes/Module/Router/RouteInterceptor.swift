@@ -41,7 +41,7 @@ class RouteInterceptor: BUDRouteInterceptor {
 		if Defaults[.hasCompletedOnboarding] {
 			// 走完新手流程的冷启动：当前未订阅则卡付费墙。
 			// closable 复用规则：购买过的可关闭，从未购买过的须订阅成功才放行
-			if await isColdStart(),
+			if isColdStart(),
 				await !SubscriptionManager.shared.refreshSubscriptionStatus()
 			{
 				await showPaywall(in: router, closable: Defaults[.hasSubscribed])

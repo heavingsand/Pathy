@@ -5,6 +5,8 @@
 //  Created by Pan on 2025/12/10.
 //
 
+import Combine
+import Defaults
 import SnapKit
 import UIKit
 
@@ -13,6 +15,7 @@ class HomeViewController: BUDViewController {
 	// MARK: - Properties
 
 	private let viewModel = HomeViewModel()
+	private var cancellables = Set<AnyCancellable>()
 	private lazy var settingButton = NavigationButton(image: .homeSettings).then {
 		$0.style = .plain
 		$0.bud.addAction { [weak self] button in
@@ -29,6 +32,9 @@ class HomeViewController: BUDViewController {
 		})
 	).then {
 		$0.style = .prominentGlass
+		$0.bud.addAction { [weak self] _ in
+			self?.gotoPaywall()
+		}
 	}
 
 		// MARK: - Lazyload
@@ -107,6 +113,7 @@ class HomeViewController: BUDViewController {
 
 		setupUI()
 		preWarmLocationManager()
+		observeSubscriptionStatus()
 	}
 
 	override func viewWillAppear(_ animated: Bool) {
@@ -114,6 +121,9 @@ class HomeViewController: BUDViewController {
 
 		// 每次显示时刷新当前可见页的数据（覆盖从地图记录返回、删除后的场景）
 		activitiesPagerView.reloadVisiblePages()
+		// 剩余天数随日期变化，回到页面时重算；退订发生在 App 外且无交易事件，主动刷新捕捉
+		refreshPaywallButton()
+		Task { await SubscriptionManager.shared.refreshSubscriptionInfo() }
 	}
 
 	// MARK: - Pre-warm
@@ -183,15 +193,57 @@ class HomeViewController: BUDViewController {
 		}
 	}
 
+	// MARK: - Subscription
+
+	private func observeSubscriptionStatus() {
+		refreshPaywallButton()
+		NotificationCenter.default.publisher(for: .subscriptionStatusDidChange)
+			.receive(on: DispatchQueue.main)
+			.sink { [weak self] _ in
+				self?.refreshPaywallButton()
+			}
+			.store(in: &cancellables)
+	}
+
+	/// 按订阅态刷新右上角按钮：
+	/// 订阅中显示 PRO（不可点）；已取消续订显示剩余天数；未订阅显示 Upgrade（后两者点击拉起付费墙）
+	private func refreshPaywallButton() {
+		let title: String
+		var isTappable = true
+		switch SubscriptionManager.shared.subscriptionInfo {
+		case .subscribed:
+			title = "PRO"
+			isTappable = false
+		case .cancelled(let until):
+			if let until {
+				let days = max(1, Int(ceil(until.timeIntervalSinceNow / 86400)))
+				title = days == 1 ? "1 Day Left" : "\(days) Days Left"
+			} else {
+				title = "Upgrade"
+			}
+		case .notSubscribed:
+			title = "Upgrade"
+		}
+		paywallButton.bud.update { cfg in
+			cfg.updateNormal { $0.title = title }
+		}
+		paywallButton.isUserInteractionEnabled = isTappable
+	}
+
 	// MARK: - Actions
 
 	@objc private func handleAddButtonTapped() {
-		viewModel.addNewRecord()
-		// 跳转到地图页面
-		navigationController?.pushViewController(
-			MapViewController(),
-			animated: true
-		)
+		Task { [weak self] in
+			guard let self else { return }
+			// 非会员先过付费墙，订阅成功才继续记录
+			guard await Paywall.tryPass(from: self) else { return }
+			viewModel.addNewRecord()
+			// 跳转到地图页面
+			navigationController?.pushViewController(
+				MapViewController(),
+				animated: true
+			)
+		}
 	}
 
 	/// 处理记录点击
@@ -261,6 +313,14 @@ extension HomeViewController {
 	private func gotoSettings() {
 		Task { [weak self] in
 			await self?.view.window?.bud.router?.open(route: .settings)
+		}
+	}
+
+	private func gotoPaywall() {
+		// 订阅中 / 订阅过的用户可关闭付费墙，从未订阅过的不可关闭
+		let closable = SubscriptionManager.shared.isSubscribed || Defaults[.hasSubscribed]
+		Task { [weak self] in
+			await self?.view.window?.bud.router?.open(route: .paywall(closable: closable))
 		}
 	}
 }

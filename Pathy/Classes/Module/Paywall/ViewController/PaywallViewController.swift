@@ -115,6 +115,12 @@ class PaywallViewController: BUDViewController {
 		contentView.onPrivacyTap = { [weak self] in
 			self?.openRoute(.privacyPolicy)
 		}
+		if onClose != nil {
+			navBar.setBackAction { [weak self] in
+				self?.onClose?()
+			}
+			return
+		}
 	}
 
 	// MARK: - Actions
