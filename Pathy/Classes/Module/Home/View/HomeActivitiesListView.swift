@@ -5,6 +5,7 @@
 //  Created by Pan on 2025/12/18.
 //
 
+import Defaults
 import Kingfisher
 import QuickLayout
 import SnapKit
@@ -266,9 +267,11 @@ final class ActivityRecordCardCell: UITableViewCell {
 			value: useMiles ? record.distanceMiles : record.distanceKm
 		)
 		timeStat.configure(title: "Time", value: record.formattedDuration)
+		// 平均速度按用户设置的速度单位显示（未设置时跟随距离单位）
+		let speedUnit = Defaults[.user]?.speedUnit ?? (useMiles ? .mph : .kmh)
 		speedStat.configure(
 			title: "Average Speed",
-			value: useMiles ? record.speedMph : record.speedKmh
+			value: speedUnit == .mph ? record.speedMph : record.speedKmh
 		)
 
 		mapImageView.kf.setImage(with: record.trackImageURL)
