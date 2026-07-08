@@ -36,8 +36,18 @@ final class MapViewController: BUDViewController {
 		setupBindings()
 		setupNotifications()
 		viewModel.requestLocationPermission()
-		// 已授权时取一次当前位置用于初始居中（首次授权的单次定位由 LocationManager 授权回调处理）
-		viewModel.requestCurrentLocation()
+	}
+
+	override func viewWillAppear(_ animated: Bool) {
+		super.viewWillAppear(animated)
+		// 录制页可见期间开启定位（未授权时内部忽略，授权后由 locationState 回调补启动）
+		viewModel.startUpdatingCurrentLocation()
+	}
+
+	override func viewDidDisappear(_ animated: Bool) {
+		super.viewDidDisappear(animated)
+		// 离开录制页（进保存页/其他页面）停止定位；追踪中由 LocationManager 内部忽略
+		viewModel.stopUpdatingCurrentLocation()
 	}
 
 	deinit {
@@ -127,7 +137,8 @@ final class MapViewController: BUDViewController {
 				// 检测是否从未授权变为已授权
 				if state == .available && self.previousLocationState != .available {
 					BUDLog("Location permission granted, refreshing map location")
-					// 权限刚授予，刷新地图位置显示
+					// 权限刚授予，开启定位并刷新地图位置显示
+					self.viewModel.startUpdatingCurrentLocation()
 					self.hasInitialLocationCentered = false
 					self.mapView.refreshUserLocation()
 				}
@@ -208,14 +219,26 @@ final class MapViewController: BUDViewController {
 			name: UIApplication.willEnterForegroundNotification,
 			object: nil
 		)
+		// 监听 App 退到后台
+		NotificationCenter.default.addObserver(
+			self,
+			selector: #selector(handleAppDidEnterBackground),
+			name: UIApplication.didEnterBackgroundNotification,
+			object: nil
+		)
+	}
+
+	@objc private func handleAppDidEnterBackground() {
+		// 非记录状态退后台立即停止定位（记录中由 LocationManager 内部忽略）
+		viewModel.stopUpdatingCurrentLocation()
 	}
 
 	@objc private func handleAppWillEnterForeground() {
 		BUDLog("App will enter foreground, checking location permission")
 
-		// 已有权限时请求一次位置并刷新地图显示
+		// 已有权限时恢复定位并刷新地图显示
 		guard viewModel.locationState.isAvailable else { return }
-		viewModel.requestCurrentLocation()
+		viewModel.startUpdatingCurrentLocation()
 		mapView.refreshUserLocation()
 
 		// 如果当前有位置，居中到用户位置

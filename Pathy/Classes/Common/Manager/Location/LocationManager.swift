@@ -236,18 +236,26 @@ final class LocationManager: NSObject, ObservableObject {
     
     // MARK: - Public Methods - 位置更新
     
-    /// 请求一次当前位置（非追踪场景使用，取到一次后定位即停止，结果经 $currentLocation 发布）
-    func requestCurrentLocation() {
+    /// 开始更新当前位置（非追踪模式，录制页可见期间使用，离开页面须调用 stopUpdatingCurrentLocation）
+    func startUpdatingCurrentLocation() {
         guard authorizationStatus.isAuthorized else {
-            BUDLog("Location not authorized, cannot request location")
+            BUDLog("Location not authorized, cannot update location")
             return
         }
 
-        // 追踪中持续定位已开启，无需单次请求
+        // 追踪中持续定位已开启，无需重复开启
         guard !isTracking else { return }
 
-        locationManager.requestLocation()
-        BUDLog("Requested single location fix")
+        locationManager.startUpdatingLocation()
+        BUDLog("Started updating current location")
+    }
+
+    /// 停止更新当前位置（追踪中调用无效，追踪的定位由 stopTracking 统一停止）
+    func stopUpdatingCurrentLocation() {
+        guard !isTracking else { return }
+
+        locationManager.stopUpdatingLocation()
+        BUDLog("Stopped updating current location")
     }
     
     // MARK: - Public Methods - 追踪相关
@@ -355,15 +363,9 @@ final class LocationManager: NSObject, ObservableObject {
 extension LocationManager: CLLocationManagerDelegate {
     
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-        let previousStatus = authorizationStatus
         updateAuthorizationStatus()
         BUDLog("Location authorization changed: \(authorizationStatus)")
-        
-        // 首次授权后请求一次位置（持续定位仅在记录期间开启，见 startTracking）
-        if authorizationStatus.isAuthorized, !previousStatus.isAuthorized {
-            BUDLog("Authorization granted, requesting immediate location")
-            locationManager.requestLocation()
-        }
+        // 不在此启动定位：定位由录制页按可见性启停，追踪定位由 startTracking 开启
     }
     
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
