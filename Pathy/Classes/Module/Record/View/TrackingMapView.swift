@@ -106,7 +106,7 @@ final class TrackingMapView: UIView {
     }
 
     /// 轨迹最大跨度（最边缘两点连线）占导出图边长的比例（0.1~1.0）
-    var exportTrackFraction: CGFloat = 0.5
+    var exportTrackFraction: CGFloat = 0.6
     
     // MARK: - Initialization
     
