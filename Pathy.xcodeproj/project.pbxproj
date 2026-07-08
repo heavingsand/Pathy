@@ -31,6 +31,7 @@
 
 /* Begin PBXFileReference section */
 		3BA499912EE9658A0051184E /* Pathy.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Pathy.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		567375042FFE184C00A7A460 /* CLAUDE.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = CLAUDE.md; sourceTree = "<group>"; };
 		7572610B27F21D11BE9E179A /* Pods-Pathy.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Pathy.release.xcconfig"; path = "Target Support Files/Pods-Pathy/Pods-Pathy.release.xcconfig"; sourceTree = "<group>"; };
 		A448342529EC80958498BD68 /* Pods_Pathy.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_Pathy.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		B344C44FA6799242AA219707 /* Pods-Pathy.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Pathy.debug.xcconfig"; path = "Target Support Files/Pods-Pathy/Pods-Pathy.debug.xcconfig"; sourceTree = "<group>"; };
@@ -86,6 +87,7 @@
 		3BA499882EE9658A0051184E = {
 			isa = PBXGroup;
 			children = (
+				567375042FFE184C00A7A460 /* CLAUDE.md */,
 				3BA499932EE9658A0051184E /* Pathy */,
 				3BA499922EE9658A0051184E /* Products */,
 				85B52088F5A70E930E98A8AE /* Pods */,
