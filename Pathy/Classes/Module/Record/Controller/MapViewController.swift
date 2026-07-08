@@ -151,9 +151,12 @@ final class MapViewController: BUDViewController {
         viewModel.$trackingState
             .receive(on: DispatchQueue.main)
             .sink { [weak self] state in
-                self?.controlView.state = state
-                self?.updateBackButtonVisibility(state)
-                self?.updateRecordingLayout(for: state)
+                guard let self = self else { return }
+                self.controlView.state = state
+                // 追踪/暂停中屏蔽侧滑返回，防止误退丢失记录
+                self.isShieldGestureBack = state.isActive
+                self.updateBackButtonVisibility(state)
+                self.updateRecordingLayout(for: state)
             }
             .store(in: &cancellables)
         
@@ -248,15 +251,6 @@ final class MapViewController: BUDViewController {
     }
     
     // MARK: - Actions
-    
-    @objc private func handleBackTapped() {
-        // 如果正在追踪，先询问是否停止
-        if viewModel.trackingState == .tracking || viewModel.trackingState == .paused {
-            showStopConfirmAlert()
-        } else {
-            navigationController?.popViewController(animated: true)
-        }
-    }
     
     @objc private func handleLocationTapped() {
         if viewModel.locationState.isAvailable {
@@ -376,24 +370,6 @@ final class MapViewController: BUDViewController {
         }
         
         navigationController?.pushViewController(saveVC, animated: true)
-    }
-    
-    // MARK: - Alerts
-    
-    private func showStopConfirmAlert() {
-        let alert = UIAlertController(
-            title: "Stop Tracking?",
-            message: "Are you sure you want to stop tracking? Your progress will be saved.",
-            preferredStyle: .alert
-        )
-        
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Stop & Exit", style: .destructive) { [weak self] _ in
-            self?.viewModel.stopTracking()
-            self?.navigationController?.popViewController(animated: true)
-        })
-        
-        present(alert, animated: true)
     }
     
     // MARK: - Lazyload
