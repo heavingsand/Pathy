@@ -448,11 +448,13 @@ extension MapViewController {
 	}
 
 	private func handleTestTapped() {
-		// 生成测试路线
-		let testSegments = mapView.generateTestTrack()
+		// 生成短距离测试路线（约 40 米跨度）：三种导出缩放策略只在短轨迹下才分化，
+		// 长轨迹（适配 zoom 低于所有上限）三种策略结果相同
+		let testSegments = mapView.generateTestTrack(radius: 0.0002)
 
-		// 显示测试路线
+		// 显示测试路线并 fit 到屏幕（模拟真实停止流程，screenScale 策略依赖实况相机缩放）
 		mapView.updateTrack(segments: testSegments, animated: true)
+		mapView.zoomToFitTrack(animated: false)
 
 		// 延迟确保路线渲染完成后导出
 		Task { @MainActor [weak self] in

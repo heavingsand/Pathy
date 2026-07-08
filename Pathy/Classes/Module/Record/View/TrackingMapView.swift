@@ -360,8 +360,9 @@ final class TrackingMapView: UIView {
     /// - Parameters:
     ///   - center: 中心位置，默认使用当前用户位置
     ///   - pointCount: 路线点数量，默认50个点
+    ///   - radius: 螺旋半径（度），默认 0.003（约300米）；传小值可生成短轨迹（如 0.0002 ≈ 40米跨度）
     /// - Returns: 生成的测试路线坐标数组
-    func generateTestTrack(center: CLLocationCoordinate2D? = nil, pointCount: Int = 50) -> [[CLLocationCoordinate2D]] {
+    func generateTestTrack(center: CLLocationCoordinate2D? = nil, pointCount: Int = 50, radius: Double = 0.003) -> [[CLLocationCoordinate2D]] {
         // 获取中心点
         let centerCoord: CLLocationCoordinate2D
         if let center = center {
@@ -377,19 +378,19 @@ final class TrackingMapView: UIView {
         var points: [CLLocationCoordinate2D] = []
         
         // 基础参数
-        let baseRadius: Double = 0.003 // 约300米半径
+        let baseRadius: Double = radius
         let startAngle: Double = 0
-        
+
         for i in 0..<pointCount {
             let progress = Double(i) / Double(pointCount - 1)
-            
+
             // 螺旋形路线 + 随机扰动
             let angle = startAngle + progress * 3 * .pi // 1.5圈
             let radius = baseRadius * (0.3 + progress * 0.7) // 从小到大的螺旋
-            
-            // 添加一些随机扰动使路线更自然
-            let randomOffset = Double.random(in: -0.0002...0.0002)
-            
+
+            // 添加一些随机扰动使路线更自然（幅度随半径缩放，默认半径时与原先 ±0.0002 一致）
+            let randomOffset = Double.random(in: (-baseRadius / 15)...(baseRadius / 15))
+
             let lat = centerCoord.latitude + radius * sin(angle) + randomOffset
             let lon = centerCoord.longitude + radius * cos(angle) + randomOffset
             
@@ -493,16 +494,18 @@ final class TrackingMapView: UIView {
         
         // 计算相机位置：按轨迹跨度比例适配，再按策略钳制放大边界
         let fitZoom = calculateZoomLevel(for: squareCoordinateBounds, targetSize: size)
+        let cameraZoom = mapView.mapboxMap.cameraState.zoom
         let zoomLevel: CGFloat
         if useDefaultLocation {
             zoomLevel = 15.0
         } else {
             switch exportZoomMode {
-            case .screenScale: zoomLevel = min(fitZoom, mapView.mapboxMap.cameraState.zoom)
+            case .screenScale: zoomLevel = min(fitZoom, cameraZoom)
             case .fitTrack:    zoomLevel = fitZoom
             case .streetLevel: zoomLevel = min(fitZoom, 17)
             }
         }
+        BUDLog("Export zoom — mode: \(exportZoomMode), fit: \(fitZoom), camera: \(cameraZoom), final: \(zoomLevel)")
         let cameraOptions = CameraOptions(
             center: squareCoordinateBounds.center,
             padding: UIEdgeInsets(top: 0, left: 0, bottom: 0, right: 0),
