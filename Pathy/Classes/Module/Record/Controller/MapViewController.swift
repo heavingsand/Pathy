@@ -68,15 +68,7 @@ final class MapViewController: BUDViewController {
 		setupNavBarItems()
 
 		#if DEBUG
-		// 添加测试按钮（仅DEBUG模式，悬浮在最顶层）
-		view.addSubview(testButton)
-		testButton.snp.makeConstraints { make in
-			make.bottom.equalTo(view.safeAreaLayoutGuide.snp.bottom).offset(-300)
-			make.trailing.equalToSuperview().offset(-16)
-			make.width.height.equalTo(40)
-		}
-		// 确保测试按钮始终在最顶层
-		view.bringSubviewToFront(testButton)
+		setupTestButton()
 		#endif
 	}
 
@@ -393,19 +385,33 @@ final class MapViewController: BUDViewController {
 		button.layer.shadowOffset = CGSize(width: 0, height: 2)
 		button.layer.shadowRadius = 4
 		button.layer.shadowOpacity = 0.1
-		button.addTarget(self, action: #selector(handleTestTapped), for: .touchUpInside)
+		button.bud.addAction { [weak self] _ in
+			self?.handleTestTapped()
+		}
 		return button
 	}()
 	#endif
 
 }
 
+#if DEBUG
 // MARK: - Testing
 
 extension MapViewController {
 
-	#if DEBUG
-	@objc private func handleTestTapped() {
+	/// 安装测试按钮（悬浮在最顶层）
+	private func setupTestButton() {
+		view.addSubview(testButton)
+		testButton.snp.makeConstraints { make in
+			make.bottom.equalTo(view.safeAreaLayoutGuide.snp.bottom).offset(-300)
+			make.trailing.equalToSuperview().offset(-16)
+			make.width.height.equalTo(40)
+		}
+		// 确保测试按钮始终在最顶层
+		view.bringSubviewToFront(testButton)
+	}
+
+	private func handleTestTapped() {
 		// 生成测试路线
 		let testSegments = mapView.generateTestTrack()
 
@@ -413,7 +419,8 @@ extension MapViewController {
 		mapView.updateTrack(segments: testSegments, animated: true)
 
 		// 延迟确保路线渲染完成后导出
-		DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+		Task { @MainActor [weak self] in
+			try? await Task.sleep(nanoseconds: 500_000_000)
 			guard let self = self else { return }
 
 			HUD.show()
@@ -457,6 +464,6 @@ extension MapViewController {
 			}
 		}
 	}
-	#endif
 
 }
+#endif
