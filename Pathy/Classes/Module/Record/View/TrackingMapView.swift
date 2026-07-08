@@ -38,6 +38,16 @@ struct TrackingMapConfig {
     )
 }
 
+/// 导出图缩放策略（短轨迹放大边界的三种方案，对比评估用）
+enum ExportZoomMode: Int, CaseIterable {
+    /// 上限 = 导出时实况地图相机缩放（与屏幕所见视觉比例一致）
+    case screenScale
+    /// 完全按轨迹跨度比例适配（仅受 Mapbox 最大 22 限制）
+    case fitTrack
+    /// 固定街道级上限（zoom 17，底图保有街道细节）
+    case streetLevel
+}
+
 // MARK: - 轨迹点模型
 
 /// 地图轨迹点
@@ -104,6 +114,9 @@ final class TrackingMapView: UIView {
             updateUserLocationVisibility()
         }
     }
+
+    /// 导出图缩放策略（短轨迹放大边界，默认与屏幕视觉比例一致）
+    var exportZoomMode: ExportZoomMode = .screenScale
     
     // MARK: - Initialization
     
@@ -478,8 +491,18 @@ final class TrackingMapView: UIView {
         // 配置Snapshotter
         let size = CGSize(width: sideLength, height: sideLength)
         
-        // 计算相机位置
-        let zoomLevel: CGFloat = useDefaultLocation ? 15.0 : calculateZoomLevel(for: squareCoordinateBounds, targetSize: size)
+        // 计算相机位置：按轨迹跨度比例适配，再按策略钳制放大边界
+        let fitZoom = calculateZoomLevel(for: squareCoordinateBounds, targetSize: size)
+        let zoomLevel: CGFloat
+        if useDefaultLocation {
+            zoomLevel = 15.0
+        } else {
+            switch exportZoomMode {
+            case .screenScale: zoomLevel = min(fitZoom, mapView.mapboxMap.cameraState.zoom)
+            case .fitTrack:    zoomLevel = fitZoom
+            case .streetLevel: zoomLevel = min(fitZoom, 17)
+            }
+        }
         let cameraOptions = CameraOptions(
             center: squareCoordinateBounds.center,
             padding: UIEdgeInsets(top: 0, left: 0, bottom: 0, right: 0),
@@ -603,8 +626,9 @@ final class TrackingMapView: UIView {
         // 取较小的缩放级别，确保边界完全可见
         // 注意：padding 已经在 calculateSquareBounds 中应用了，这里不需要额外减小
         let zoom = min(latZoom, lonZoom)
-        
-        return max(0, min(zoom, 15)) // 限制在有效范围内
+
+        // 只钳制到 Mapbox 有效范围，短轨迹允许高 zoom；放大边界由 exportZoomMode 策略控制
+        return max(0, min(zoom, 22))
     }
     
     /// 向Snapshotter添加单个位置标记（无轨迹时使用）
