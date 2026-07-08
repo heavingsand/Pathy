@@ -66,10 +66,6 @@ final class MapViewController: BUDViewController {
 		}
 
 		setupNavBarItems()
-
-		#if DEBUG
-		setupTestButton()
-		#endif
 	}
 
 	private func setupNavBarItems() {
@@ -112,10 +108,6 @@ final class MapViewController: BUDViewController {
 			}
 			self.view.layoutIfNeeded()
 		}
-		#if DEBUG
-		// 测试按钮始终可见且在最顶层
-		view.bringSubviewToFront(testButton)
-		#endif
 	}
 
 	// MARK: - Bindings
@@ -373,98 +365,4 @@ final class MapViewController: BUDViewController {
 		return view
 	}()
 
-	#if DEBUG
-	/// 测试按钮（仅DEBUG模式显示）
-	private lazy var testButton: UIButton = {
-		let button = UIButton(type: .system)
-		button.setImage(UIImage(systemName: "waveform.path.ecg"), for: .normal)
-		button.tintColor = UIColor(hexString: "#FF680A")
-		button.backgroundColor = UIColor.white.withAlphaComponent(0.9)
-		button.layer.cornerRadius = 20
-		button.layer.shadowColor = UIColor.black.cgColor
-		button.layer.shadowOffset = CGSize(width: 0, height: 2)
-		button.layer.shadowRadius = 4
-		button.layer.shadowOpacity = 0.1
-		button.bud.addAction { [weak self] _ in
-			self?.handleTestTapped()
-		}
-		return button
-	}()
-	#endif
-
 }
-
-#if DEBUG
-// MARK: - Testing
-
-extension MapViewController {
-
-	/// 安装测试按钮（悬浮在最顶层）
-	private func setupTestButton() {
-		view.addSubview(testButton)
-		testButton.snp.makeConstraints { make in
-			make.bottom.equalTo(view.safeAreaLayoutGuide.snp.bottom).offset(-300)
-			make.trailing.equalToSuperview().offset(-16)
-			make.width.height.equalTo(40)
-		}
-		// 确保测试按钮始终在最顶层
-		view.bringSubviewToFront(testButton)
-	}
-
-	private func handleTestTapped() {
-		// 生成短距离测试路线（约 40 米跨度，对应"短轨迹导出无线条"的原始场景）
-		let testSegments = mapView.generateTestTrack(radius: 0.0002)
-
-		// 显示测试路线并 fit 到屏幕（模拟真实停止流程）
-		mapView.updateTrack(segments: testSegments, animated: true)
-		mapView.zoomToFitTrack(animated: false)
-
-		// 延迟确保路线渲染完成后导出
-		Task { @MainActor [weak self] in
-			try? await Task.sleep(nanoseconds: 500_000_000)
-			guard let self = self else { return }
-
-			HUD.show()
-
-			// 导出正方形图片
-			self.mapView.exportSquareImage(sideLength: UIScreen.main.bounds.width) { [weak self] image in
-				guard let self = self else { return }
-
-				// 计算测试数据
-				var totalDistance: Double = 0
-				for segment in testSegments {
-					for i in 1..<segment.count {
-						let from = CLLocation(latitude: segment[i-1].latitude, longitude: segment[i-1].longitude)
-						let to = CLLocation(latitude: segment[i].latitude, longitude: segment[i].longitude)
-						totalDistance += from.distance(from: to)
-					}
-				}
-				let duration = totalDistance / 10.0 // 假设平均10米/秒
-
-				// 通过后端创建测试活动（与正式保存流程一致）
-				Task { @MainActor in
-					do {
-						let activity = try await ActivityService.create(
-							title: self.viewModel.tripName,
-							notes: "Test track generated for debugging",
-							duration: duration,
-							distance: totalDistance,
-							trackImage: image,
-							trackSegments: testSegments
-						)
-						BUDLog("Test activity saved successfully: \(activity.activityId)")
-						HUD.showMessage("Test track saved!")
-
-						// 清除地图上的测试路线
-						self.mapView.clearTrack()
-					} catch {
-						BUDLog("Failed to save test activity: \(error)")
-						HUD.showMessage("Failed to save test track")
-					}
-				}
-			}
-		}
-	}
-
-}
-#endif
