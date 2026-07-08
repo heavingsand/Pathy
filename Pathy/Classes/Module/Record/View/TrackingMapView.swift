@@ -38,16 +38,6 @@ struct TrackingMapConfig {
     )
 }
 
-/// 导出图缩放策略（短轨迹放大边界的三种方案，对比评估用）
-enum ExportZoomMode: Int, CaseIterable {
-    /// 上限 = 导出时实况地图相机缩放（与屏幕所见视觉比例一致）
-    case screenScale
-    /// 完全按轨迹跨度比例适配（仅受 Mapbox 最大 22 限制）
-    case fitTrack
-    /// 固定街道级上限（zoom 17，底图保有街道细节）
-    case streetLevel
-}
-
 // MARK: - 轨迹点模型
 
 /// 地图轨迹点
@@ -115,8 +105,8 @@ final class TrackingMapView: UIView {
         }
     }
 
-    /// 导出图缩放策略（短轨迹放大边界，默认与屏幕视觉比例一致）
-    var exportZoomMode: ExportZoomMode = .screenScale
+    /// 轨迹最大跨度（最边缘两点连线）占导出图边长的比例（0.1~1.0）
+    var exportTrackFraction: CGFloat = 0.5
     
     // MARK: - Initialization
     
@@ -458,12 +448,11 @@ final class TrackingMapView: UIView {
         }
     }
     
-    /// 导出正方形地图图片，完整展示轨迹并保留边距
+    /// 导出正方形地图图片，轨迹按 exportTrackFraction 占比适配画面
     /// - Parameters:
     ///   - sideLength: 正方形边长（像素），默认1080
-    ///   - padding: 轨迹距离图片边缘的边距比例（0-0.5），默认0.1（即10%）
     ///   - completion: 完成回调，返回UIImage
-    func exportSquareImage(sideLength: CGFloat = 1080, padding: CGFloat = 0.1, completion: @escaping (UIImage?) -> Void) {
+    func exportSquareImage(sideLength: CGFloat = 1080, completion: @escaping (UIImage?) -> Void) {
         var allPoints = trackSegments.flatMap { $0 }
         
         // 如果没有轨迹数据，使用用户当前位置作为默认点
@@ -486,26 +475,15 @@ final class TrackingMapView: UIView {
         // 计算轨迹的边界框
         let bounds = calculateBoundingBox(for: allPoints)
         
-        // 计算正方形区域（包含边距）
-        let squareCoordinateBounds = calculateSquareBounds(from: bounds, padding: padding)
+        // 计算正方形区域（按轨迹占比留边）
+        let squareCoordinateBounds = calculateSquareBounds(from: bounds, trackFraction: exportTrackFraction)
         
         // 配置Snapshotter
         let size = CGSize(width: sideLength, height: sideLength)
         
-        // 计算相机位置：按轨迹跨度比例适配，再按策略钳制放大边界
-        let fitZoom = calculateZoomLevel(for: squareCoordinateBounds, targetSize: size)
-        let cameraZoom = mapView.mapboxMap.cameraState.zoom
-        let zoomLevel: CGFloat
-        if useDefaultLocation {
-            zoomLevel = 15.0
-        } else {
-            switch exportZoomMode {
-            case .screenScale: zoomLevel = min(fitZoom, cameraZoom)
-            case .fitTrack:    zoomLevel = fitZoom
-            case .streetLevel: zoomLevel = min(fitZoom, 17)
-            }
-        }
-        BUDLog("Export zoom — mode: \(exportZoomMode), fit: \(fitZoom), camera: \(cameraZoom), final: \(zoomLevel)")
+        // 计算相机位置：轨迹按 exportTrackFraction 占比适配导出图
+        let zoomLevel: CGFloat = useDefaultLocation ? 15.0 : calculateZoomLevel(for: squareCoordinateBounds, targetSize: size)
+        BUDLog("Export zoom — fraction: \(exportTrackFraction), zoom: \(zoomLevel)")
         let cameraOptions = CameraOptions(
             center: squareCoordinateBounds.center,
             padding: UIEdgeInsets(top: 0, left: 0, bottom: 0, right: 0),
@@ -583,8 +561,8 @@ final class TrackingMapView: UIView {
         )
     }
     
-    /// 将边界框扩展为正方形（以中心点为基准，取较长边）
-    private func calculateSquareBounds(from bounds: CoordinateBounds, padding: CGFloat) -> CoordinateBounds {
+    /// 将边界框扩展为正方形（以中心点为基准，取较长边），轨迹最大跨度占正方形边长的 trackFraction
+    private func calculateSquareBounds(from bounds: CoordinateBounds, trackFraction: CGFloat) -> CoordinateBounds {
         let center = bounds.center
         
         // 计算经纬度跨度
@@ -598,8 +576,9 @@ final class TrackingMapView: UIView {
         // 取较大的跨度作为正方形边长
         let maxSpan = max(latSpan, lonSpanAdjusted)
         
-        // 添加边距
-        let paddedSpan = maxSpan * (1 + padding * 2)
+        // 按占比反推正方形跨度（占比越小，轨迹越小、边距越大）
+        let fraction = Double(min(max(trackFraction, 0.1), 1.0))
+        let paddedSpan = maxSpan / fraction
         
         // 计算正方形边界
         let halfLatSpan = paddedSpan / 2
@@ -627,10 +606,10 @@ final class TrackingMapView: UIView {
         let lonZoom = log2(360.0 / lonSpan)
         
         // 取较小的缩放级别，确保边界完全可见
-        // 注意：padding 已经在 calculateSquareBounds 中应用了，这里不需要额外减小
+        // 注意：轨迹占比已经在 calculateSquareBounds 中应用了，这里不需要额外减小
         let zoom = min(latZoom, lonZoom)
 
-        // 只钳制到 Mapbox 有效范围，短轨迹允许高 zoom；放大边界由 exportZoomMode 策略控制
+        // 只钳制到 Mapbox 有效范围，短轨迹允许高 zoom；轨迹占比由 exportTrackFraction 控制
         return max(0, min(zoom, 22))
     }
     

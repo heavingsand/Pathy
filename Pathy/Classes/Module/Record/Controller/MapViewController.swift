@@ -115,7 +115,7 @@ final class MapViewController: BUDViewController {
 		#if DEBUG
 		// 调试按钮始终可见且在最顶层
 		view.bringSubviewToFront(testButton)
-		view.bringSubviewToFront(zoomModeButton)
+		view.bringSubviewToFront(trackFractionButton)
 		#endif
 	}
 
@@ -392,10 +392,10 @@ final class MapViewController: BUDViewController {
 		return button
 	}()
 
-	/// 导出缩放策略切换按钮（仅 DEBUG，对比三种放大边界效果）
-	private lazy var zoomModeButton: UIButton = {
+	/// 导出图轨迹占比调节按钮（仅 DEBUG，点击循环 0.1~1.0）
+	private lazy var trackFractionButton: UIButton = {
 		let button = UIButton(type: .system)
-		button.setTitle(mapView.exportZoomMode.debugShortTitle, for: .normal)
+		button.setTitle(String(format: "%.1f", mapView.exportTrackFraction), for: .normal)
 		button.titleLabel?.font = .bud.medium(size: 10)
 		button.tintColor = UIColor(hexString: "#FF680A")
 		button.backgroundColor = UIColor.white.withAlphaComponent(0.9)
@@ -405,7 +405,7 @@ final class MapViewController: BUDViewController {
 		button.layer.shadowRadius = 4
 		button.layer.shadowOpacity = 0.1
 		button.bud.addAction { [weak self] _ in
-			self?.handleZoomModeTapped()
+			self?.handleTrackFractionTapped()
 		}
 		return button
 	}()
@@ -418,7 +418,7 @@ final class MapViewController: BUDViewController {
 
 extension MapViewController {
 
-	/// 安装调试按钮（测试轨迹 + 导出缩放策略切换，悬浮在最顶层）
+	/// 安装调试按钮（测试轨迹 + 导出图轨迹占比调节，悬浮在最顶层）
 	private func setupDebugButtons() {
 		view.addSubview(testButton)
 		testButton.snp.makeConstraints { make in
@@ -426,33 +426,31 @@ extension MapViewController {
 			make.trailing.equalToSuperview().offset(-16)
 			make.width.height.equalTo(40)
 		}
-		view.addSubview(zoomModeButton)
-		zoomModeButton.snp.makeConstraints { make in
+		view.addSubview(trackFractionButton)
+		trackFractionButton.snp.makeConstraints { make in
 			make.bottom.equalTo(testButton.snp.top).offset(-10)
 			make.trailing.equalToSuperview().offset(-16)
 			make.width.height.equalTo(40)
 		}
 		// 确保调试按钮始终在最顶层
 		view.bringSubviewToFront(testButton)
-		view.bringSubviewToFront(zoomModeButton)
+		view.bringSubviewToFront(trackFractionButton)
 	}
 
-	/// 循环切换导出缩放策略
-	private func handleZoomModeTapped() {
-		let all = ExportZoomMode.allCases
-		let currentIndex = all.firstIndex(of: mapView.exportZoomMode) ?? 0
-		let next = all[(currentIndex + 1) % all.count]
-		mapView.exportZoomMode = next
-		zoomModeButton.setTitle(next.debugShortTitle, for: .normal)
-		HUD.showMessage("导出缩放：\(next.debugDisplayName)")
+	/// 循环调节导出图轨迹占比（0.1 → 0.2 → … → 1.0 → 0.1）
+	private func handleTrackFractionTapped() {
+		let step = Int(round(mapView.exportTrackFraction * 10))
+		let next = CGFloat(step >= 10 ? 1 : step + 1) / 10
+		mapView.exportTrackFraction = next
+		trackFractionButton.setTitle(String(format: "%.1f", next), for: .normal)
+		HUD.showMessage("轨迹占图比例：\(String(format: "%.1f", next))")
 	}
 
 	private func handleTestTapped() {
-		// 生成短距离测试路线（约 40 米跨度）：三种导出缩放策略只在短轨迹下才分化，
-		// 长轨迹（适配 zoom 低于所有上限）三种策略结果相同
+		// 生成短距离测试路线（约 40 米跨度，对应"短轨迹导出无线条"的原始场景）
 		let testSegments = mapView.generateTestTrack(radius: 0.0002)
 
-		// 显示测试路线并 fit 到屏幕（模拟真实停止流程，screenScale 策略依赖实况相机缩放）
+		// 显示测试路线并 fit 到屏幕（模拟真实停止流程）
 		mapView.updateTrack(segments: testSegments, animated: true)
 		mapView.zoomToFitTrack(animated: false)
 
@@ -503,26 +501,5 @@ extension MapViewController {
 		}
 	}
 
-}
-
-private extension ExportZoomMode {
-
-	/// 调试按钮缩写
-	var debugShortTitle: String {
-		switch self {
-		case .screenScale: return "SCR"
-		case .fitTrack:    return "FIT"
-		case .streetLevel: return "S17"
-		}
-	}
-
-	/// HUD 提示名称
-	var debugDisplayName: String {
-		switch self {
-		case .screenScale: return "屏幕比例"
-		case .fitTrack:    return "轨迹比例"
-		case .streetLevel: return "街道级上限"
-		}
-	}
 }
 #endif
