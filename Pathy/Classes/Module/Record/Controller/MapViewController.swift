@@ -35,7 +35,7 @@ final class MapViewController: BUDViewController {
 		setupUI()
 		setupBindings()
 		setupNotifications()
-		requestLocationPermission()
+		viewModel.requestLocationPermission()
 	}
 
 	deinit {
@@ -65,16 +65,9 @@ final class MapViewController: BUDViewController {
 			make.bottom.equalTo(controlView.snp.top).offset(-15)
 		}
 
-		#if DEBUG
-		// 添加定位按钮
-		navBar.setBackImage("nav_back_bordered", style: .bordered)
-		navBar
-			.setRightItem(
-				image: UIImage(systemName: "location.fill"),
-				style: .bordered) { [weak self] in
-					self?.handleLocationTapped()
-				}
+		setupNavBarItems()
 
+		#if DEBUG
 		// 添加测试按钮（仅DEBUG模式，悬浮在最顶层）
 		view.addSubview(testButton)
 		testButton.snp.makeConstraints { make in
@@ -84,6 +77,19 @@ final class MapViewController: BUDViewController {
 		}
 		// 确保测试按钮始终在最顶层
 		view.bringSubviewToFront(testButton)
+		#endif
+	}
+
+	private func setupNavBarItems() {
+		#if DEBUG
+		navBar.setBackImage("nav_back_bordered", style: .bordered)
+		// 定位按钮（仅 DEBUG，着色表达权限状态，见 updateLocationButtonState）
+		navBar.setRightItem(
+			image: UIImage(systemName: "location.fill"),
+			style: .bordered
+		) { [weak self] in
+			self?.handleLocationTapped()
+		}
 		#else
 		navBar.setBackButtonHidden(true)
 		#endif
@@ -112,16 +118,12 @@ final class MapViewController: BUDViewController {
 					make.bottom.equalTo(self.controlView.snp.top).offset(-15)
 				}
 			}
-
-			// 测试按钮始终可见，不隐藏
-
 			self.view.layoutIfNeeded()
-
-			#if DEBUG
-			// 确保测试按钮始终在最顶层
-			self.view.bringSubviewToFront(self.testButton)
-			#endif
 		}
+		#if DEBUG
+		// 测试按钮始终可见且在最顶层
+		view.bringSubviewToFront(testButton)
+		#endif
 	}
 
 	// MARK: - Bindings
@@ -155,7 +157,6 @@ final class MapViewController: BUDViewController {
 				self.controlView.state = state
 				// 追踪/暂停中屏蔽侧滑返回，防止误退丢失记录
 				self.isShieldGestureBack = state.isActive
-				self.updateBackButtonVisibility(state)
 				self.updateRecordingLayout(for: state)
 			}
 			.store(in: &cancellables)
@@ -211,12 +212,6 @@ final class MapViewController: BUDViewController {
 			.store(in: &cancellables)
 	}
 
-	// MARK: - Permission
-
-	private func requestLocationPermission() {
-		viewModel.requestLocationPermission()
-	}
-
 	// MARK: - Notifications
 
 	private func setupNotifications() {
@@ -232,21 +227,17 @@ final class MapViewController: BUDViewController {
 	@objc private func handleAppWillEnterForeground() {
 		BUDLog("App will enter foreground, checking location permission")
 
-		// 重新检查权限状态并请求位置
-		if viewModel.locationState.isAvailable {
-			// 已有权限，请求位置更新
-			LocationManager.shared.startUpdatingCurrentLocation()
+		// 已有权限时请求位置更新并刷新地图显示
+		guard viewModel.locationState.isAvailable else { return }
+		viewModel.startUpdatingCurrentLocation()
+		mapView.refreshUserLocation()
 
-			// 刷新地图的用户位置显示
-			mapView.refreshUserLocation()
-
-			// 如果当前有位置，居中到用户位置
-			if let location = viewModel.currentLocation {
-				mapView.centerTo(location.coordinate, animated: true)
-			} else {
-				// 没有位置，重置标记以便下次位置更新时居中
-				hasInitialLocationCentered = false
-			}
+		// 如果当前有位置，居中到用户位置
+		if let location = viewModel.currentLocation {
+			mapView.centerTo(location.coordinate, animated: true)
+		} else {
+			// 没有位置，重置标记以便下次位置更新时居中
+			hasInitialLocationCentered = false
 		}
 	}
 
@@ -315,11 +306,6 @@ final class MapViewController: BUDViewController {
 		}
 	}
 
-	/// 处理打开设置
-	private func handleOpenSettings() {
-		viewModel.openSettings()
-	}
-
 	private func updateLocationButtonState(_ state: LocationServiceState) {
 		#if DEBUG
 		// 用着色表达定位权限状态（蓝=可用、红=拒绝、灰=检查中）
@@ -331,13 +317,6 @@ final class MapViewController: BUDViewController {
 		case .checking:
 			navBar.setRightItemTintColor(.gray)
 		}
-		#endif
-	}
-
-	private func updateBackButtonVisibility(_ state: TrackingState) {
-		// 追踪中时隐藏返回按钮
-		#if DEBUG
-		navBar.setBackButtonHidden(state == .tracking)
 		#endif
 	}
 
@@ -388,7 +367,7 @@ final class MapViewController: BUDViewController {
 		view.mode = .compact
 		view.tripName = viewModel.tripName
 		view.useMiles = viewModel.useMiles
-		view.onOpenSettings = { [weak self] in self?.handleOpenSettings() }
+		view.onOpenSettings = { [weak self] in self?.viewModel.openSettings() }
 		return view
 	}()
 
