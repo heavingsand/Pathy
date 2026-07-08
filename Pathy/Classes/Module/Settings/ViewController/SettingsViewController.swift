@@ -292,7 +292,12 @@ extension SettingsViewController {
 				 await view.window?.bud.router?.open(route: .privacyPolicy)
 			 }
 		 case .joinDiscord:
-			 break
+			 navToken.performOnMain { [weak self] in
+				 guard let self else { return }
+				 if let url = URL(string: "https://discord.gg/yFmM9e8Gus") {
+					 await view.window?.bud.router?.open(url: url)
+				 }
+			 }
 			 
 				 // == DEBUG ==
 		 case .copyUID:
