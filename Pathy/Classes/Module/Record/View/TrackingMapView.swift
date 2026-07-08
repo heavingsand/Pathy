@@ -472,24 +472,8 @@ final class TrackingMapView: UIView {
             }
         }
         
-        // 计算轨迹的边界框
-        let bounds = calculateBoundingBox(for: allPoints)
-        
-        // 计算正方形区域（按轨迹占比留边）
-        let squareCoordinateBounds = calculateSquareBounds(from: bounds, trackFraction: exportTrackFraction)
-        
         // 配置Snapshotter
         let size = CGSize(width: sideLength, height: sideLength)
-        
-        // 计算相机位置：轨迹按 exportTrackFraction 占比适配导出图
-        let zoomLevel: CGFloat = useDefaultLocation ? 15.0 : calculateZoomLevel(for: squareCoordinateBounds, targetSize: size)
-        BUDLog("Export zoom — fraction: \(exportTrackFraction), zoom: \(zoomLevel)")
-        let cameraOptions = CameraOptions(
-            center: squareCoordinateBounds.center,
-            padding: UIEdgeInsets(top: 0, left: 0, bottom: 0, right: 0),
-            zoom: zoomLevel
-        )
-        
         let snapshotterOptions = MapSnapshotOptions(
             size: size,
             pixelRatio: UIScreen.main.scale,
@@ -499,9 +483,27 @@ final class TrackingMapView: UIView {
             showsLogo: false,
             showsAttribution: false
         )
-        
+
         let snapshotter = Snapshotter(options: snapshotterOptions)
         snapshotter.styleURI = .streets
+
+        // 相机取景：轨迹按 exportTrackFraction 占比适配画面（占比换算为四周等宽边距）
+        let fraction = min(max(exportTrackFraction, 0.1), 1.0)
+        let inset = sideLength * (1 - fraction) / 2
+        var cameraOptions = snapshotter.camera(
+            for: allPoints,
+            padding: UIEdgeInsets(top: inset, left: inset, bottom: inset, right: inset),
+            bearing: nil,
+            pitch: nil
+        )
+        if useDefaultLocation {
+            // 无轨迹数据时使用固定街道级缩放
+            cameraOptions.zoom = 15
+        } else if let zoom = cameraOptions.zoom {
+            // 钳制到 Mapbox 有效范围
+            cameraOptions.zoom = max(0, min(zoom, 22))
+        }
+        BUDLog("Export camera — fraction: \(fraction), zoom: \(cameraOptions.zoom ?? -1)")
         snapshotter.setCamera(to: cameraOptions)
         
         // 保持对snapshotter的引用，防止被释放
@@ -540,78 +542,6 @@ final class TrackingMapView: UIView {
     
     /// 当前的Snapshotter实例（保持引用防止被释放）
     private var currentSnapshotter: Snapshotter?
-    
-    /// 计算坐标点的边界框
-    private func calculateBoundingBox(for coordinates: [CLLocationCoordinate2D]) -> CoordinateBounds {
-        var minLat = coordinates[0].latitude
-        var maxLat = coordinates[0].latitude
-        var minLon = coordinates[0].longitude
-        var maxLon = coordinates[0].longitude
-        
-        for coord in coordinates {
-            minLat = min(minLat, coord.latitude)
-            maxLat = max(maxLat, coord.latitude)
-            minLon = min(minLon, coord.longitude)
-            maxLon = max(maxLon, coord.longitude)
-        }
-        
-        return CoordinateBounds(
-            southwest: CLLocationCoordinate2D(latitude: minLat, longitude: minLon),
-            northeast: CLLocationCoordinate2D(latitude: maxLat, longitude: maxLon)
-        )
-    }
-    
-    /// 将边界框扩展为正方形（以中心点为基准，取较长边），轨迹最大跨度占正方形边长的 trackFraction
-    private func calculateSquareBounds(from bounds: CoordinateBounds, trackFraction: CGFloat) -> CoordinateBounds {
-        let center = bounds.center
-        
-        // 计算经纬度跨度
-        let latSpan = bounds.northeast.latitude - bounds.southwest.latitude
-        let lonSpan = bounds.northeast.longitude - bounds.southwest.longitude
-        
-        // 考虑纬度对经度距离的影响（简化计算）
-        let latRadians = center.latitude * .pi / 180
-        let lonSpanAdjusted = lonSpan * cos(latRadians)
-        
-        // 取较大的跨度作为正方形边长
-        let maxSpan = max(latSpan, lonSpanAdjusted)
-        
-        // 按占比反推正方形跨度（占比越小，轨迹越小、边距越大）
-        let fraction = Double(min(max(trackFraction, 0.1), 1.0))
-        let paddedSpan = maxSpan / fraction
-        
-        // 计算正方形边界
-        let halfLatSpan = paddedSpan / 2
-        let halfLonSpan = halfLatSpan / cos(latRadians)
-        
-        return CoordinateBounds(
-            southwest: CLLocationCoordinate2D(
-                latitude: center.latitude - halfLatSpan,
-                longitude: center.longitude - halfLonSpan
-            ),
-            northeast: CLLocationCoordinate2D(
-                latitude: center.latitude + halfLatSpan,
-                longitude: center.longitude + halfLonSpan
-            )
-        )
-    }
-    
-    /// 计算适合显示指定边界的缩放级别
-    private func calculateZoomLevel(for bounds: CoordinateBounds, targetSize: CGSize) -> CGFloat {
-        let latSpan = bounds.northeast.latitude - bounds.southwest.latitude
-        let lonSpan = bounds.northeast.longitude - bounds.southwest.longitude
-        
-        // 计算适合的缩放级别
-        let latZoom = log2(360.0 / latSpan)
-        let lonZoom = log2(360.0 / lonSpan)
-        
-        // 取较小的缩放级别，确保边界完全可见
-        // 注意：轨迹占比已经在 calculateSquareBounds 中应用了，这里不需要额外减小
-        let zoom = min(latZoom, lonZoom)
-
-        // 只钳制到 Mapbox 有效范围，短轨迹允许高 zoom；轨迹占比由 exportTrackFraction 控制
-        return max(0, min(zoom, 22))
-    }
     
     /// 向Snapshotter添加单个位置标记（无轨迹时使用）
     private func addLocationMarkerToSnapshotter(_ snapshotter: Snapshotter, at coordinate: CLLocationCoordinate2D) {
