@@ -68,7 +68,7 @@ final class MapViewController: BUDViewController {
 		setupNavBarItems()
 
 		#if DEBUG
-		setupTestButton()
+		setupDebugButtons()
 		#endif
 	}
 
@@ -113,8 +113,9 @@ final class MapViewController: BUDViewController {
 			self.view.layoutIfNeeded()
 		}
 		#if DEBUG
-		// 测试按钮始终可见且在最顶层
+		// 调试按钮始终可见且在最顶层
 		view.bringSubviewToFront(testButton)
+		view.bringSubviewToFront(zoomModeButton)
 		#endif
 	}
 
@@ -390,6 +391,24 @@ final class MapViewController: BUDViewController {
 		}
 		return button
 	}()
+
+	/// 导出缩放策略切换按钮（仅 DEBUG，对比三种放大边界效果）
+	private lazy var zoomModeButton: UIButton = {
+		let button = UIButton(type: .system)
+		button.setTitle(mapView.exportZoomMode.debugShortTitle, for: .normal)
+		button.titleLabel?.font = .bud.medium(size: 10)
+		button.tintColor = UIColor(hexString: "#FF680A")
+		button.backgroundColor = UIColor.white.withAlphaComponent(0.9)
+		button.layer.cornerRadius = 20
+		button.layer.shadowColor = UIColor.black.cgColor
+		button.layer.shadowOffset = CGSize(width: 0, height: 2)
+		button.layer.shadowRadius = 4
+		button.layer.shadowOpacity = 0.1
+		button.bud.addAction { [weak self] _ in
+			self?.handleZoomModeTapped()
+		}
+		return button
+	}()
 	#endif
 
 }
@@ -399,16 +418,33 @@ final class MapViewController: BUDViewController {
 
 extension MapViewController {
 
-	/// 安装测试按钮（悬浮在最顶层）
-	private func setupTestButton() {
+	/// 安装调试按钮（测试轨迹 + 导出缩放策略切换，悬浮在最顶层）
+	private func setupDebugButtons() {
 		view.addSubview(testButton)
 		testButton.snp.makeConstraints { make in
 			make.bottom.equalTo(view.safeAreaLayoutGuide.snp.bottom).offset(-300)
 			make.trailing.equalToSuperview().offset(-16)
 			make.width.height.equalTo(40)
 		}
-		// 确保测试按钮始终在最顶层
+		view.addSubview(zoomModeButton)
+		zoomModeButton.snp.makeConstraints { make in
+			make.bottom.equalTo(testButton.snp.top).offset(-10)
+			make.trailing.equalToSuperview().offset(-16)
+			make.width.height.equalTo(40)
+		}
+		// 确保调试按钮始终在最顶层
 		view.bringSubviewToFront(testButton)
+		view.bringSubviewToFront(zoomModeButton)
+	}
+
+	/// 循环切换导出缩放策略
+	private func handleZoomModeTapped() {
+		let all = ExportZoomMode.allCases
+		let currentIndex = all.firstIndex(of: mapView.exportZoomMode) ?? 0
+		let next = all[(currentIndex + 1) % all.count]
+		mapView.exportZoomMode = next
+		zoomModeButton.setTitle(next.debugShortTitle, for: .normal)
+		HUD.showMessage("导出缩放：\(next.debugDisplayName)")
 	}
 
 	private func handleTestTapped() {
@@ -465,5 +501,26 @@ extension MapViewController {
 		}
 	}
 
+}
+
+private extension ExportZoomMode {
+
+	/// 调试按钮缩写
+	var debugShortTitle: String {
+		switch self {
+		case .screenScale: return "SCR"
+		case .fitTrack:    return "FIT"
+		case .streetLevel: return "S17"
+		}
+	}
+
+	/// HUD 提示名称
+	var debugDisplayName: String {
+		switch self {
+		case .screenScale: return "屏幕比例"
+		case .fitTrack:    return "轨迹比例"
+		case .streetLevel: return "街道级上限"
+		}
+	}
 }
 #endif
