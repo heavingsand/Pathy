@@ -8,6 +8,7 @@
 import Foundation
 import Combine
 import CoreLocation
+import Defaults
 
 /// 地图页面的ViewModel - 管理追踪状态、统计数据
 final class MapViewModel: ObservableObject {
@@ -46,7 +47,7 @@ final class MapViewModel: ObservableObject {
     }
     
     /// 是否使用英里
-    let useMiles: Bool = true
+	private(set) lazy var useMiles: Bool = Defaults[.user]?.speedUnit != .kmh
     
     /// 当前活动类型
     var activityType: ActivityType {
@@ -186,7 +187,15 @@ final class MapViewModel: ObservableObject {
         duration = 0
         distance = 0
         averageSpeed = 0
-        
+
+        // 按用户选择的载具类型调校定位参数（记录点间距/精度阈值/速度平滑）
+        #if DEBUG
+        // DEBUG 固定步行档，便于步行实测（正式载具只有 Car/Motorbike，门槛按驾驶调校会导致步行距离/速度一直为 0）
+        locationManager.setActivityType(.walking)
+        #else
+        locationManager.setActivityType(Defaults[.user]?.vehicleType?.activityType ?? .driving)
+        #endif
+
         // 开始定位追踪
         locationManager.startTracking()
         
@@ -314,5 +323,18 @@ final class MapViewModel: ObservableObject {
         self.trackingState = .stopped
     }
     #endif
+}
+
+// MARK: - VehicleType 映射
+
+extension VehicleType {
+
+    /// 映射到定位活动类型（用于按载具调校 GPS 记录点间距、精度阈值与速度平滑参数）
+    var activityType: ActivityType {
+        switch self {
+        case .car:       return .driving
+        case .motorbike: return .driving
+        }
+    }
 }
 
