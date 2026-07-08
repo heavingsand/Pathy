@@ -22,12 +22,28 @@ final class PaywallContentView: UIView {
 	var onPrivacyTap: (() -> Void)?
 
 	private enum Display {
-		case hidden
+		/// 加载中骨架：除商品卡片与价格文案外全部展示
+		case placeholder
 		case retry
 		case model(PaywallDisplayModel)
 	}
 
-	private var display: Display = .hidden
+	private var display: Display = .placeholder
+
+	/// 中部展示试用时间线还是权益列表；商品未返回时默认权益列表（不做试用承诺）
+	private var isTrialLayout: Bool {
+		if case .model(let model) = display {
+			return model.isTrialProductSelected
+		}
+		return false
+	}
+
+	private var showsProductCards: Bool {
+		if case .model = display {
+			return true
+		}
+		return false
+	}
 
 	private lazy var titleLabel = UILabel().then {
 		$0.font = .bud.heavy(size: 30)
@@ -65,6 +81,7 @@ final class PaywallContentView: UIView {
 				style.cornerStyle = .capsule
 			}
 	).then {
+		$0.bud.addAction(for: .touchDown) { $0.bud.makeImpactHapticEffect() }
 		$0.bud.addAction { [weak self] _ in
 			self?.onPurchaseTap?()
 		}
@@ -90,8 +107,6 @@ final class PaywallContentView: UIView {
 
 	var body: Layout {
 		switch display {
-		case .hidden:
-			Spacer()
 		case .retry:
 			VStack(spacing: 0) {
 				titleLabel.fixedSize(axis: .vertical)
@@ -103,24 +118,29 @@ final class PaywallContentView: UIView {
 					.padding(.horizontal, 16)
 				Spacer(48)
 			}
-		case .model(let model):
+		case .placeholder, .model:
 			VStack(spacing: 0) {
 				titleLabel.fixedSize(axis: .vertical)
 					.padding(.top, 43)
 					.padding(.horizontal, 16)
 					.padding(.bottom, 30)
-				if model.isTrialProductSelected {
+				if isTrialLayout {
 					timelineView.padding(.horizontal, 24)
 				} else {
 					benefitListView.padding(.horizontal, 24)
 				}
 				Spacer()
-				HStack(spacing: 21) {
-					weeklyCard.resizable()
-					yearlyCard.resizable()
+				if showsProductCards {
+					HStack(spacing: 21) {
+						weeklyCard.resizable()
+						yearlyCard.resizable()
+					}
+					.frame(height: 92)
+					.padding(.horizontal, 16)
+				} else {
+					// 占住卡片行高度，商品返回后仅卡片淡入，页面不跳动
+					Spacer(92)
 				}
-				.frame(height: 92)
-				.padding(.horizontal, 16)
 				Spacer(30)
 				HStack(spacing: 4) {
 					hintIconView.resizable().frame(width: 20, height: 20)
@@ -147,9 +167,14 @@ final class PaywallContentView: UIView {
 
 	// MARK: - Public
 
-	/// 加载中：隐藏全部内容（HUD 由控制器负责）
+	/// 加载中：展示静态骨架（标题 / 权益列表 / 按钮区 / 协议行），
+	/// 商品卡片与价格文案待商品返回后再出现（加载指示 HUD 由控制器负责）
 	func showLoading() {
-		display = .hidden
+		display = .placeholder
+		titleLabel.text = "Unlock Pathy Pro\nto keep every drive"
+		hintLabel.text = "No Commitment - Cancel Anytime"
+		footnoteLabel.text = nil
+		updateButtonTitle("Start My Journey")
 		setNeedsLayout()
 	}
 
@@ -173,8 +198,18 @@ final class PaywallContentView: UIView {
 		hintLabel.text = model.hintText
 		footnoteLabel.text = model.footnoteText
 		updateButtonTitle(model.buttonTitle)
-		// 选中套餐的试用形态变化时（时间线 ↔ 权益列表、标题与按钮区文案整体切换），交叉淡入淡出过渡
-		if case .model(let old) = previous, old.isTrialProductSelected != model.isTrialProductSelected {
+		// 骨架 → 商品到位（卡片出现），或选中套餐试用形态变化（时间线 ↔ 权益列表、
+		// 标题与按钮区文案整体切换）时，交叉淡入淡出过渡
+		let shouldAnimate: Bool
+		switch previous {
+		case .placeholder:
+			shouldAnimate = true
+		case .model(let old):
+			shouldAnimate = old.isTrialProductSelected != model.isTrialProductSelected
+		case .retry:
+			shouldAnimate = false
+		}
+		if shouldAnimate {
 			UIView.transition(
 				with: self,
 				duration: 0.25,

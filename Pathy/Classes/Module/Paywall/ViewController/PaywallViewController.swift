@@ -85,6 +85,12 @@ class PaywallViewController: BUDViewController {
 				}
 		if closable {
 			navBar.setBackButtonHidden(false)
+			if onClose != nil {
+				navBar.setBackAction { [weak self] in
+					self?.onClose?()
+				}
+				
+			}
 			navBar.setBackImage("icon-nav-close", style: .plain)
 		} else {
 			navBar.setBackButtonHidden(true)
@@ -114,12 +120,6 @@ class PaywallViewController: BUDViewController {
 		}
 		contentView.onPrivacyTap = { [weak self] in
 			self?.openRoute(.privacyPolicy)
-		}
-		if onClose != nil {
-			navBar.setBackAction { [weak self] in
-				self?.onClose?()
-			}
-			return
 		}
 	}
 

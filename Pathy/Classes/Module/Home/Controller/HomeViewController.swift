@@ -91,18 +91,19 @@ class HomeViewController: BUDViewController {
 
 	 /// 添加按钮
 	 private lazy var addButton: UIButton = {
-		 let button = UIButton(type: .custom)
-		 button.setImage(UIImage(named: "home_add"), for: .normal)
-		 button.addTarget(
-			 self,
-			 action: #selector(handleAddButtonTapped),
-			 for: .touchUpInside
-		 )
+		 let button = UIButton.bud.create(using: .prominentGlass().normal({ style in
+			 style.image = .homeAdd
+			 style.cornerStyle = .capsule
+		 }))
 		 button.layer.shadowColor =
 			 UIColor(red: 0, green: 0, blue: 0, alpha: 0.25).cgColor
 		 button.layer.shadowOpacity = 1
 		 button.layer.shadowRadius = 6.5
 		 button.layer.shadowOffset = CGSize(width: 0, height: 0)
+		 button.layer.shadowPath = UIBezierPath(ovalIn: CGRect(x: 0, y: 0, width: 65, height: 65)).cgPath
+		 button.bud.addAction { [weak self] _ in
+			 self?.handleAddButtonTapped()
+		 }
 		 return button
 	 }()
 
@@ -232,7 +233,7 @@ class HomeViewController: BUDViewController {
 
 	// MARK: - Actions
 
-	@objc private func handleAddButtonTapped() {
+	private func handleAddButtonTapped() {
 		Task { [weak self] in
 			guard let self else { return }
 			// 非会员先过付费墙，订阅成功才继续记录

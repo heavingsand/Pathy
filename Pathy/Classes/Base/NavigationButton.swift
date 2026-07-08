@@ -47,6 +47,10 @@ class NavigationButton: UIButton {
 	/// 更新按钮图标（存入 _image，跨样式切换保持）
 	func updateImage(_ image: UIImage?) {
 		_image = image
+		if cfg == nil {
+			setImage(image, for: .normal)
+			return
+		}
 		cfg?.updateNormal { style in
 			style.image = image
 		}

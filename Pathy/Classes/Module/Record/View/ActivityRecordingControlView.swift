@@ -176,9 +176,6 @@ final class DiagonalGradientView: UIView {
         didSet { setNeedsLayout() }
     }
 
-    /// 是否使用椭圆/圆形阴影路径
-    var useOvalShadowPath = false
-
     private let gradientLayer = CAGradientLayer()
 
     override init(frame: CGRect) {
@@ -206,9 +203,6 @@ final class DiagonalGradientView: UIView {
         gradientLayer.frame = bounds
         gradientLayer.cornerRadius = cornerRadius
         gradientLayer.masksToBounds = true
-        if useOvalShadowPath {
-            layer.shadowPath = UIBezierPath(ovalIn: bounds).cgPath
-        }
     }
 }
 
@@ -248,6 +242,18 @@ final class ControlPillView: UIView {
         return view
     }()
 
+    private lazy var pillButton: UIButton = {
+        let button = UIButton.bud.create(using: .prominentGlass().normal({ style in
+            style.cornerStyle = .capsule
+            // 原渐变/纯色背景原样保留（配色在 configure 中设置），玻璃只提供按压反馈
+            style.customBackgroundView = self.backgroundGradientView
+        }))
+        button.bud.addAction { [weak self] _ in
+            self?.onTap?()
+        }
+        return button
+    }()
+
     var body: Layout {
         HStack(spacing: 8) {
             if let iconSize {
@@ -258,13 +264,11 @@ final class ControlPillView: UIView {
             titleLabel
         }
         .frame(maxWidth: .infinity, minHeight: 50, maxHeight: 50, alignment: .center)
-        .background { backgroundGradientView }
+        .background { pillButton.resizable() }
     }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        let tap = UITapGestureRecognizer(target: self, action: #selector(handleTap))
-        addGestureRecognizer(tap)
     }
 
     required init?(coder: NSCoder) {
@@ -286,10 +290,6 @@ final class ControlPillView: UIView {
         }
         setNeedsLayout()
     }
-
-    @objc private func handleTap() {
-        onTap?()
-    }
 }
 
 // MARK: - StartButtonView
@@ -305,24 +305,24 @@ final class StartButtonView: UIView {
         didSet { alpha = locationAvailable ? 1.0 : 0.5 }
     }
 
-    private lazy var circleView: DiagonalGradientView = {
-        let view = DiagonalGradientView()
-        view.cornerRadius = 36
-        view.useOvalShadowPath = true
-        view.layer.shadowColor = UIColor.black.cgColor
-        view.layer.shadowOpacity = 0.15
-        view.layer.shadowRadius = 7.1
-        view.layer.shadowOffset = CGSize(width: 0, height: 3)
-        return view
-    }()
-
-    private lazy var iconView: UIImageView = {
-        let imageView = UIImageView()
-        imageView.image = UIImage(systemName: "play.fill",
+    private lazy var startButton: UIButton = {
+        let button = UIButton.bud.create(using: .prominentGlass().normal({ style in
+            style.image = UIImage(systemName: "play.fill",
                                   withConfiguration: UIImage.SymbolConfiguration(pointSize: 28, weight: .semibold))
-        imageView.tintColor = .white
-        imageView.contentMode = .center
-        return imageView
+            style.cornerStyle = .capsule
+            // 复刻原 iconView.offset(x: 2) 的光学居中：leading 4 使内容中心右移 2pt
+            style.contentInsets = .init(top: 0, leading: 4, bottom: 0, trailing: 0)
+        }))
+        button.layer.shadowColor = UIColor.black.cgColor
+        button.layer.shadowOpacity = 0.15
+        button.layer.shadowRadius = 7.1
+        button.layer.shadowOffset = CGSize(width: 0, height: 3)
+        button.layer.shadowPath = UIBezierPath(ovalIn: CGRect(x: 0, y: 0, width: 72, height: 72)).cgPath
+        button.bud.addAction { [weak self] _ in
+            guard let self, self.locationAvailable else { return }
+            self.onStart?()
+        }
+        return button
     }()
 
     private lazy var titleLabel: UILabel = {
@@ -336,10 +336,7 @@ final class StartButtonView: UIView {
 
     var body: Layout {
         VStack(spacing: 8) {
-            ZStack {
-                circleView.frame(width: 72, height: 72)
-                iconView.offset(x: 2)
-            }
+            startButton.resizable().frame(width: 72, height: 72)
             titleLabel
         }
     }

@@ -39,6 +39,7 @@ final class SaveActivityViewController: BUDViewController {
         self.activityData = activityData
         self.exportImage = exportImage
         super.init(nibName: nil, bundle: nil)
+				self.isShieldGestureBack = true
     }
     
     required init?(coder: NSCoder) {
@@ -51,6 +52,9 @@ final class SaveActivityViewController: BUDViewController {
         super.viewDidLoad()
         setupUI()
         setupKeyboardHandling()
+			navBar.setBackAction { [weak self] in
+				self?.navigationController?.popToRootViewController(animated: true)
+			}
     }
     
     // MARK: - Setup UI

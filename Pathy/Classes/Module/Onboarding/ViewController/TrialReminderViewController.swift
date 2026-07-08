@@ -8,6 +8,7 @@
 import UIKit
 import Defaults
 import SnapKit
+import UserNotifications
 
 /// 试用提醒页：点击按钮进入付费墙（是否可关闭取决于用户是否购买过）
 class TrialReminderViewController: BUDViewController {
@@ -88,12 +89,21 @@ class TrialReminderViewController: BUDViewController {
 
 	// MARK: - Actions
 
-	/// 进入付费墙：购买过的用户可关闭，未购买过强制走订阅
+	/// 先请求通知权限（试用到期提醒用，无论是否同意都不卡流程），再进入付费墙：
+	/// 购买过的用户可关闭，未购买过强制走订阅
 	private func handleContinue() {
 		let router = view.window?.bud.router
 		let closable = Defaults[.hasSubscribed]
 		Task { [weak router, weak self] in
+			await Self.requestNotificationAuthorization()
 			await router?.open(route: .paywall(closable: closable, root: true), ctx: self?.onContinue)
 		}
+	}
+
+	/// 请求通知权限。已决定过（同意/拒绝）时系统不再弹窗、直接返回
+	private static func requestNotificationAuthorization() async {
+		// try?：拒绝授权不抛错，仅系统级错误会抛；权限结果不影响后续流程，无需处理
+		_ = try? await UNUserNotificationCenter.current()
+			.requestAuthorization(options: [.alert, .sound, .badge])
 	}
 }

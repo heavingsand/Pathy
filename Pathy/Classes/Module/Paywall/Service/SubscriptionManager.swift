@@ -231,8 +231,10 @@ struct PaywallProducts {
 extension SubscriptionManager {
 
 	/// 拉取付费墙商品并判定试用资格。
-	/// 资格以 StoreKit 订阅组维度判定（用过试用 / 订阅过组内任一档位即无资格）；
-	/// underlying 缺失（Mock 场景）时按无资格降级，避免向无资格用户虚假承诺免费试用。
+	/// 资格需同时满足：试用商品存在且带介绍性优惠 + StoreKit 按订阅组判定可用
+	/// （用过试用 / 订阅过组内任一档位即无资格）；
+	/// 任一条件不满足（含 Mock 场景 underlying 缺失）都按无资格降级展示普通年订阅，
+	/// 避免向无资格用户虚假承诺免费试用，也不因试用商品缺失阻塞付费墙。
 	func paywallProducts() async throws -> PaywallProducts {
 		let products = try await products
 		func product(_ id: ProductID) throws -> IAPProduct {
@@ -245,15 +247,19 @@ extension SubscriptionManager {
 			}
 			return found
 		}
-		let trial = try product(.annualTrial)
+		let trial = products.first { $0.id == ProductID.annualTrial.rawValue }
 		var isTrialEligible = false
-		if let subscription = trial.underlying?.subscription {
-			isTrialEligible = await subscription.isEligibleForIntroOffer
+		if let trial, trial.subscription?.introductoryOffer != nil {
+			if let subscription = trial.underlying?.subscription {
+				isTrialEligible = await subscription.isEligibleForIntroOffer
+			} else {
+				Logger.error("[Paywall] Missing underlying product, trial eligibility falls back to false")
+			}
 		} else {
-			Logger.error("[Paywall] Missing underlying product, trial eligibility falls back to false")
+			Logger.error("[Paywall] Trial product missing or has no introductory offer, falls back to non-trial")
 		}
 		let yearly: IAPProduct
-		if isTrialEligible {
+		if isTrialEligible, let trial {
 			yearly = trial
 		} else {
 			yearly = try product(.annual)

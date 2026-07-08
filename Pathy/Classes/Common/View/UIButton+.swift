@@ -102,7 +102,9 @@ public struct ButtonConfiguration {
 
 	private func apply(_ style: ButtonStyle, to button: UIButton) {
 		var config = style.buildConfiguration()
-		if style.useCustomBackgroundView == true {
+		if let customBackgroundView = style.customBackgroundView {
+			config.background.customView = customBackgroundView
+		} else if style.useCustomBackgroundView == true {
 			config.background.customView = button.bud.backgroundView
 		} else if #unavailable(iOS 26.0), style.base == .prominentGlass {
 			let gradientView = button.prominentGlassGradientView
@@ -110,6 +112,8 @@ public struct ButtonConfiguration {
 			gradientView.fixedCornerRadius =
 				style.cornerStyle == .fixed ? style.cornerRadius : nil
 			config.background.customView = gradientView
+		}
+		if #unavailable(iOS 26.0), style.base == .prominentGlass {
 			// 低版本无 Liquid Glass 自带按压反馈，按压时降低整体透明度
 			let alpha: CGFloat = button.isHighlighted ? 0.6 : 1
 			if button.alpha != alpha {
@@ -191,6 +195,9 @@ public struct ButtonStyle {
 	public var contentInsets: NSDirectionalEdgeInsets?
 	public var cornerStyle: UIButton.Configuration.CornerStyle?
 	public var useCustomBackgroundView: Bool?
+	/// 显式指定的背景视图，优先级高于 useCustomBackgroundView 和
+	/// prominentGlass 低版本降级渐变；用于保留调用方自有背景（如渐变）不变
+	public var customBackgroundView: UIView?
 	private init() {}
 	public static func plain() -> Self {
 		Self.init()

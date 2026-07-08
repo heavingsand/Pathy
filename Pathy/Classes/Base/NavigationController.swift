@@ -8,6 +8,11 @@ class NavigationController: UINavigationController,
 
         configNavUI()
         interactivePopGestureRecognizer?.delegate = self
+        if #available(iOS 26.0, *) {
+            // iOS 26 新增内容区横滑返回手势，同样接管 delegate，
+            // 让 isShieldGestureBack 等判断对两条手势一致生效
+            interactiveContentPopGestureRecognizer?.delegate = self
+        }
         delegate = self
     }
 
@@ -20,6 +25,9 @@ class NavigationController: UINavigationController,
         // 这里在每次转场后恢复 isEnabled；手势能否真正触发仍由
         // gestureRecognizerShouldBegin 决定（根控制器、isShieldGestureBack 等）。
         interactivePopGestureRecognizer?.isEnabled = true
+        if #available(iOS 26.0, *) {
+            interactiveContentPopGestureRecognizer?.isEnabled = true
+        }
     }
 
     override var prefersStatusBarHidden: Bool {
@@ -37,7 +45,12 @@ class NavigationController: UINavigationController,
     // MARK: - UIGestureRecognizerDelegate
 
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-        if gestureRecognizer == interactivePopGestureRecognizer {
+        var isPopGesture = gestureRecognizer == interactivePopGestureRecognizer
+        if #available(iOS 26.0, *) {
+            isPopGesture = isPopGesture
+                || gestureRecognizer == interactiveContentPopGestureRecognizer
+        }
+        if isPopGesture {
             if viewControllers.count < 2 || visibleViewController == viewControllers.first {
                 return false
             }
@@ -173,7 +186,7 @@ extension UIViewController: UIViewControllerReturnProtocol {
 						return objc_getAssociatedObject(self, &UIViewController.budShieldGesturKey) as? Bool ?? false
 				}
 				set {
-						objc_setAssociatedObject(self, &UIViewController.budShieldGesturKey, newValue, .OBJC_ASSOCIATION_ASSIGN)
+						objc_setAssociatedObject(self, &UIViewController.budShieldGesturKey, newValue, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
 				}
 		}
 }

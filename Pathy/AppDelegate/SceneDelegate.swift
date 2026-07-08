@@ -6,6 +6,8 @@
 //
 
 import UIKit
+import Defaults
+
 class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     var window: UIWindow?
@@ -80,7 +82,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     // MARK: - Private Method
     
 		/// 将 Universal Link `https://***.com/link/<host>/<path>?<query>`
-		/// 转成内部 scheme `vocacn://<host>/<path>?<query>` 给 BUDRouter 处理。
+		/// 转成内部 scheme `pathy://<host>/<path>?<query>` 给 BUDRouter 处理。
 		private static func deepLinkURL(from activity: NSUserActivity) -> URL? {
 			guard activity.activityType == NSUserActivityTypeBrowsingWeb,
 						let webURL = activity.webpageURL,
