@@ -190,8 +190,9 @@ final class MapViewModel: ObservableObject {
 
         // 按用户选择的载具类型调校定位参数（记录点间距/精度阈值/速度平滑）
         #if DEBUG
-        // DEBUG 固定步行档，便于步行实测（正式载具只有 Car/Motorbike，门槛按驾驶调校会导致步行距离/速度一直为 0）
-        locationManager.setActivityType(.walking)
+        // DEBUG：优先用设置页调试项覆盖的活动类型（如步行实测选 walking），未覆盖则跟随用户设置
+        let debugOverride = Defaults[.debugActivityTypeOverride].flatMap(ActivityType.init(rawValue:))
+        locationManager.setActivityType(debugOverride ?? Defaults[.user]?.vehicleType?.activityType ?? .driving)
         #else
         locationManager.setActivityType(Defaults[.user]?.vehicleType?.activityType ?? .driving)
         #endif
@@ -334,6 +335,28 @@ extension VehicleType {
         switch self {
         case .car:       return .driving
         case .motorbike: return .driving
+        }
+    }
+}
+
+// MARK: - 活动类型调试覆盖
+
+nonisolated extension Defaults.Keys {
+
+    /// DEBUG：录制活动类型覆盖（存 ActivityType.rawValue；nil = 跟随用户设置的载具类型）
+    static let debugActivityTypeOverride = Key<Int?>.init("debugActivityTypeOverride")
+}
+
+extension ActivityType {
+
+    /// 显示名（设置页调试项使用）
+    var displayName: String {
+        switch self {
+        case .walking:  return "Walking"
+        case .running:  return "Running"
+        case .cycling:  return "Cycling"
+        case .driving:  return "Driving"
+        case .other:    return "Other"
         }
     }
 }

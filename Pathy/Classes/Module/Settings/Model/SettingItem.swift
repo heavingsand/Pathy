@@ -1,3 +1,4 @@
+import Defaults
 import UIKit
 
 nonisolated struct SettingItem: Hashable, Sendable {
@@ -106,13 +107,23 @@ extension SettingItem {
 	}
 	
 	static var debug: [SettingItem] {
-		[
+		// 当前录制活动类型覆盖值（nil = 跟随用户设置的载具类型）
+		let activityTypeDesc = Defaults[.debugActivityTypeOverride]
+			.flatMap(ActivityType.init(rawValue:))?.displayName ?? "跟随用户设置"
+		return [
 			SettingItem.init(
 				type: .copyUID,
 				image: .settingsPrivacyPolicy,
 				title: "复制用户id",
-				cornerRadii: .init(top: 8, bottom: 8),
+				cornerRadii: .init(top: 8, bottom: 0),
 				showTopLine: false
+			),
+			SettingItem.init(
+				type: .debugActivityType,
+				image: .settingsPrivacyPolicy,
+				title: "定位活动类型",
+				cornerRadii: .init(top: 0, bottom: 8),
+				desc: activityTypeDesc
 			),
 		]
 	}

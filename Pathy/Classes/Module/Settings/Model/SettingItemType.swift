@@ -8,5 +8,6 @@ nonisolated enum SettingItemType: Hashable, Sendable {
 	
 	// === DEBUG类型 ==
 	case copyUID
+	case debugActivityType
 		// === DEBUG类型 ==
 }

@@ -298,7 +298,54 @@ extension SettingsViewController {
 		 case .copyUID:
 //			 copyUID()
 			 break
+		 case .debugActivityType:
+			 #if DEBUG
+			 presentDebugActivityTypePicker()
+			 #else
+			 break
+			 #endif
 		 // == DEBUG ==
 		 }
 	 }
  }
+
+// MARK: - Debug
+
+#if DEBUG
+extension SettingsViewController {
+
+	/// 选择录制活动类型覆盖（nil = 跟随用户设置的载具类型映射）
+	private func presentDebugActivityTypePicker() {
+		let current = Defaults[.debugActivityTypeOverride]
+		let alert = UIAlertController(
+			title: "定位活动类型",
+			message: "覆盖录制时的 ActivityType；跟随用户设置时按载具映射（Car/Motorbike → Driving）",
+			preferredStyle: .actionSheet
+		)
+		alert.addAction(
+			UIAlertAction(
+				title: (current == nil ? "✓ " : "") + "跟随用户设置",
+				style: .default
+			) { [weak self] _ in
+				Defaults[.debugActivityTypeOverride] = nil
+				self?.applySnapshot()
+			}
+		)
+		let types: [ActivityType] = [.walking, .running, .cycling, .driving, .other]
+		for type in types {
+			alert.addAction(
+				UIAlertAction(
+					title: (current == type.rawValue ? "✓ " : "") + type.displayName,
+					style: .default
+				) { [weak self] _ in
+					Defaults[.debugActivityTypeOverride] = type.rawValue
+					self?.applySnapshot()
+				}
+			)
+		}
+		alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+		alert.popoverPresentationController?.sourceView = view
+		present(alert, animated: true)
+	}
+}
+#endif
