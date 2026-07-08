@@ -296,8 +296,11 @@ extension SettingsViewController {
 			 
 				 // == DEBUG ==
 		 case .copyUID:
-//			 copyUID()
+			 #if DEBUG
+			 copyUID()
+			 #else
 			 break
+			 #endif
 		 case .debugActivityType:
 			 #if DEBUG
 			 presentDebugActivityTypePicker()
@@ -313,6 +316,16 @@ extension SettingsViewController {
 
 #if DEBUG
 extension SettingsViewController {
+
+	/// 复制当前用户 id 到剪贴板
+	private func copyUID() {
+		guard let uid = Defaults[.user]?.id, !uid.isEmpty else {
+			HUD.showMessage("未登录，无用户 id")
+			return
+		}
+		UIPasteboard.general.string = uid
+		HUD.showMessage("已复制：\(uid)")
+	}
 
 	/// 选择录制活动类型覆盖（nil = 跟随用户设置的载具类型映射）
 	private func presentDebugActivityTypePicker() {
