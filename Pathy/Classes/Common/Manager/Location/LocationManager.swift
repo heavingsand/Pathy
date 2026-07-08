@@ -140,10 +140,7 @@ final class LocationManager: NSObject, ObservableObject {
     
     /// 是否暂停中
     private var isPaused: Bool = false
-    
-    /// 是否正在更新位置（非追踪模式）
-    private var isUpdatingLocation: Bool = false
-    
+
     /// 位置历史队列（用于计算平滑速度）
     private var locationHistory: [CLLocation] = []
     
@@ -168,11 +165,7 @@ final class LocationManager: NSObject, ObservableObject {
         super.init()
         setupLocationManager()
         updateAuthorizationStatus()
-        
-        // 如果已有权限，立即开始获取位置
-        if authorizationStatus.isAuthorized {
-            startUpdatingCurrentLocation()
-        }
+        // 初始化不启动定位：单次定位由页面按需请求，持续定位仅在记录期间开启
     }
     
     // MARK: - Setup
@@ -181,7 +174,8 @@ final class LocationManager: NSObject, ObservableObject {
         locationManager.delegate = self
         locationManager.desiredAccuracy = kCLLocationAccuracyBestForNavigation
         locationManager.distanceFilter = kCLDistanceFilterNone // 接收所有位置更新，在代码中过滤
-        locationManager.allowsBackgroundLocationUpdates = true // 开启后台定位
+        // 后台定位仅在记录期间开启（见 startTracking/stopTracking），非记录状态退后台即停止定位
+        locationManager.allowsBackgroundLocationUpdates = false
         locationManager.showsBackgroundLocationIndicator = true // 后台定位时显示蓝色状态栏指示器
         locationManager.pausesLocationUpdatesAutomatically = false
         locationManager.activityType = .otherNavigation // 使用导航活动类型以获得更好的位置更新
@@ -242,29 +236,18 @@ final class LocationManager: NSObject, ObservableObject {
     
     // MARK: - Public Methods - 位置更新
     
-    /// 开始更新当前位置（非追踪模式，仅用于获取当前位置）
-    func startUpdatingCurrentLocation() {
+    /// 请求一次当前位置（非追踪场景使用，取到一次后定位即停止，结果经 $currentLocation 发布）
+    func requestCurrentLocation() {
         guard authorizationStatus.isAuthorized else {
-            BUDLog("Location not authorized, cannot update location")
+            BUDLog("Location not authorized, cannot request location")
             return
         }
-        
-        // 如果正在追踪，不需要额外开启
+
+        // 追踪中持续定位已开启，无需单次请求
         guard !isTracking else { return }
-        
-        isUpdatingLocation = true
-        locationManager.startUpdatingLocation()
-        BUDLog("Started updating current location")
-    }
-    
-    /// 停止更新当前位置
-    func stopUpdatingCurrentLocation() {
-        // 如果正在追踪，不要停止
-        guard !isTracking else { return }
-        
-        isUpdatingLocation = false
-        locationManager.stopUpdatingLocation()
-        BUDLog("Stopped updating current location")
+
+        locationManager.requestLocation()
+        BUDLog("Requested single location fix")
     }
     
     // MARK: - Public Methods - 追踪相关
@@ -284,7 +267,9 @@ final class LocationManager: NSObject, ObservableObject {
         trackingStartTime = Date()
         invalidLocationCount = 0
         dynamicAccuracyThreshold = activityType.accuracyThreshold
-        
+
+        // 仅记录期间允许后台持续定位
+        locationManager.allowsBackgroundLocationUpdates = true
         locationManager.startUpdatingLocation()
         BUDLog("Location tracking started with activity type: \(activityType)")
     }
@@ -322,6 +307,8 @@ final class LocationManager: NSObject, ObservableObject {
         isTracking = false
         isPaused = false
         locationManager.stopUpdatingLocation()
+        // 记录结束，关闭后台定位
+        locationManager.allowsBackgroundLocationUpdates = false
         
         // 移除空的轨迹段
         trackSegments = trackSegments.filter { !$0.isEmpty }
@@ -361,17 +348,6 @@ final class LocationManager: NSObject, ObservableObject {
         return totalDistance / duration
     }
     
-    // MARK: - 单次定位
-    
-    /// 请求单次定位
-    func requestSingleLocation(completion: @escaping (CLLocation?) -> Void) {
-        guard authorizationStatus.isAuthorized else {
-            completion(nil)
-            return
-        }
-        
-        locationManager.requestLocation()
-    }
 }
 
 // MARK: - CLLocationManagerDelegate
@@ -383,15 +359,10 @@ extension LocationManager: CLLocationManagerDelegate {
         updateAuthorizationStatus()
         BUDLog("Location authorization changed: \(authorizationStatus)")
         
-        // 权限变更后，如果已授权则开始获取位置
-        if authorizationStatus.isAuthorized {
-            startUpdatingCurrentLocation()
-            
-            // 如果是从未授权变为已授权，立即请求一次位置
-            if !previousStatus.isAuthorized {
-                BUDLog("Authorization granted, requesting immediate location")
-                locationManager.requestLocation()
-            }
+        // 首次授权后请求一次位置（持续定位仅在记录期间开启，见 startTracking）
+        if authorizationStatus.isAuthorized, !previousStatus.isAuthorized {
+            BUDLog("Authorization granted, requesting immediate location")
+            locationManager.requestLocation()
         }
     }
     

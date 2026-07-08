@@ -169,9 +169,9 @@ final class MapViewModel: ObservableObject {
         locationManager.openSettings()
     }
 
-    /// 请求一次当前位置更新（App 回前台等场景，避免 VC 直接依赖 LocationManager）
-    func startUpdatingCurrentLocation() {
-        locationManager.startUpdatingCurrentLocation()
+    /// 请求一次当前位置（进入页面/回前台等场景，避免 VC 直接依赖 LocationManager）
+    func requestCurrentLocation() {
+        locationManager.requestCurrentLocation()
     }
     
     // MARK: - Public Methods - 追踪控制

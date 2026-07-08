@@ -36,6 +36,8 @@ final class MapViewController: BUDViewController {
 		setupBindings()
 		setupNotifications()
 		viewModel.requestLocationPermission()
+		// 已授权时取一次当前位置用于初始居中（首次授权的单次定位由 LocationManager 授权回调处理）
+		viewModel.requestCurrentLocation()
 	}
 
 	deinit {
@@ -211,9 +213,9 @@ final class MapViewController: BUDViewController {
 	@objc private func handleAppWillEnterForeground() {
 		BUDLog("App will enter foreground, checking location permission")
 
-		// 已有权限时请求位置更新并刷新地图显示
+		// 已有权限时请求一次位置并刷新地图显示
 		guard viewModel.locationState.isAvailable else { return }
-		viewModel.startUpdatingCurrentLocation()
+		viewModel.requestCurrentLocation()
 		mapView.refreshUserLocation()
 
 		// 如果当前有位置，居中到用户位置
