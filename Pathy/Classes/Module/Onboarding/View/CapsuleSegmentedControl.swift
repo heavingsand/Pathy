@@ -21,10 +21,16 @@ final class CapsuleSegmentedControl: UISegmentedControl {
 
 	// MARK: - Properties
 
+	/// selectionView 当前呈现的段索引，与 selectedSegmentIndex 解耦：
+	/// iOS 26 以下点击后系统会在发出 valueChanged 前同步布局，若布局直接读
+	/// selectedSegmentIndex 会提前把滑块吸到新位置，导致后续动画无 frame 变化
+	private var displayedSegmentIndex: Int = UISegmentedControl.noSegment
+
 	override var selectedSegmentIndex: Int {
 		get { super.selectedSegmentIndex }
 		set {
 			super.selectedSegmentIndex = newValue
+			displayedSegmentIndex = newValue
 			setNeedsLayout()
 		}
 	}
@@ -100,6 +106,9 @@ final class CapsuleSegmentedControl: UISegmentedControl {
 	// MARK: - Actions
 
 	@objc private func handleValueChanged() {
+		let target = super.selectedSegmentIndex
+		guard target != displayedSegmentIndex else { return }
+		displayedSegmentIndex = target
 		UIView.animate(
 			withDuration: 0.4,
 			delay: 0,
@@ -114,14 +123,14 @@ final class CapsuleSegmentedControl: UISegmentedControl {
 	// MARK: - Private
 
 	private func applySelectionFrame() {
-		guard numberOfSegments > 0, selectedSegmentIndex >= 0 else {
+		guard numberOfSegments > 0, displayedSegmentIndex >= 0 else {
 			selectionView.isHidden = true
 			return
 		}
 		selectionView.isHidden = false
 		let segmentWidth = bounds.width / CGFloat(numberOfSegments)
 		let segmentFrame = CGRect(
-			x: segmentWidth * CGFloat(selectedSegmentIndex),
+			x: segmentWidth * CGFloat(displayedSegmentIndex),
 			y: 0,
 			width: segmentWidth,
 			height: bounds.height
