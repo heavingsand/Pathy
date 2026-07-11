@@ -50,40 +50,44 @@ final class ActivityRecordingControlView: UIView {
         return view
     }()
 
-    private lazy var pausePill: ControlPillView = {
-        let view = ControlPillView()
-        view.configure(
+    private lazy var pauseButton: UIButton = {
+        makeControlButton(
             icon: UIImage(systemName: "pause.fill",
                           withConfiguration: UIImage.SymbolConfiguration(pointSize: 20, weight: .semibold)),
             title: "Pause",
-            style: .gradient
-        )
-        view.onTap = { [weak self] in self?.onPause?() }
-        return view
+            colors: [
+                UIColor(hexString: "#778EFE"),
+                UIColor(hexString: "#6665F1")
+            ]
+        ) { [weak self] in
+            self?.onPause?()
+        }
     }()
 
-    private lazy var resumePill: ControlPillView = {
-        let view = ControlPillView()
-        view.configure(
+    private lazy var resumeButton: UIButton = {
+        makeControlButton(
             icon: UIImage(systemName: "play.fill",
                           withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .semibold)),
             title: "Resume",
-            style: .gradient
-        )
-        view.onTap = { [weak self] in self?.onResume?() }
-        return view
+            colors: [
+                UIColor(hexString: "#778EFE"),
+                UIColor(hexString: "#6665F1")
+            ]
+        ) { [weak self] in
+            self?.onResume?()
+        }
     }()
 
-    private lazy var finishPill: ControlPillView = {
-        let view = ControlPillView()
-        view.configure(
+    private lazy var finishButton: UIButton = {
+        let backgroundColor = UIColor(hexString: "#3E3E3E")
+        return makeControlButton(
             icon: UIImage(named: "record_finish"),
             title: "Finish",
-            style: .solid(UIColor(hexString: "#3E3E3E")),
+            colors: [backgroundColor, backgroundColor],
             iconSize: 18
-        )
-        view.onTap = { [weak self] in self?.onStop?() }
-        return view
+        ) { [weak self] in
+            self?.onStop?()
+        }
     }()
 
     // MARK: - Layout
@@ -108,15 +112,15 @@ final class ActivityRecordingControlView: UIView {
         case .idle, .stopped:
             return startButton.frame(maxWidth: .infinity)
         case .tracking:
-            return pausePill.frame(maxWidth: .infinity)
-						.padding(.bottom, 12)
+            return pauseButton.resizable().frame(maxWidth: .infinity, minHeight: 50, maxHeight: 50)
+                .padding(.bottom, 12)
         case .paused:
             return HStack(spacing: 12) {
-                resumePill.frame(maxWidth: .infinity)
-                finishPill.frame(maxWidth: .infinity)
+                resumeButton.resizable().frame(maxWidth: .infinity, minHeight: 50, maxHeight: 50)
+                finishButton.resizable().frame(maxWidth: .infinity, minHeight: 50, maxHeight: 50)
             }
             .frame(maxWidth: .infinity)
-						.padding(.bottom, 12)
+            .padding(.bottom, 12)
         }
     }
 
@@ -135,10 +139,10 @@ final class ActivityRecordingControlView: UIView {
     // MARK: - Sizing
 
     override var intrinsicContentSize: CGSize {
-			return sizeThatFits(CGSize(
-				width: CGFloat.greatestFiniteMagnitude,
-				height: CGFloat.greatestFiniteMagnitude
-			))
+        return sizeThatFits(CGSize(
+            width: CGFloat.greatestFiniteMagnitude,
+            height: CGFloat.greatestFiniteMagnitude
+        ))
     }
 
     override func safeAreaInsetsDidChange() {
@@ -164,6 +168,63 @@ final class ActivityRecordingControlView: UIView {
         setNeedsLayout()
         invalidateIntrinsicContentSize()
     }
+
+    private func makeControlButton(
+        icon: UIImage?,
+        title: String,
+        colors: [UIColor],
+        iconSize: CGFloat? = nil,
+        action: @escaping () -> Void
+    ) -> UIButton {
+        let backgroundView = DiagonalGradientView()
+        backgroundView.setColors(colors)
+
+            let button = UIButton.bud.create(using: .glass().normal { style in
+                style.image = resizedControlImage(icon, size: iconSize)?
+                    .withTintColor(.white, renderingMode: .alwaysOriginal)
+            style.title = title
+            style.font = .bud.dmSansSemiBold(size: 14)
+            style.textColor = .white
+            style.spacing = 8
+            style.cornerStyle = .capsule
+            style.contentInsets = .zero
+            style.customBackgroundView = backgroundView
+        })
+        button.accessibilityLabel = title
+        button.bud.addAction { _ in action() }
+				button.bud.addAction(for: .touchDown) { $0.bud.makeImpactHapticEffect() }
+        return button
+    }
+
+    private func resizedControlImage(_ image: UIImage?, size: CGFloat?) -> UIImage? {
+        guard let image, let size, image.size.width > 0, image.size.height > 0 else {
+            return image
+        }
+
+        let targetSize = CGSize(width: size, height: size)
+        return UIGraphicsImageRenderer(size: targetSize).image { _ in
+            let scale = min(size / image.size.width, size / image.size.height)
+            let drawingSize = CGSize(
+                width: image.size.width * scale,
+                height: image.size.height * scale
+            )
+            image.draw(
+                in: CGRect(
+                    x: (size - drawingSize.width) / 2,
+                    y: (size - drawingSize.height) / 2,
+                    width: drawingSize.width,
+                    height: drawingSize.height
+                )
+            )
+        }
+    }
+
+    private func animateControlForeground(_ button: UIButton, alpha: CGFloat) {
+        UIView.animate(withDuration: 0.15) {
+            button.imageView?.alpha = alpha
+            button.titleLabel?.alpha = alpha
+        }
+    }
 }
 
 // MARK: - DiagonalGradientView
@@ -171,21 +232,12 @@ final class ActivityRecordingControlView: UIView {
 /// 对角渐变背景视图（左上 → 右下）
 final class DiagonalGradientView: UIView {
 
-    /// 圆角（应用到渐变层）
-    var cornerRadius: CGFloat = 0 {
-        didSet { setNeedsLayout() }
-    }
-
     private let gradientLayer = CAGradientLayer()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         gradientLayer.startPoint = CGPoint(x: 0, y: 0)
         gradientLayer.endPoint = CGPoint(x: 1, y: 1)
-        gradientLayer.colors = [
-            UIColor(hexString: "#778EFE").cgColor,
-            UIColor(hexString: "#6665F1").cgColor
-        ]
         layer.addSublayer(gradientLayer)
     }
 
@@ -193,102 +245,14 @@ final class DiagonalGradientView: UIView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    /// 设置渐变颜色（纯色按钮传入两个相同颜色）
-    func setColors(_ colors: [UIColor]) {
-        gradientLayer.colors = colors.map { $0.cgColor }
-    }
-
     override func layoutSubviews() {
         super.layoutSubviews()
         gradientLayer.frame = bounds
-        gradientLayer.cornerRadius = cornerRadius
-        gradientLayer.masksToBounds = true
-    }
-}
-
-// MARK: - ControlPillView
-
-/// 胶囊按钮（图标 + 文字），背景支持渐变或纯色
-@QuickLayout
-final class ControlPillView: UIView {
-
-    enum Style {
-        case gradient
-        case solid(UIColor)
+        gradientLayer.cornerRadius = bounds.height / 2
     }
 
-    var onTap: (() -> Void)?
-
-    private var iconSize: CGFloat?
-
-    private lazy var iconView: UIImageView = {
-        let imageView = UIImageView()
-        imageView.contentMode = .scaleAspectFit
-        imageView.tintColor = .white
-        return imageView
-    }()
-
-    private lazy var titleLabel: UILabel = {
-        let label = UILabel()
-        label.font = .bud.dmSansSemiBold(size: 14)
-        label.textColor = .white
-        label.textAlignment = .center
-        return label
-    }()
-
-    private lazy var backgroundGradientView: DiagonalGradientView = {
-        let view = DiagonalGradientView()
-        view.cornerRadius = 25
-        return view
-    }()
-
-    private lazy var pillButton: UIButton = {
-        let button = UIButton.bud.create(using: .prominentGlass().normal({ style in
-            style.cornerStyle = .capsule
-            // 原渐变/纯色背景原样保留（配色在 configure 中设置），玻璃只提供按压反馈
-            style.customBackgroundView = self.backgroundGradientView
-        }))
-        button.bud.addAction { [weak self] _ in
-            self?.onTap?()
-        }
-        return button
-    }()
-
-    var body: Layout {
-        HStack(spacing: 8) {
-            if let iconSize {
-                iconView.resizable().frame(width: iconSize, height: iconSize)
-            } else {
-                iconView
-            }
-            titleLabel
-        }
-        .frame(maxWidth: .infinity, minHeight: 50, maxHeight: 50, alignment: .center)
-        .background { pillButton.resizable() }
-    }
-
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    func configure(icon: UIImage?, title: String, style: Style, iconSize: CGFloat? = nil) {
-        iconView.image = icon?.withRenderingMode(.alwaysTemplate)
-        titleLabel.text = title
-        self.iconSize = iconSize
-        switch style {
-        case .gradient:
-            backgroundGradientView.setColors([
-                UIColor(hexString: "#778EFE"),
-                UIColor(hexString: "#6665F1")
-            ])
-        case .solid(let color):
-            backgroundGradientView.setColors([color, color])
-        }
-        setNeedsLayout()
+    func setColors(_ colors: [UIColor]) {
+        gradientLayer.colors = colors.map(\.cgColor)
     }
 }
 
@@ -308,7 +272,8 @@ final class StartButtonView: UIView {
     private lazy var startButton: UIButton = {
         let button = UIButton.bud.create(using: .prominentGlass().normal({ style in
             style.image = UIImage(systemName: "play.fill",
-                                  withConfiguration: UIImage.SymbolConfiguration(pointSize: 28, weight: .semibold))
+                                  withConfiguration: UIImage.SymbolConfiguration(pointSize: 28, weight: .semibold))?
+                .withTintColor(.white, renderingMode: .alwaysOriginal)
             style.cornerStyle = .capsule
             // 复刻原 iconView.offset(x: 2) 的光学居中：leading 4 使内容中心右移 2pt
             style.contentInsets = .init(top: 0, leading: 4, bottom: 0, trailing: 0)

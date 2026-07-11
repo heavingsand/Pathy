@@ -156,7 +156,7 @@ final class TrackingMapView: UIView {
     mapView.ornaments.options.compass.visibility = .hidden
     mapView.ornaments.options.logo.margins = CGPoint(x: 8, y: 8)
     mapView.ornaments.options.attributionButton.margins = CGPoint(x: 8, y: 8)
-    mapView.location.options.puckType = nil
+    disableDefaultLocationPuck()
 
     addSubview(mapView)
     mapView.snp.makeConstraints { make in
@@ -166,6 +166,7 @@ final class TrackingMapView: UIView {
     mapView.mapboxMap.onMapLoaded.observeNext { [weak self] _ in
       guard let self else { return }
       isMapLoaded = true
+      disableDefaultLocationPuck()
       setupMapStyle()
       updateRouteLayers()
       updateMarkerLayers()
@@ -178,6 +179,14 @@ final class TrackingMapView: UIView {
 
       onMapLoaded?()
     }.store(in: &cancellables)
+  }
+
+  private func disableDefaultLocationPuck() {
+    mapView.location.options = LocationOptions(
+      puckType: nil,
+      puckBearing: .heading,
+      puckBearingEnabled: false
+    )
   }
 
   private var cancellables = Set<AnyCancellable>()

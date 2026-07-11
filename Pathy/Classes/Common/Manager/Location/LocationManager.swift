@@ -498,11 +498,6 @@ extension LocationManager: CLLocationManagerDelegate {
     private func startCurrentLocationUpdatesIfPossible() {
         updateAuthorizationStatus()
 
-        guard CLLocationManager.locationServicesEnabled() else {
-            BUDLog("Location services are disabled")
-            return
-        }
-
         guard authorizationStatus.isAuthorized else {
             BUDLog("Location not authorized, cannot update location")
             return
@@ -542,7 +537,6 @@ extension LocationManager: CLLocationManagerDelegate {
             "Location manager error: domain=\(locationError.domain), "
                 + "code=\(locationError.code), "
                 + "authorization=\(locationManager.authorizationStatus.rawValue), "
-                + "servicesEnabled=\(CLLocationManager.locationServicesEnabled()), "
                 + "description=\(locationError.localizedDescription)"
         )
     }
