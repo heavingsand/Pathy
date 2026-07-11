@@ -27,6 +27,9 @@ final class MapViewController: BUDViewController {
 	/// 上一次的定位状态（用于检测权限变化）
 	private var previousLocationState: LocationServiceState = .checking
 
+	/// 统计视图是否处于全屏模式（用户点击驱动，结束录制时强制复位）
+	private var isStatsExpanded = false
+
 	// MARK: - Life Cycle
 
 	override func viewDidLoad() {
@@ -42,12 +45,23 @@ final class MapViewController: BUDViewController {
 		super.viewWillAppear(animated)
 		// 录制页可见期间开启定位（未授权时内部忽略，授权后由 locationState 回调补启动）
 		viewModel.startUpdatingCurrentLocation()
+		// super 会把 navBarContainer 提到最前，缩小按钮需在其上才能收到点击
+		view.bringSubviewToFront(collapseButton)
 	}
 
 	override func viewDidDisappear(_ animated: Bool) {
 		super.viewDidDisappear(animated)
 		// 离开录制页（进保存页/其他页面）停止定位；追踪中由 LocationManager 内部忽略
 		viewModel.stopUpdatingCurrentLocation()
+	}
+
+	override func viewDidLayoutSubviews() {
+		super.viewDidLayoutSubviews()
+		// 底部被 statsView/controlView 遮挡，居中目标应落在可视区域（屏幕顶 → statsView 顶边）中心；
+		// 仅 compact 模式下更新（expanded 时 statsView 全屏、地图已隐藏，保留上次值）
+		guard !isStatsExpanded else { return }
+		let occludedHeight = view.bounds.height - statsView.frame.minY
+		mapView.cameraPadding = UIEdgeInsets(top: 0, left: 0, bottom: max(0, occludedHeight), right: 0)
 	}
 
 	deinit {
@@ -77,6 +91,15 @@ final class MapViewController: BUDViewController {
 			make.bottom.equalTo(controlView.snp.top).offset(-15)
 		}
 
+		// 全屏模式右上角的缩小按钮（最后添加，z 序最高，盖住全屏 statsView）
+		view.addSubview(collapseButton)
+		collapseButton.snp.makeConstraints { make in
+			// 44 触点 + 30pt 图标居中 → 视觉距安全区顶 7 / 距右 15
+			make.top.equalTo(view.safeAreaLayoutGuide.snp.top)
+			make.trailing.equalToSuperview().offset(-8)
+			make.width.height.equalTo(44)
+		}
+
 		setupNavBarItems()
 	}
 
@@ -95,21 +118,18 @@ final class MapViewController: BUDViewController {
 		#endif
 	}
 
-	/// 开始/结束记录时更新两视图布局（数据视图放大全屏、控制视图高度自适应）
-	private func updateRecordingLayout(for state: TrackingState) {
-		let isTracking = state.isActive
-		#if DEBUG
-		// 隐藏/显示导航按钮（追踪时隐藏返回与定位按钮）
-		navBar.setBackButtonHidden(isTracking)
-		navBar.setRightItemHidden(isTracking)
-		#endif
+	/// 按 isStatsExpanded 切换统计视图 compact/expanded 布局（0.3s 动画）
+	private func updateStatsLayout() {
+		let expanded = isStatsExpanded
 		UIView.animate(withDuration: 0.3) {
-			// 追踪时隐藏地图，显示全屏统计
-			self.mapView.alpha = isTracking ? 0 : 1
+			// 仅全屏模式隐藏地图，compact 录制中地图保持可见
+			self.mapView.alpha = expanded ? 0 : 1
+			// alpha 归零后按钮不响应触摸，无需切 isHidden
+			self.collapseButton.alpha = expanded ? 1 : 0
 			// 数据视图：紧凑卡片 ↔ 全屏；控制视图高度由 intrinsicContentSize 自适应
-			self.statsView.mode = isTracking ? .expanded : .compact
+			self.statsView.mode = expanded ? .expanded : .compact
 			self.statsView.snp.remakeConstraints { make in
-				if isTracking {
+				if expanded {
 					make.top.leading.trailing.equalToSuperview()
 					make.bottom.equalTo(self.controlView.snp.top)
 				} else {
@@ -151,10 +171,24 @@ final class MapViewController: BUDViewController {
 			.receive(on: DispatchQueue.main)
 			.sink { [weak self] state in
 				guard let self = self else { return }
-				self.controlView.state = state
 				// 追踪/暂停中屏蔽侧滑返回，防止误退丢失记录
 				self.isShieldGestureBack = state.isActive
-				self.updateRecordingLayout(for: state)
+				#if DEBUG
+				// 录制中隐藏返回与定位按钮（与展开与否无关）
+				self.navBar.setBackButtonHidden(state.isActive)
+				self.navBar.setRightItemHidden(state.isActive)
+				#endif
+				// 结束/重置录制时强制回 compact
+				if !state.isActive {
+					self.isStatsExpanded = false
+				}
+				// 布局刷新放进动画块，QuickLayout 会对增删的子视图（底部按钮、暂停灰条、放大按钮）自动淡入淡出
+				UIView.animate(withDuration: 0.3) {
+					self.controlView.state = state
+					self.statsView.trackingState = state
+					self.view.layoutIfNeeded()
+				}
+				self.updateStatsLayout()
 			}
 			.store(in: &cancellables)
 
@@ -197,6 +231,15 @@ final class MapViewController: BUDViewController {
 			.sink { [weak self] location in
 				guard let location = location else { return }
 				self?.handleLocationUpdate(location)
+			}
+			.store(in: &cancellables)
+
+		// 监听用户朝向变化
+		viewModel.$currentHeading
+			.compactMap { $0 }
+			.receive(on: DispatchQueue.main)
+			.sink { [weak self] heading in
+				self?.mapView.updateUserHeading(heading)
 			}
 			.store(in: &cancellables)
 
@@ -261,6 +304,17 @@ final class MapViewController: BUDViewController {
 		}
 	}
 
+	@objc private func handleCollapseTapped() {
+		setStatsExpanded(false)
+	}
+
+	/// 切换统计视图全屏/紧凑模式
+	private func setStatsExpanded(_ expanded: Bool) {
+		guard isStatsExpanded != expanded else { return }
+		isStatsExpanded = expanded
+		updateStatsLayout()
+	}
+
 	private func handleStart() {
 		viewModel.startTracking()
 
@@ -292,6 +346,9 @@ final class MapViewController: BUDViewController {
 	// MARK: - Private Methods
 
 	private func handleLocationUpdate(_ location: CLLocation) {
+		// 每次位置更新驱动定位标注（首次创建，之后移动）
+		mapView.updateUserLocation(location.coordinate)
+
 		// 如果正在追踪，添加点到地图
 		if viewModel.trackingState == .tracking {
 			mapView.appendPoint(location.coordinate)
@@ -307,6 +364,11 @@ final class MapViewController: BUDViewController {
 	/// 地图加载完成后的处理
 	private func handleMapLoaded() {
 		BUDLog("Map loaded")
+
+		// 已有缓存位置时立即创建定位标注（不等下一次定位更新）
+		if let location = viewModel.currentLocation {
+			mapView.updateUserLocation(location.coordinate)
+		}
 
 		// 如果还没有居中过，且有当前位置，则居中到当前位置
 		if !hasInitialLocationCentered, let location = viewModel.currentLocation {
@@ -377,7 +439,17 @@ final class MapViewController: BUDViewController {
 		view.tripName = viewModel.tripName
 		view.useMiles = viewModel.useMiles
 		view.onOpenSettings = { [weak self] in self?.viewModel.openSettings() }
+		view.onExpand = { [weak self] in self?.setStatsExpanded(true) }
 		return view
+	}()
+
+	/// 全屏模式右上角的缩小按钮（compact 下隐藏）
+	private lazy var collapseButton: UIButton = {
+		let button = UIButton(type: .custom)
+		button.setImage(UIImage(named: "record-compact"), for: .normal)
+		button.alpha = 0
+		button.addTarget(self, action: #selector(handleCollapseTapped), for: .touchUpInside)
+		return button
 	}()
 
 	/// 控制视图（底部）

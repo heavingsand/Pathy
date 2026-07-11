@@ -52,8 +52,8 @@ enum LocationServiceState {
 
 /// 活动记录数据视图（UIKit + QuickLayout）
 ///
-/// - `.compact`：idle 时的悬浮白色圆角小卡（行程名 + 时间/距离/速度三项）。
-/// - `.expanded`：开始记录后放大占满全屏的大号统计（时长/距离/速度纵向排列）。
+/// - `.compact`：悬浮白色圆角小卡（行程名 + 时间/距离/速度三项），右上角放大按钮，暂停时顶部覆盖 "Stopped" 灰条。
+/// - `.expanded`：占满全屏的大号统计（时长/距离/速度纵向排列），由用户点击放大按钮进入。
 @QuickLayout
 final class ActivityRecordingStatsView: UIView {
 
@@ -100,8 +100,16 @@ final class ActivityRecordingStatsView: UIView {
         didSet { refresh() }
     }
 
+    /// 追踪状态（驱动暂停灰条显隐）
+    var trackingState: TrackingState = .idle {
+        didSet { setNeedsLayout() }
+    }
+
     /// 打开设置回调（定位权限被拒绝时点击标题触发）
     var onOpenSettings: (() -> Void)?
+
+    /// 点击放大按钮回调
+    var onExpand: (() -> Void)?
 
     // MARK: - Compact Subviews
 
@@ -128,6 +136,23 @@ final class ActivityRecordingStatsView: UIView {
     private lazy var timeStat = MapStatItemView()
     private lazy var distanceStat = MapStatItemView()
     private lazy var speedStat = MapStatItemView()
+
+    private lazy var expandButton = UIButton(type: .custom).then {
+        $0.setImage(UIImage(named: "record-expand"), for: .normal)
+        $0.addTarget(self, action: #selector(handleExpandTapped), for: .touchUpInside)
+    }
+
+    /// 暂停灰条（背景 + 居中文本直接用 UILabel 充当）
+    private lazy var stoppedBar = UILabel().then {
+        $0.text = "Stopped"
+        $0.font = .bud.medium(size: 16)
+        $0.textColor = UIColor(hexString: "#1F2937")
+        $0.textAlignment = .center
+        $0.backgroundColor = UIColor(hexString: "#D9D9D9")
+        $0.layer.cornerRadius = 10
+        $0.layer.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
+        $0.layer.masksToBounds = true
+    }
 
     // MARK: - Expanded Subviews
 
@@ -184,6 +209,12 @@ final class ActivityRecordingStatsView: UIView {
         }
     }
 
+    /// 暂停灰条显隐（仅 compact 暂停态）
+    private var showsStoppedBar: Bool { trackingState == .paused }
+
+    /// 暂停灰条显隐（仅 compact 暂停态）
+		private var showsExpandButton: Bool { trackingState != .idle }
+
     /// 紧凑卡片布局
     private var compactLayout: Layout {
         VStack(spacing: 16) {
@@ -201,6 +232,17 @@ final class ActivityRecordingStatsView: UIView {
         }
         .padding(.horizontal, 24)
         .padding(.top, 15)
+        .overlay(alignment: .top) {
+            if showsStoppedBar {
+                stoppedBar.resizable().frame(maxWidth: .infinity, minHeight: 44, maxHeight: 44)
+            }
+        }
+        // 放大按钮 overlay 在灰条之后声明，z 序在灰条之上；44 触点 + 24pt 图标居中 → 视觉距顶/右各 10
+        .overlay(alignment: .topTrailing) {
+					if showsExpandButton {
+						expandButton.resizable().frame(width: 44, height: 44)
+					}
+        }
     }
 
     /// 全屏大号布局
@@ -283,6 +325,10 @@ final class ActivityRecordingStatsView: UIView {
 
     @objc private func handleOpenSettings() {
         onOpenSettings?()
+    }
+
+    @objc private func handleExpandTapped() {
+        onExpand?()
     }
 
     // MARK: - Formatted Values

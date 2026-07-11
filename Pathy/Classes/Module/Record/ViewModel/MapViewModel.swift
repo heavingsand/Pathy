@@ -35,6 +35,9 @@ final class MapViewModel: ObservableObject {
     
     /// 当前位置
     @Published private(set) var currentLocation: CLLocation?
+
+    /// 当前朝向（角度，正北为 0，顺时针增加）
+    @Published private(set) var currentHeading: CLLocationDirection?
     
     /// 轨迹段
     @Published private(set) var trackSegments: [[CLLocationCoordinate2D]] = []
@@ -116,6 +119,14 @@ final class MapViewModel: ObservableObject {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] location in
                 self?.currentLocation = location
+            }
+            .store(in: &cancellables)
+
+        // 监听设备朝向（罗盘优先，移动方向兜底）
+        locationManager.$currentHeading
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] heading in
+                self?.currentHeading = heading
             }
             .store(in: &cancellables)
         
@@ -365,4 +376,3 @@ extension ActivityType {
         }
     }
 }
-
