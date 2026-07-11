@@ -96,61 +96,96 @@ enum ActivityService {
 
 	// MARK: - Private
 
-	/// 编码完整定位数据为 JSON 字符串，并保留轨迹分段与点顺序。
+	/// 编码轨迹数据为 JSON 字符串，并保留轨迹分段与有效点顺序。
 	private static func encodeTrackDataJSON(
 		_ segments: [[CLLocation]]
 	) throws -> String {
-		let trackData = segments.map { segment in
-			segment.map(TrackPoint.init(location:))
+		let trackData: [[TrackPoint]] = segments.map { segment -> [TrackPoint] in
+			guard segment.count > 1 else {
+				return segment.map { TrackPoint(location: $0, speed: $0.speed) }
+			}
+
+			return segment.enumerated().compactMap { index, location -> TrackPoint? in
+				guard let speed = resolvedSpeed(
+					for: location,
+					at: index,
+					in: segment
+				) else {
+					return nil
+				}
+				return TrackPoint(location: location, speed: speed)
+			}
 		}
-		let data = try JSONEncoder().encode(trackData)
+		let sourcePointCount = segments.reduce(0) { $0 + $1.count }
+		let encodedPointCount = trackData.reduce(0) { $0 + $1.count }
+		let droppedPointCount = sourcePointCount - encodedPointCount
+		if droppedPointCount > 0 {
+			BUDLog("Dropped \(droppedPointCount) track points with invalid speed")
+		}
+
+		let encoder = JSONEncoder()
+		encoder.dateEncodingStrategy = .secondsSince1970
+		let data = try encoder.encode(trackData)
 		return String(decoding: data, as: UTF8.self)
 	}
 
 	private struct TrackPoint: Codable, Sendable {
-		let lat: CLLocationDegrees
-		let lng: CLLocationDegrees
-		let altitude: CLLocationDistance
-		let ellipsoidalAltitude: CLLocationDistance
-		let horizontalAccuracy: CLLocationAccuracy
-		let verticalAccuracy: CLLocationAccuracy
-		let course: CLLocationDirection
-		let courseAccuracy: CLLocationDirectionAccuracy
-		let speed: CLLocationSpeed
-		let speedAccuracy: CLLocationSpeedAccuracy
-		let timestamp: TimeInterval
-		let floor: Floor?
-		let sourceInformation: SourceInformation?
+		let latitude: Double
+		let longitude: Double
+		let timestamp: Date
+		let speed: Double
+		let altitude: Double
+		let horizontalAccuracy: Double
+		let verticalAccuracy: Double
 
-		init(location: CLLocation) {
-			lat = location.coordinate.latitude
-			lng = location.coordinate.longitude
+		init(location: CLLocation, speed: Double) {
+			latitude = location.coordinate.latitude
+			longitude = location.coordinate.longitude
+			timestamp = location.timestamp
+			self.speed = speed
 			altitude = location.altitude
-			ellipsoidalAltitude = location.ellipsoidalAltitude
 			horizontalAccuracy = location.horizontalAccuracy
 			verticalAccuracy = location.verticalAccuracy
-			course = location.course
-			courseAccuracy = location.courseAccuracy
-			speed = location.speed
-			speedAccuracy = location.speedAccuracy
-			timestamp = location.timestamp.timeIntervalSince1970
-			floor = location.floor.map { Floor(level: $0.level) }
-			sourceInformation = location.sourceInformation.map {
-				SourceInformation(
-					isSimulatedBySoftware: $0.isSimulatedBySoftware,
-					isProducedByAccessory: $0.isProducedByAccessory
-				)
-			}
 		}
 	}
 
-	private struct Floor: Codable, Sendable {
-		let level: Int
+	private static func resolvedSpeed(
+		for location: CLLocation,
+		at index: Int,
+		in segment: [CLLocation]
+	) -> Double? {
+		if isValidSpeed(location.speed) {
+			return location.speed
+		}
+
+		if index > segment.startIndex,
+			let speed = calculatedSpeed(from: segment[index - 1], to: location) {
+			return speed
+		}
+
+		let nextIndex = index + 1
+		if nextIndex < segment.endIndex {
+			return calculatedSpeed(from: location, to: segment[nextIndex])
+		}
+		return nil
 	}
 
-	private struct SourceInformation: Codable, Sendable {
-		let isSimulatedBySoftware: Bool
-		let isProducedByAccessory: Bool
+	private static func calculatedSpeed(
+		from startLocation: CLLocation,
+		to endLocation: CLLocation
+	) -> Double? {
+		let duration = endLocation.timestamp.timeIntervalSince(startLocation.timestamp)
+		guard duration.isFinite, duration > 0 else { return nil }
+
+		let distance = endLocation.distance(from: startLocation)
+		guard distance.isFinite, distance > 0 else { return nil }
+
+		let speed = distance / duration
+		return isValidSpeed(speed) ? speed : nil
+	}
+
+	private static func isValidSpeed(_ speed: Double) -> Bool {
+		speed.isFinite && speed > 0
 	}
 }
 

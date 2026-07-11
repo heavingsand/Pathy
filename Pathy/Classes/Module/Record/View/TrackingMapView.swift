@@ -39,15 +39,6 @@ struct TrackingMapConfig {
   )
 }
 
-// MARK: - 轨迹点模型
-
-/// 地图轨迹点
-struct TrackPoint {
-  let coordinate: CLLocationCoordinate2D
-  let timestamp: Date
-  let speed: Double
-}
-
 // MARK: - 地图视图
 
 /// 追踪地图视图 - 封装MapboxMaps，提供轨迹显示、渐变路线、起止点标记等功能
