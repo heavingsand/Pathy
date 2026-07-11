@@ -25,8 +25,6 @@ final class ActivityDetailViewController: BUDViewController {
 
 	/// 轨迹占可视区域的比例（与保存图片的 exportTrackFraction 一致）
 	private static let trackFraction: CGFloat = 0.6
-	/// minimal 档的相机边距
-	private static let minimalPadding = UIEdgeInsets(top: 100, left: 50, bottom: 100, right: 50)
 	/// minimal 档面板内容高度（标题 + 数据行，来自设计稿）
 	private static let minimalContentHeight: CGFloat = 124
 
@@ -242,13 +240,23 @@ final class ActivityDetailViewController: BUDViewController {
 		)
 	}
 
+	/// minimal 档相机边距：下边距以面板顶部为界（面板高度 + 100），非屏幕底部
+	private func minimalPadding() -> UIEdgeInsets {
+		UIEdgeInsets(
+			top: 100,
+			left: 50,
+			bottom: sheetView.metrics.minimal + 100,
+			right: 50
+		)
+	}
+
 	private func fitTrack(for detent: ActivityDetailSheetView.Detent, animated: Bool) {
 		let padding: UIEdgeInsets
 		switch detent {
 		case .compact:
 			padding = compactPadding()
 		case .minimal:
-			padding = Self.minimalPadding
+			padding = minimalPadding()
 		case .expand:
 			// 面板盖满地图，无需调整相机
 			return
