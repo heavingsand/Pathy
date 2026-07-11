@@ -41,10 +41,12 @@ enum ActivityService {
 				BUDLog("Failed to upload track image: \(error)")
 			}
 		}
+		// 服务端响应不再回传 activityDate，广播时用请求里的值本地补齐
+		let activityDate = Date().activityDayUnixSeconds
 		let req = ActivityCreateReq(
 			title: title,
 			notes: notes,
-			activityDate: Date().activityDayUnixSeconds,
+			activityDate: activityDate,
 			duration: duration,
 			distance: distance,
 			trackImageURL: trackImageURL,
@@ -54,7 +56,9 @@ enum ActivityService {
 		NotificationCenter.default.post(
 			name: .activityRecordsDidChange,
 			object: nil,
-			userInfo: [ActivityChange.userInfoKey: ActivityChange.created(activity)]
+			userInfo: [
+				ActivityChange.userInfoKey: ActivityChange.created(activity, activityDate: activityDate)
+			]
 		)
 		return activity
 	}
@@ -67,6 +71,11 @@ enum ActivityService {
 			object: nil,
 			userInfo: [ActivityChange.userInfoKey: ActivityChange.deleted(activityId: activityId)]
 		)
+	}
+
+	/// 按 activityId 拉取单条活动详情（含完整轨迹 trackDataJSON），仅能读取自己的活动
+	static func fetchActivity(activityId: String) async throws -> ActivityDetail {
+		try await ActivityAPI.detail(activityId: activityId).perform()
 	}
 
 	/// 按天拉取活动列表：成功写入 FileCache；网络失败降级读缓存，缓存也没有才抛错
@@ -92,6 +101,20 @@ enum ActivityService {
 				for: FileCacheKey.activityList(timestamp: day)
 			)
 		}
+	}
+
+	/// 解码 trackDataJSON 为轨迹分段（镜像编码端的 .secondsSince1970 策略）；
+	/// 解码失败返回空数组，由调用方做占位展示
+	static func decodeTrackDataJSON(_ json: String) -> [[TrackPoint]] {
+		let decoder = JSONDecoder()
+		decoder.dateDecodingStrategy = .secondsSince1970
+		guard let data = json.data(using: .utf8),
+			let segments = try? decoder.decode([[TrackPoint]].self, from: data)
+		else {
+			BUDLog("Failed to decode trackDataJSON")
+			return []
+		}
+		return segments
 	}
 
 	// MARK: - Private
@@ -135,26 +158,6 @@ enum ActivityService {
 		encoder.dateEncodingStrategy = .secondsSince1970
 		let data = try encoder.encode(trackData)
 		return String(decoding: data, as: UTF8.self)
-	}
-
-	private struct TrackPoint: Codable, Sendable {
-		let latitude: Double
-		let longitude: Double
-		let timestamp: Date
-		let speed: Double
-		let altitude: Double
-		let horizontalAccuracy: Double
-		let verticalAccuracy: Double
-
-		init(location: CLLocation, speed: Double) {
-			latitude = location.coordinate.latitude
-			longitude = location.coordinate.longitude
-			timestamp = location.timestamp
-			self.speed = speed
-			altitude = location.altitude
-			horizontalAccuracy = location.horizontalAccuracy
-			verticalAccuracy = location.verticalAccuracy
-		}
 	}
 
 	private static func resolvedSpeed(
@@ -209,8 +212,8 @@ enum ActivityChange {
 	/// userInfo 中携带 ActivityChange 的 key
 	static let userInfoKey = "change"
 
-	/// 新建成功（携带服务端返回的完整记录）
-	case created(Activity)
+	/// 新建成功（携带服务端返回的记录；activityDate 服务端不再回传，由创建请求本地补齐）
+	case created(Activity, activityDate: Int)
 	/// 删除成功
 	case deleted(activityId: String)
 }

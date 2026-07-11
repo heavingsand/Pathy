@@ -111,9 +111,9 @@ final class HomeViewModel {
     /// 按变更内容增量更新缓存（只影响变更所在的那一天）；载荷缺失时兜底清空全部
     private func apply(_ change: ActivityChange?) {
         switch change {
-        case .created(let activity):
+        case .created(let activity, let activityDate):
             // 该天已缓存才头插（服务端列表按创建时间倒序）；未缓存的天访问时会全量拉取
-            recordsCache[activity.activityDate]?
+            recordsCache[activityDate]?
                 .insert(ActivityRecordViewModel(from: activity), at: 0)
         case .deleted(let activityId):
             for (day, records) in recordsCache

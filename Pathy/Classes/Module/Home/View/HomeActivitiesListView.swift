@@ -357,7 +357,6 @@ struct ActivityRecordViewModel: Identifiable {
 	let duration: TimeInterval
 	let distance: Double
 	let trackImageURL: URL?
-	let createdAt: Date
 
 	/// 平均速度（米/秒），服务端不再下发，由距离/时长本地计算
 	var averageSpeed: Double {
@@ -411,8 +410,5 @@ struct ActivityRecordViewModel: Identifiable {
 		self.duration = activity.duration
 		self.distance = activity.distance
 		self.trackImageURL = URL(string: activity.trackImageURL)
-		self.createdAt = Date(
-			timeIntervalSince1970: TimeInterval(activity.createTime)
-		)
 	}
 }
