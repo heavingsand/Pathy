@@ -8,6 +8,7 @@
 import Foundation
 import Combine
 import CoreLocation
+import Defaults
 
 /// 地图页面的ViewModel - 管理追踪状态、统计数据
 final class MapViewModel: ObservableObject {
@@ -34,6 +35,9 @@ final class MapViewModel: ObservableObject {
     
     /// 当前位置
     @Published private(set) var currentLocation: CLLocation?
+
+    /// 当前朝向（角度，正北为 0，顺时针增加）
+    @Published private(set) var currentHeading: CLLocationDirection?
     
     /// 轨迹段
     @Published private(set) var trackSegments: [[CLLocationCoordinate2D]] = []
@@ -46,7 +50,7 @@ final class MapViewModel: ObservableObject {
     }
     
     /// 是否使用英里
-    let useMiles: Bool = true
+	private(set) lazy var useMiles: Bool = Defaults[.user]?.speedUnit != .kmh
     
     /// 当前活动类型
     var activityType: ActivityType {
@@ -117,6 +121,14 @@ final class MapViewModel: ObservableObject {
                 self?.currentLocation = location
             }
             .store(in: &cancellables)
+
+        // 监听设备朝向（罗盘优先，移动方向兜底）
+        locationManager.$currentHeading
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] heading in
+                self?.currentHeading = heading
+            }
+            .store(in: &cancellables)
         
         // 监听追踪距离变化
         locationManager.$totalDistance
@@ -167,6 +179,16 @@ final class MapViewModel: ObservableObject {
     func openSettings() {
         locationManager.openSettings()
     }
+
+    /// 开始更新当前位置（录制页可见期间调用，避免 VC 直接依赖 LocationManager）
+    func startUpdatingCurrentLocation() {
+        locationManager.startUpdatingCurrentLocation()
+    }
+
+    /// 停止更新当前位置（离开录制页/退后台时调用，追踪中由 LocationManager 内部忽略）
+    func stopUpdatingCurrentLocation() {
+        locationManager.stopUpdatingCurrentLocation()
+    }
     
     // MARK: - Public Methods - 追踪控制
     
@@ -181,7 +203,16 @@ final class MapViewModel: ObservableObject {
         duration = 0
         distance = 0
         averageSpeed = 0
-        
+
+        // 按用户选择的载具类型调校定位参数（记录点间距/精度阈值/速度平滑）
+        #if DEBUG
+        // DEBUG：优先用设置页调试项覆盖的活动类型（如步行实测选 walking），未覆盖则跟随用户设置
+        let debugOverride = Defaults[.debugActivityTypeOverride].flatMap(ActivityType.init(rawValue:))
+        locationManager.setActivityType(debugOverride ?? Defaults[.user]?.vehicleType?.activityType ?? .driving)
+        #else
+        locationManager.setActivityType(Defaults[.user]?.vehicleType?.activityType ?? .driving)
+        #endif
+
         // 开始定位追踪
         locationManager.startTracking()
         
@@ -311,3 +342,37 @@ final class MapViewModel: ObservableObject {
     #endif
 }
 
+// MARK: - VehicleType 映射
+
+extension VehicleType {
+
+    /// 映射到定位活动类型（用于按载具调校 GPS 记录点间距、精度阈值与速度平滑参数）
+    var activityType: ActivityType {
+        switch self {
+        case .car:       return .driving
+        case .motorbike: return .driving
+        }
+    }
+}
+
+// MARK: - 活动类型调试覆盖
+
+nonisolated extension Defaults.Keys {
+
+    /// DEBUG：录制活动类型覆盖（存 ActivityType.rawValue；nil = 跟随用户设置的载具类型）
+    static let debugActivityTypeOverride = Key<Int?>.init("debugActivityTypeOverride")
+}
+
+extension ActivityType {
+
+    /// 显示名（设置页调试项使用）
+    var displayName: String {
+        switch self {
+        case .walking:  return "Walking"
+        case .running:  return "Running"
+        case .cycling:  return "Cycling"
+        case .driving:  return "Driving"
+        case .other:    return "Other"
+        }
+    }
+}

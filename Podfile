@@ -5,26 +5,33 @@ inhibit_all_warnings!
 target 'Pathy' do
   # Comment the next line if you don't want to use dynamic frameworks
   use_frameworks!
-  
+
   # 地图库
 	pod 'MapboxMaps', '11.25.0'
   
   # 第三方统计
-  pod 'PurchaseConnector'
-  pod 'ThinkingSDK'
+#  pod 'PurchaseConnector'
+#  pod 'ThinkingSDK'
 
   # UI 调试库
   pod 'LookinServer', :subspecs => ['Swift'], :configurations => ['Debug']
 	
-	pod 'BetterCodable'
-	pod 'Alamofire'
-	pod 'DeviceKit'
-	pod 'Kingfisher'
-	pod 'KingfisherWebP'
-	pod 'lottie-ios'
 	pod 'SnapKit'
-	pod 'Realm'
-	pod 'RealmSwift'
-	pod 'DeviceKit'
-
+	pod 'AWSS3'
+	
+	pod 'Defaults'
+	
+	pod 'Kingfisher'
+	
+	pod 'Pageboy'
+	
+	pod 'Then'
+	
+	post_install do |installer|
+			installer.pods_project.targets.each do |target|
+				target.build_configurations.each do |config|
+					config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '15.0'
+				end
+			end
+	end
 end

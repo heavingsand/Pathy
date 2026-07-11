@@ -8,6 +8,12 @@
 
 /* Begin PBXBuildFile section */
 		50D2533A60DF6F2049907E7C /* Pods_Pathy.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A448342529EC80958498BD68 /* Pods_Pathy.framework */; };
+		562DD4E22FF4F6F000827F59 /* BUDRouterKit in Frameworks */ = {isa = PBXBuildFile; productRef = 562DD4E12FF4F6F000827F59 /* BUDRouterKit */; };
+		5642A0402FFB5E880073850C /* IAPKit in Frameworks */ = {isa = PBXBuildFile; productRef = 5642A03F2FFB5E880073850C /* IAPKit */; };
+		56741B4D2FF7873C00C8AFC5 /* BUDWebKit in Frameworks */ = {isa = PBXBuildFile; productRef = 56741B4C2FF7873C00C8AFC5 /* BUDWebKit */; };
+		56C15DF92FF3885B00C2D8E6 /* FastResultBuilder in Frameworks */ = {isa = PBXBuildFile; productRef = 56C15DF82FF3885B00C2D8E6 /* FastResultBuilder */; };
+		56C15DFB2FF3885B00C2D8E6 /* QuickLayout in Frameworks */ = {isa = PBXBuildFile; productRef = 56C15DFA2FF3885B00C2D8E6 /* QuickLayout */; };
+		56CF37BD2FF66C420097FFF7 /* BUDNetworking in Frameworks */ = {isa = PBXBuildFile; productRef = 56CF37BC2FF66C420097FFF7 /* BUDNetworking */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -25,6 +31,7 @@
 
 /* Begin PBXFileReference section */
 		3BA499912EE9658A0051184E /* Pathy.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Pathy.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		567375042FFE184C00A7A460 /* CLAUDE.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = CLAUDE.md; sourceTree = "<group>"; };
 		7572610B27F21D11BE9E179A /* Pods-Pathy.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Pathy.release.xcconfig"; path = "Target Support Files/Pods-Pathy/Pods-Pathy.release.xcconfig"; sourceTree = "<group>"; };
 		A448342529EC80958498BD68 /* Pods_Pathy.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_Pathy.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		B344C44FA6799242AA219707 /* Pods-Pathy.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Pathy.debug.xcconfig"; path = "Target Support Files/Pods-Pathy/Pods-Pathy.debug.xcconfig"; sourceTree = "<group>"; };
@@ -56,7 +63,13 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				5642A0402FFB5E880073850C /* IAPKit in Frameworks */,
+				562DD4E22FF4F6F000827F59 /* BUDRouterKit in Frameworks */,
 				50D2533A60DF6F2049907E7C /* Pods_Pathy.framework in Frameworks */,
+				56C15DFB2FF3885B00C2D8E6 /* QuickLayout in Frameworks */,
+				56C15DF92FF3885B00C2D8E6 /* FastResultBuilder in Frameworks */,
+				56741B4D2FF7873C00C8AFC5 /* BUDWebKit in Frameworks */,
+				56CF37BD2FF66C420097FFF7 /* BUDNetworking in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -74,6 +87,7 @@
 		3BA499882EE9658A0051184E = {
 			isa = PBXGroup;
 			children = (
+				567375042FFE184C00A7A460 /* CLAUDE.md */,
 				3BA499932EE9658A0051184E /* Pathy */,
 				3BA499922EE9658A0051184E /* Products */,
 				85B52088F5A70E930E98A8AE /* Pods */,
@@ -110,7 +124,6 @@
 				3BA4998E2EE9658A0051184E /* Frameworks */,
 				3BA4998F2EE9658A0051184E /* Resources */,
 				0BF469C96B0AAF3F254A2586 /* [CP] Embed Pods Frameworks */,
-				1E9E78E30CBECE21FF46E32A /* [CP] Copy Pods Resources */,
 				3B77A34D2EF3E3BD00F7494C /* Embed Frameworks */,
 			);
 			buildRules = (
@@ -149,6 +162,13 @@
 			);
 			mainGroup = 3BA499882EE9658A0051184E;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				56C15DF72FF3885B00C2D8E6 /* XCRemoteSwiftPackageReference "QuickLayout" */,
+				562DD4E02FF4F6F000827F59 /* XCRemoteSwiftPackageReference "BUDRouterKit" */,
+				56CF37BB2FF66C420097FFF7 /* XCLocalSwiftPackageReference "BUDNetworking" */,
+				56741B4B2FF7873C00C8AFC5 /* XCLocalSwiftPackageReference "BUDWebKit" */,
+				5642A03E2FFB5E880073850C /* XCLocalSwiftPackageReference "IAPKit" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 3BA499922EE9658A0051184E /* Products */;
 			projectDirPath = "";
@@ -185,23 +205,6 @@
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "\"${PODS_ROOT}/Target Support Files/Pods-Pathy/Pods-Pathy-frameworks.sh\"\n";
-			showEnvVarsInLog = 0;
-		};
-		1E9E78E30CBECE21FF46E32A /* [CP] Copy Pods Resources */ = {
-			isa = PBXShellScriptBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			inputFileListPaths = (
-				"${PODS_ROOT}/Target Support Files/Pods-Pathy/Pods-Pathy-resources-${CONFIGURATION}-input-files.xcfilelist",
-			);
-			name = "[CP] Copy Pods Resources";
-			outputFileListPaths = (
-				"${PODS_ROOT}/Target Support Files/Pods-Pathy/Pods-Pathy-resources-${CONFIGURATION}-output-files.xcfilelist",
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-			shellPath = /bin/sh;
-			shellScript = "\"${PODS_ROOT}/Target Support Files/Pods-Pathy/Pods-Pathy-resources.sh\"\n";
 			showEnvVarsInLog = 0;
 		};
 		A31A510CF08A277A5DB24A55 /* [CP] Check Pods Manifest.lock */ = {
@@ -245,9 +248,11 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Pathy/Pathy.entitlements;
+				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 2;
-				DEVELOPMENT_TEAM = 83434BGT83;
+				DEVELOPMENT_TEAM = 89P5DKC3MM;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Pathy/SupportingFiles/Info.plist;
@@ -256,28 +261,28 @@
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Pathy needs access to your location to track your routes and display them on the map.";
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreen;
-				INFOPLIST_KEY_UIMainStoryboardFile = Main;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
-				IPHONEOS_DEPLOYMENT_TARGET = 16.6;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.pointone.Pathy;
+				MARKETING_VERSION = 1.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.pointone.bud.pathy;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				PROVISIONING_PROFILE_SPECIFIER = "";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
 				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
 				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
-				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = nonisolated;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = 1;
+				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Debug;
 		};
@@ -287,9 +292,11 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Pathy/Pathy.entitlements;
+				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 2;
-				DEVELOPMENT_TEAM = 83434BGT83;
+				DEVELOPMENT_TEAM = 89P5DKC3MM;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Pathy/SupportingFiles/Info.plist;
@@ -298,28 +305,28 @@
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Pathy needs access to your location to track your routes and display them on the map.";
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreen;
-				INFOPLIST_KEY_UIMainStoryboardFile = Main;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
-				IPHONEOS_DEPLOYMENT_TARGET = 16.6;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.pointone.Pathy;
+				MARKETING_VERSION = 1.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.pointone.bud.pathy;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				PROVISIONING_PROFILE_SPECIFIER = "";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
 				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
 				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
-				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = nonisolated;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = 1;
+				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Release;
 		};
@@ -466,6 +473,70 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		5642A03E2FFB5E880073850C /* XCLocalSwiftPackageReference "IAPKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/IAPKit;
+		};
+		56741B4B2FF7873C00C8AFC5 /* XCLocalSwiftPackageReference "BUDWebKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/BUDWebKit;
+		};
+		56CF37BB2FF66C420097FFF7 /* XCLocalSwiftPackageReference "BUDNetworking" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/BUDNetworking;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		562DD4E02FF4F6F000827F59 /* XCRemoteSwiftPackageReference "BUDRouterKit" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/bud-technologies/BUDRouterKit.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 2.2.0;
+			};
+		};
+		56C15DF72FF3885B00C2D8E6 /* XCRemoteSwiftPackageReference "QuickLayout" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/facebook/QuickLayout.git";
+			requirement = {
+				branch = main;
+				kind = branch;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		562DD4E12FF4F6F000827F59 /* BUDRouterKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 562DD4E02FF4F6F000827F59 /* XCRemoteSwiftPackageReference "BUDRouterKit" */;
+			productName = BUDRouterKit;
+		};
+		5642A03F2FFB5E880073850C /* IAPKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = IAPKit;
+		};
+		56741B4C2FF7873C00C8AFC5 /* BUDWebKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = BUDWebKit;
+		};
+		56C15DF82FF3885B00C2D8E6 /* FastResultBuilder */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 56C15DF72FF3885B00C2D8E6 /* XCRemoteSwiftPackageReference "QuickLayout" */;
+			productName = FastResultBuilder;
+		};
+		56C15DFA2FF3885B00C2D8E6 /* QuickLayout */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 56C15DF72FF3885B00C2D8E6 /* XCRemoteSwiftPackageReference "QuickLayout" */;
+			productName = QuickLayout;
+		};
+		56CF37BC2FF66C420097FFF7 /* BUDNetworking */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = BUDNetworking;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 3BA499892EE9658A0051184E /* Project object */;
 }

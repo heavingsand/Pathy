@@ -112,6 +112,9 @@ final class LocationManager: NSObject, ObservableObject {
     
     /// 当前位置
     @Published private(set) var currentLocation: CLLocation?
+
+    /// 当前朝向（角度，正北为 0，顺时针增加）
+    @Published private(set) var currentHeading: CLLocationDirection?
     
     /// 是否正在追踪
     @Published private(set) var isTracking: Bool = false
@@ -140,10 +143,7 @@ final class LocationManager: NSObject, ObservableObject {
     
     /// 是否暂停中
     private var isPaused: Bool = false
-    
-    /// 是否正在更新位置（非追踪模式）
-    private var isUpdatingLocation: Bool = false
-    
+
     /// 位置历史队列（用于计算平滑速度）
     private var locationHistory: [CLLocation] = []
     
@@ -161,6 +161,18 @@ final class LocationManager: NSObject, ObservableObject {
     
     /// 当前动态精度阈值
     private var dynamicAccuracyThreshold: Double = 100.0
+
+    /// 当前是否有可靠的设备罗盘朝向
+    private var hasValidDeviceHeading: Bool = false
+
+    /// 录制页面当前是否需要展示用户位置
+    private var isCurrentLocationRequested: Bool = false
+
+    /// 展示位置使用的最大实时数据年龄
+    private let maximumLiveLocationAge: TimeInterval = 10
+
+    /// 首次定位允许使用的最大缓存数据年龄
+    private let maximumInitialCachedLocationAge: TimeInterval = 60
     
     // MARK: - Initialization
     
@@ -168,11 +180,7 @@ final class LocationManager: NSObject, ObservableObject {
         super.init()
         setupLocationManager()
         updateAuthorizationStatus()
-        
-        // 如果已有权限，立即开始获取位置
-        if authorizationStatus.isAuthorized {
-            startUpdatingCurrentLocation()
-        }
+        // 初始化不启动定位：单次定位由页面按需请求，持续定位仅在记录期间开启
     }
     
     // MARK: - Setup
@@ -181,7 +189,9 @@ final class LocationManager: NSObject, ObservableObject {
         locationManager.delegate = self
         locationManager.desiredAccuracy = kCLLocationAccuracyBestForNavigation
         locationManager.distanceFilter = kCLDistanceFilterNone // 接收所有位置更新，在代码中过滤
-        locationManager.allowsBackgroundLocationUpdates = true // 开启后台定位
+        locationManager.headingFilter = 2
+        // 后台定位仅在记录期间开启（见 startTracking/stopTracking），非记录状态退后台即停止定位
+        locationManager.allowsBackgroundLocationUpdates = false
         locationManager.showsBackgroundLocationIndicator = true // 后台定位时显示蓝色状态栏指示器
         locationManager.pausesLocationUpdatesAutomatically = false
         locationManager.activityType = .otherNavigation // 使用导航活动类型以获得更好的位置更新
@@ -242,27 +252,19 @@ final class LocationManager: NSObject, ObservableObject {
     
     // MARK: - Public Methods - 位置更新
     
-    /// 开始更新当前位置（非追踪模式，仅用于获取当前位置）
+    /// 开始更新当前位置（非追踪模式，录制页可见期间使用，离开页面须调用 stopUpdatingCurrentLocation）
     func startUpdatingCurrentLocation() {
-        guard authorizationStatus.isAuthorized else {
-            BUDLog("Location not authorized, cannot update location")
-            return
-        }
-        
-        // 如果正在追踪，不需要额外开启
-        guard !isTracking else { return }
-        
-        isUpdatingLocation = true
-        locationManager.startUpdatingLocation()
-        BUDLog("Started updating current location")
+        isCurrentLocationRequested = true
+        startCurrentLocationUpdatesIfPossible()
     }
-    
-    /// 停止更新当前位置
+
+    /// 停止更新当前位置（追踪中调用无效，追踪的定位由 stopTracking 统一停止）
     func stopUpdatingCurrentLocation() {
-        // 如果正在追踪，不要停止
+        isCurrentLocationRequested = false
+        locationManager.stopUpdatingHeading()
+
         guard !isTracking else { return }
-        
-        isUpdatingLocation = false
+
         locationManager.stopUpdatingLocation()
         BUDLog("Stopped updating current location")
     }
@@ -284,7 +286,10 @@ final class LocationManager: NSObject, ObservableObject {
         trackingStartTime = Date()
         invalidLocationCount = 0
         dynamicAccuracyThreshold = activityType.accuracyThreshold
-        
+
+        // 仅记录期间允许后台持续定位
+        locationManager.allowsBackgroundLocationUpdates = true
+        startUpdatingHeadingIfAvailable()
         locationManager.startUpdatingLocation()
         BUDLog("Location tracking started with activity type: \(activityType)")
     }
@@ -322,6 +327,8 @@ final class LocationManager: NSObject, ObservableObject {
         isTracking = false
         isPaused = false
         locationManager.stopUpdatingLocation()
+        // 记录结束，关闭后台定位
+        locationManager.allowsBackgroundLocationUpdates = false
         
         // 移除空的轨迹段
         trackSegments = trackSegments.filter { !$0.isEmpty }
@@ -361,17 +368,6 @@ final class LocationManager: NSObject, ObservableObject {
         return totalDistance / duration
     }
     
-    // MARK: - 单次定位
-    
-    /// 请求单次定位
-    func requestSingleLocation(completion: @escaping (CLLocation?) -> Void) {
-        guard authorizationStatus.isAuthorized else {
-            completion(nil)
-            return
-        }
-        
-        locationManager.requestLocation()
-    }
 }
 
 // MARK: - CLLocationManagerDelegate
@@ -379,35 +375,46 @@ final class LocationManager: NSObject, ObservableObject {
 extension LocationManager: CLLocationManagerDelegate {
     
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-        let previousStatus = authorizationStatus
         updateAuthorizationStatus()
         BUDLog("Location authorization changed: \(authorizationStatus)")
-        
-        // 权限变更后，如果已授权则开始获取位置
-        if authorizationStatus.isAuthorized {
-            startUpdatingCurrentLocation()
-            
-            // 如果是从未授权变为已授权，立即请求一次位置
-            if !previousStatus.isAuthorized {
-                BUDLog("Authorization granted, requesting immediate location")
-                locationManager.requestLocation()
+
+        switch authorizationStatus {
+        case .authorized:
+            if isCurrentLocationRequested {
+                startCurrentLocationUpdatesIfPossible()
             }
+        case .denied, .restricted:
+            manager.stopUpdatingLocation()
+            manager.stopUpdatingHeading()
+        case .notDetermined:
+            break
         }
     }
     
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard let location = locations.last else { return }
-        
-        // 检查位置有效性（使用动态精度阈值）
+
+        // 展示用当前位置（居中/蓝点）只要求新鲜度，不受记录级精度阈值限制——
+        // 否则精确位置关闭或 GPS 精度差时 currentLocation 永远为空，定位按钮与首次居中全部失效
+        let age = abs(Date().timeIntervalSince(location.timestamp))
+        let isLiveLocation = age < maximumLiveLocationAge
+        let isUsableInitialCache = currentLocation == nil
+            && age < maximumInitialCachedLocationAge
+        if location.horizontalAccuracy >= 0,
+           isLiveLocation || isUsableInitialCache {
+            currentLocation = location
+            if isLiveLocation {
+                updateHeadingFromCourseIfNeeded(location)
+            }
+        }
+
+        // 检查位置有效性（使用动态精度阈值）——仅用于速度计算与轨迹记录
         let isValidLocation = validateLocation(location)
-        
+
         if isValidLocation {
             // 重置无效位置计数
             invalidLocationCount = 0
-            
-            // 更新当前位置
-            currentLocation = location
-            
+
             // 计算并更新速度
             updateSpeed(with: location)
             
@@ -438,15 +445,101 @@ extension LocationManager: CLLocationManagerDelegate {
     }
     
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
-        BUDLog("Location manager error: \(error.localizedDescription)")
+        if let locationError = error as? CLError {
+            switch locationError.code {
+            case .locationUnknown:
+                // Core Location 会继续尝试定位，等待下一次位置更新即可。
+                return
+            case .headingFailure:
+                hasValidDeviceHeading = false
+                if let currentLocation {
+                    updateHeadingFromCourseIfNeeded(currentLocation)
+                }
+                return
+            case .denied:
+                manager.stopUpdatingLocation()
+                manager.stopUpdatingHeading()
+                updateAuthorizationStatus()
+                logLocationError(error)
+                return
+            default:
+                break
+            }
+        }
+
+        logLocationError(error)
         
         // 位置获取失败时，尝试使用历史数据计算速度
         if isTracking && !isPaused {
             updateSpeedFromHistory()
         }
     }
+
+    func locationManager(_ manager: CLLocationManager, didUpdateHeading newHeading: CLHeading) {
+        guard newHeading.headingAccuracy >= 0 else {
+            hasValidDeviceHeading = false
+            if let currentLocation {
+                updateHeadingFromCourseIfNeeded(currentLocation)
+            }
+            return
+        }
+
+        let heading = newHeading.trueHeading >= 0
+            ? newHeading.trueHeading
+            : newHeading.magneticHeading
+        guard heading >= 0 else { return }
+
+        hasValidDeviceHeading = true
+        currentHeading = normalizedHeading(heading)
+    }
     
     // MARK: - Private Methods - 位置验证
+
+    private func startCurrentLocationUpdatesIfPossible() {
+        updateAuthorizationStatus()
+
+        guard authorizationStatus.isAuthorized else {
+            BUDLog("Location not authorized, cannot update location")
+            return
+        }
+
+        startUpdatingHeadingIfAvailable()
+
+        // 追踪中持续定位已开启，无需重复开启
+        guard !isTracking else { return }
+
+        locationManager.startUpdatingLocation()
+        BUDLog("Started updating current location")
+    }
+
+    private func startUpdatingHeadingIfAvailable() {
+        guard CLLocationManager.headingAvailable() else {
+            hasValidDeviceHeading = false
+            return
+        }
+
+        locationManager.startUpdatingHeading()
+    }
+
+    private func updateHeadingFromCourseIfNeeded(_ location: CLLocation) {
+        guard !hasValidDeviceHeading, location.course >= 0 else { return }
+        currentHeading = normalizedHeading(location.course)
+    }
+
+    private func normalizedHeading(_ heading: CLLocationDirection) -> CLLocationDirection {
+        let normalized = heading.truncatingRemainder(dividingBy: 360)
+        return normalized >= 0 ? normalized : normalized + 360
+    }
+
+    private func logLocationError(_ error: Error) {
+        let locationError = error as NSError
+        BUDLog(
+            "Location manager error: domain=\(locationError.domain), "
+                + "code=\(locationError.code), "
+                + "authorization=\(locationManager.authorizationStatus.rawValue), "
+                + "description=\(locationError.localizedDescription)"
+        )
+    }
     
     /// 验证位置是否有效
     private func validateLocation(_ location: CLLocation) -> Bool {
@@ -618,3 +711,8 @@ extension LocationManager: CLLocationManagerDelegate {
     }
 }
 
+extension Collection {
+		subscript(safe index: Index) -> Element? {
+				indices.contains(index) ? self[index] : nil
+		}
+}

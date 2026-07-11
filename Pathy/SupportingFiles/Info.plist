@@ -2,6 +2,19 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>CFBundleURLName</key>
+			<string>com.pointone.Pathy</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>pathy</string>
+			</array>
+		</dict>
+	</array>
 	<key>MBXAccessToken</key>
 	<string>pk.eyJ1IjoicG9pbnRvbmUiLCJhIjoiY21peTR2dzZnMDlxYTNlcG1nbWxxMW0xdyJ9.HFjIiYQ3kgOy9qZY8DkGlg</string>
 	<key>UIAppFonts</key>

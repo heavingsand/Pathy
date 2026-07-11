@@ -1,0 +1,42 @@
+{
+  "originHash" : "6d8415dfa0dceb6f0199ddafe465bb389b9373cd3020356704618a6c09cff3c4",
+  "pins" : [
+    {
+      "identity" : "budrouterkit",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/bud-technologies/BUDRouterKit.git",
+      "state" : {
+        "revision" : "0243610bdf93a0135c7724b3248fdf4396aa55dd",
+        "version" : "2.2.0"
+      }
+    },
+    {
+      "identity" : "interposekit",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/steipete/InterposeKit.git",
+      "state" : {
+        "revision" : "17853ad69961a5114e25c60c3ce7600feac0eabd",
+        "version" : "0.0.2"
+      }
+    },
+    {
+      "identity" : "quicklayout",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/facebook/QuickLayout.git",
+      "state" : {
+        "branch" : "main",
+        "revision" : "4be084bbc84abd1a7e3252a99db9dcbff245915e"
+      }
+    },
+    {
+      "identity" : "swift-syntax",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/swiftlang/swift-syntax.git",
+      "state" : {
+        "revision" : "4799286537280063c85a32f09884cfbca301b1a1",
+        "version" : "602.0.0"
+      }
+    }
+  ],
+  "version" : 3
+}

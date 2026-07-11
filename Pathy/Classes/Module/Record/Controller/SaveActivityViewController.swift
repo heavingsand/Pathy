@@ -20,7 +20,7 @@ struct ActivityData {
 }
 
 /// 保存活动页面 - 输入标题和备注后保存活动记录
-final class SaveActivityViewController: BaseViewController {
+final class SaveActivityViewController: BUDViewController {
     
     // MARK: - Properties
     
@@ -39,6 +39,7 @@ final class SaveActivityViewController: BaseViewController {
         self.activityData = activityData
         self.exportImage = exportImage
         super.init(nibName: nil, bundle: nil)
+				self.isShieldGestureBack = true
     }
     
     required init?(coder: NSCoder) {
@@ -51,24 +52,20 @@ final class SaveActivityViewController: BaseViewController {
         super.viewDidLoad()
         setupUI()
         setupKeyboardHandling()
-    }
-    
-    override func viewWillLayoutSubviews() {
-        super.viewWillLayoutSubviews()
-        
-        saveButton.setGradientBackground(colors: [UIColor(hexString: "#778EFE"), UIColor(hexString: "#6665F1")],  cornerRadius: 25)
+			navBar.setBackAction { [weak self] in
+				self?.navigationController?.popToRootViewController(animated: true)
+			}
     }
     
     // MARK: - Setup UI
     
     private func setupUI() {
-        setupNavBar()
         navBar.setTitle("Your Record")
         
         // 添加标题输入框
         view.addSubview(titleTextField)
         titleTextField.snp.makeConstraints { make in
-            make.top.equalTo(navBar.snp.bottom).offset(16)
+						make.top.equalTo(safeAreaLayoutGuide).offset(16)
             make.leading.equalToSuperview().offset(20)
             make.trailing.equalToSuperview().offset(-20)
             make.height.equalTo(42)
@@ -93,7 +90,8 @@ final class SaveActivityViewController: BaseViewController {
         saveButton.snp.makeConstraints { make in
             make.leading.equalToSuperview().offset(20)
             make.trailing.equalToSuperview().offset(-20)
-            make.bottom.equalTo(-kBottomSafeInset - 12)
+						make.bottom
+						.equalTo(view.safeAreaLayoutGuide).inset(12)
             make.top.equalTo(25)
             make.height.equalTo(50)
         }
@@ -121,49 +119,39 @@ final class SaveActivityViewController: BaseViewController {
         // 获取输入内容
         let title = titleTextField.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let notes = notesTextView.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        
+
         // 验证标题
         guard !title.isEmpty else {
-            ToastView.show(with: "Please enter a title for your activity.")
+            HUD.showMessage("Please enter a title for your activity.")
             return
         }
-        
-        ToastView.showActivity()
-        
-        // 导出轨迹图片并保存
+			HUD.show()
+        // 导出轨迹图片并提交后端
         exportImage { [weak self] image in
             guard let self = self else { return }
-            
-            // 保存图片
-            var imageName = ""
-            if let image = image {
-                imageName = ActivityRecord.saveTrackImage(image) ?? ""
-            }
-            
-            // 创建活动记录
-            let record = ActivityRecord(
+            Task { await self.saveActivity(title: title, notes: notes, image: image) }
+        }
+    }
+
+    /// 上传轨迹图并创建活动（服务端数据为准）
+    @MainActor
+    private func saveActivity(title: String, notes: String, image: UIImage?) async {
+        do {
+            let activity = try await ActivityService.create(
                 title: title,
                 notes: notes,
-                duration: self.activityData.duration,
-                distance: self.activityData.distance,
-                averageSpeed: self.activityData.averageSpeed,
-                trackImageName: imageName,
-                trackSegments: self.activityData.trackSegments
+                duration: activityData.duration,
+                distance: activityData.distance,
+                trackImage: image,
+                trackSegments: activityData.trackSegments
             )
-            
-            // 保存到数据库
-            do {
-                try ActivityRecordService.shared.save(record)
-                BUDLog("Activity saved successfully: \(record.id)")
-                
-                ToastView.hidden()
-                
-                // 直接返回
-                self.finishAndReturn()
-            } catch {
-                BUDLog("Failed to save activity: \(error)")
-                ToastView.show(with: "Unable to save your activity. Please try again.")
-            }
+            BUDLog("Activity saved successfully: \(activity.activityId)")
+
+            // 直接返回（loading 由 PathyAPIPlugin 在请求完成时统一隐藏）
+            finishAndReturn()
+        } catch {
+            BUDLog("Failed to save activity: \(error)")
+            HUD.showMessage("Unable to save your activity. Please try again.")
         }
     }
     
@@ -190,7 +178,7 @@ final class SaveActivityViewController: BaseViewController {
     private lazy var titleTextField: UITextField = {
         let textField = UITextField()
         textField.text = activityData.tripName
-        textField.font = .romanAvenir(size: 14)
+        textField.font = .bud.roman(size: 14)
         textField.textColor = .black
         textField.borderStyle = .none
         textField.backgroundColor = .white
@@ -220,14 +208,17 @@ final class SaveActivityViewController: BaseViewController {
     
     /// 保存按钮
     private lazy var saveButton: UIButton = {
-        let button = UIButton(type: .custom)
-        button.setTitle("Save Activity", for: .normal)
-        button.setTitleColor(.white, for: .normal)
-        button.titleLabel?.font = .dmSansSemiBold(size: 14)
-        button.backgroundColor = UIColor(hexString: "#6366F1")
-        button.layer.cornerRadius = 25
-        button.addTarget(self, action: #selector(handleSaveTapped), for: .touchUpInside)
-        return button
+			let button = UIButton.bud.create(using: .prominentGlass().normal({ style in
+				style.title = "Save Activity"
+				style.font = .bud.dmSansSemiBold(size: 14)
+				style.cornerStyle = .capsule
+			}))
+			button.bud
+				.addAction(for: .touchDown, action: { $0.bud.makeImpactHapticEffect() })
+			button.bud.addAction { [weak self] _ in
+				self?.handleSaveTapped()
+			}
+			return button
     }()
     
 }
