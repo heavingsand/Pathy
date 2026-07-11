@@ -446,7 +446,7 @@ final class MapViewController: BUDViewController {
 	/// 全屏模式右上角的缩小按钮（compact 下隐藏）
 	private lazy var collapseButton: UIButton = {
 		let button = UIButton(type: .custom)
-		button.setImage(UIImage(named: "record-compact"), for: .normal)
+		button.setImage(UIImage(named: "activity-record-compact"), for: .normal)
 		button.alpha = 0
 		button.addTarget(self, action: #selector(handleCollapseTapped), for: .touchUpInside)
 		return button

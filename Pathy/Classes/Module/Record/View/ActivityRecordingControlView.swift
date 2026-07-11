@@ -81,7 +81,7 @@ final class ActivityRecordingControlView: UIView {
     private lazy var finishButton: UIButton = {
         let backgroundColor = UIColor(hexString: "#3E3E3E")
         return makeControlButton(
-            icon: UIImage(named: "record_finish"),
+            icon: UIImage(named: "activity-record-finish"),
             title: "Finish",
             colors: [backgroundColor, backgroundColor],
             iconSize: 18

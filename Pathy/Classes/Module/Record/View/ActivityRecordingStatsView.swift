@@ -138,7 +138,7 @@ final class ActivityRecordingStatsView: UIView {
     private lazy var speedStat = MapStatItemView()
 
     private lazy var expandButton = UIButton(type: .custom).then {
-        $0.setImage(UIImage(named: "record-expand"), for: .normal)
+        $0.setImage(UIImage(named: "activity-record-expand"), for: .normal)
         $0.addTarget(self, action: #selector(handleExpandTapped), for: .touchUpInside)
     }
 
