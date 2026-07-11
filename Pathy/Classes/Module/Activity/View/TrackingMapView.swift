@@ -314,8 +314,15 @@ final class TrackingMapView: UIView {
   }
 
   /// 缩放到轨迹范围
-  /// - Parameter animated: 是否动画
-  func zoomToFitTrack(animated: Bool = true) {
+  /// - Parameters:
+  ///   - padding: 视口内边距，nil 时使用 config.mapPadding
+  ///   - maxZoom: 最大缩放级别，用于钳制单点/极小轨迹的极端缩放
+  ///   - animated: 是否动画
+  func zoomToFitTrack(
+    padding: UIEdgeInsets? = nil,
+    maxZoom: Double? = nil,
+    animated: Bool = true
+  ) {
     let allPoints = trackSegments.flatMap { $0 }.map(\.coordinate)
     guard !allPoints.isEmpty else { return }
 
@@ -323,8 +330,8 @@ final class TrackingMapView: UIView {
       let camera = try mapView.mapboxMap.camera(
         for: allPoints,
         camera: CameraOptions(),
-        coordinatesPadding: config.mapPadding,
-        maxZoom: nil,
+        coordinatesPadding: padding ?? config.mapPadding,
+        maxZoom: maxZoom,
         offset: nil
       )
 
