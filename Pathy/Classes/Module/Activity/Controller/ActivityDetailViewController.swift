@@ -220,8 +220,8 @@ final class ActivityDetailViewController: BUDViewController {
 			compact: view.bounds.height / 2,
 			expand: view.bounds.height
 		)
-		// expand 档内容需让出状态栏 + 导航栏高度
-		sheetView.expandContentTopInset = view.safeAreaInsets.top + 44
+		// expand 档内容让出状态栏高度
+		sheetView.expandContentTopInset = view.safeAreaInsets.top
 	}
 
 	/// compact 档相机边距：轨迹限定在「顶部安全区 → 屏高一半减 35」区域内、占比 0.6，

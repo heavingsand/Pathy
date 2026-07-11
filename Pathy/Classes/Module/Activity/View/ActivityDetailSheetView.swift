@@ -47,7 +47,7 @@ final class ActivityDetailSheetView: UIView {
 		}
 	}
 
-	/// expand 档内容的顶部让位（状态栏 + 导航栏），由控制器注入
+	/// expand 档内容的顶部让位（状态栏高度），由控制器注入
 	var expandContentTopInset: CGFloat = 0
 
 	/// 内容滚动容器，控制器往里装内容
@@ -199,6 +199,7 @@ final class ActivityDetailSheetView: UIView {
 		let inset = detent == .expand ? expandContentTopInset : 0
 		guard scrollView.contentInset.top != inset else { return }
 		scrollView.contentInset.top = inset
+		// 复位到（含让位的）顶部，避免收起后停在滚动到一半的位置
 		scrollView.contentOffset = CGPoint(x: 0, y: -inset)
 	}
 
