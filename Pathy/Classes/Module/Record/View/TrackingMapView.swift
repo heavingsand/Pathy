@@ -6,873 +6,1015 @@
 //
 
 import UIKit
-import MapboxMaps
+import MapKit
 import CoreLocation
 import Combine
+import SnapKit
 
 // MARK: - 地图配置
 
 /// 地图样式配置
 struct TrackingMapConfig {
-    /// 路线渐变起始颜色
-    let routeStartColor: UIColor
-    /// 路线渐变结束颜色
-    let routeEndColor: UIColor
-    /// 路线宽度
-    let routeWidth: CGFloat
-    /// 阴影颜色
-    let shadowColor: UIColor
-    /// 阴影偏移
-    let shadowOffset: CGFloat
-    /// 地图内边距（用于缩放到轨迹时的边距）
-    let mapPadding: UIEdgeInsets
-    
-    /// 默认配置
-    static let `default` = TrackingMapConfig(
-        routeStartColor: UIColor(hexString: "#FF680A"),  // 橙色
-        routeEndColor: UIColor(hexString: "#FE9E19"),    // 金黄色
-        routeWidth: 3.0,
-        shadowColor: UIColor(hexString: "#FF680A", alpha: 0.3),
-        shadowOffset: 1.0,
-        mapPadding: UIEdgeInsets(top: 80, left: 40, bottom: 300, right: 40)
-    )
+  /// 路线渐变起始颜色
+  let routeStartColor: UIColor
+  /// 路线渐变结束颜色
+  let routeEndColor: UIColor
+  /// 路线宽度
+  let routeWidth: CGFloat
+  /// 阴影颜色
+  let shadowColor: UIColor
+  /// 阴影偏移
+  let shadowOffset: CGFloat
+  /// 地图内边距（用于缩放到轨迹时的边距）
+  let mapPadding: UIEdgeInsets
+
+  /// 默认配置
+  static let `default` = TrackingMapConfig(
+    routeStartColor: UIColor(hexString: "#FF680A"),
+    routeEndColor: UIColor(hexString: "#FE9E19"),
+    routeWidth: 3.0,
+    shadowColor: UIColor(hexString: "#FF680A", alpha: 0.3),
+    shadowOffset: 1.0,
+    mapPadding: UIEdgeInsets(top: 80, left: 40, bottom: 300, right: 40)
+  )
 }
 
 // MARK: - 轨迹点模型
 
 /// 地图轨迹点
 struct TrackPoint {
-    let coordinate: CLLocationCoordinate2D
-    let timestamp: Date
-    let speed: Double
+  let coordinate: CLLocationCoordinate2D
+  let timestamp: Date
+  let speed: Double
+}
+
+// MARK: - 轨迹覆盖层
+
+private final class TrackPolyline: MKPolyline {
+  enum Kind {
+    case shadow
+    case main
+  }
+
+  private(set) var kind: Kind = .main
+
+  static func make(points: [CLLocationCoordinate2D], kind: Kind) -> TrackPolyline {
+    var coordinates = points
+    let polyline = TrackPolyline(coordinates: &coordinates, count: coordinates.count)
+    polyline.kind = kind
+    return polyline
+  }
+}
+
+// MARK: - 地图标注
+
+private final class TrackMarkerAnnotation: MKPointAnnotation {
+  enum Kind: Hashable {
+    case start
+    case end
+    case pause
+  }
+
+  let kind: Kind
+
+  init(kind: Kind, coordinate: CLLocationCoordinate2D) {
+    self.kind = kind
+    super.init()
+    self.coordinate = coordinate
+  }
+}
+
+private final class UserLocationAnnotation: MKPointAnnotation { }
+
+private final class UserLocationMarkerAnnotationView: MKAnnotationView {
+  private let markerView = UserLocationAnnotationView()
+
+  override init(annotation: (any MKAnnotation)?, reuseIdentifier: String?) {
+    super.init(annotation: annotation, reuseIdentifier: reuseIdentifier)
+    commonInit()
+  }
+
+  required init?(coder: NSCoder) {
+    super.init(coder: coder)
+    commonInit()
+  }
+
+  private func commonInit() {
+    bounds = CGRect(x: 0, y: 0, width: 24, height: 24)
+    isEnabled = false
+    addSubview(markerView)
+    markerView.snp.makeConstraints { make in
+      make.edges.equalToSuperview()
+    }
+  }
 }
 
 // MARK: - 地图视图
 
-/// 追踪地图视图 - 封装MapboxMaps，提供轨迹显示、渐变路线、起止点标记等功能
+/// 追踪地图视图 - 封装MapKit，提供轨迹显示、渐变路线、起止点标记等功能
 final class TrackingMapView: UIView {
-    
-    // MARK: - Constants
-    
-    private enum LayerID {
-        static let routeShadow = "route-shadow-layer"
-        static let routeLine = "route-line-layer"
-        static let startPoint = "start-point-layer"
-        static let endPoint = "end-point-layer"
-        static let pausePoints = "pause-points-layer"
+  // MARK: - Properties
+
+  /// 地图视图
+  private let mapView = MKMapView()
+
+  /// 地图配置
+  private let config: TrackingMapConfig
+
+  /// 当前轨迹段
+  private var trackSegments: [[CLLocationCoordinate2D]] = []
+
+  /// 暂停点
+  private var pausePoints: [CLLocationCoordinate2D] = []
+
+  /// 地图是否已加载完成
+  private(set) var isMapLoaded: Bool = false
+
+  /// 地图加载完成回调
+  var onMapLoaded: (() -> Void)?
+
+  /// 待执行的居中操作（地图未加载完成或视图尺寸为空时缓存）
+  private var pendingCenterOperation: (() -> Void)?
+
+  /// 是否显示用户位置
+  var showsUserLocation: Bool = true {
+    didSet {
+      updateUserLocationVisibility()
     }
-    
-    private enum SourceID {
-        static let route = "route-source"
-        static let startPoint = "start-point-source"
-        static let endPoint = "end-point-source"
-        static let pausePoints = "pause-points-source"
-    }
-    
-    private enum ImageID {
-        static let startMarker = "start-marker"
-        static let endMarker = "end-marker"
-        static let pauseMarker = "pause-marker"
-    }
-    
-    // MARK: - Properties
-    
-    /// 地图视图
-    private var mapView: MapView!
-    
-    /// 地图配置
-    private let config: TrackingMapConfig
-    
-    /// 当前轨迹段
-    private var trackSegments: [[CLLocationCoordinate2D]] = []
-    
-    /// 暂停点
-    private var pausePoints: [CLLocationCoordinate2D] = []
-    
-    /// 地图是否已加载完成
-    private(set) var isMapLoaded: Bool = false
-    
-    /// 地图加载完成回调
-    var onMapLoaded: (() -> Void)?
-    
-    /// 待执行的居中操作（地图未加载完成时缓存）
-    private var pendingCenterOperation: (() -> Void)?
-    
-    /// 是否显示用户位置
-    var showsUserLocation: Bool = true {
-        didSet {
-            updateUserLocationVisibility()
-        }
+  }
+
+  /// 用户定位标注（手动管理，随 currentLocation 更新）
+  private var locationAnnotation: UserLocationAnnotation?
+
+  /// 轨迹最大跨度（最边缘两点连线）占导出图边长的比例（0.1~1.0）
+  var exportTrackFraction: CGFloat = 0.6
+
+  /// 相机居中时的视口内边距（底部被遮挡时由外部设置，使目标点位于可视区域中心）
+  var cameraPadding: UIEdgeInsets = .zero
+
+  private var shadowOverlay: TrackPolyline?
+  private var routeOverlay: TrackPolyline?
+  private var startAnnotation: TrackMarkerAnnotation?
+  private var endAnnotation: TrackMarkerAnnotation?
+  private var pauseAnnotations: [TrackMarkerAnnotation] = []
+  private var currentSnapshotter: MKMapSnapshotter?
+  private var cancellables = Set<AnyCancellable>()
+
+  private lazy var markerImages: [TrackMarkerAnnotation.Kind: UIImage] = {
+    var images: [TrackMarkerAnnotation.Kind: UIImage] = [:]
+    images[.start] = createMarkerImage(color: UIColor(hexString: "#22C55E"), size: 24)
+    images[.end] = createMarkerImage(color: UIColor(hexString: "#EF4444"), size: 24)
+    images[.pause] = createMarkerImage(color: UIColor(hexString: "#F97316"), size: 16)
+    return images
+  }()
+
+  // MARK: - Initialization
+
+  init(frame: CGRect = .zero, config: TrackingMapConfig = .default) {
+    self.config = config
+    super.init(frame: frame)
+    setupMapView()
+  }
+
+  required init?(coder: NSCoder) {
+    config = .default
+    super.init(coder: coder)
+    setupMapView()
+  }
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    guard isMapLoaded, !bounds.isEmpty, let pendingCenterOperation else { return }
+    self.pendingCenterOperation = nil
+    pendingCenterOperation()
+  }
+
+  // MARK: - Setup
+
+  private func setupMapView() {
+    mapView.preferredConfiguration = makeMapConfiguration()
+    mapView.showsUserLocation = false
+    mapView.showsCompass = false
+    mapView.showsScale = false
+    mapView.isRotateEnabled = false
+    mapView.isPitchEnabled = false
+    mapView.delegate = self
+    mapView.register(MKAnnotationView.self, forAnnotationViewWithReuseIdentifier: "track-marker")
+    mapView.register(
+      UserLocationMarkerAnnotationView.self,
+      forAnnotationViewWithReuseIdentifier: "user-location"
+    )
+
+    addSubview(mapView)
+    mapView.snp.makeConstraints { make in
+      make.edges.equalToSuperview()
     }
 
-    /// 轨迹最大跨度（最边缘两点连线）占导出图边长的比例（0.1~1.0）
-    var exportTrackFraction: CGFloat = 0.6
-    
-    // MARK: - Initialization
-    
-    init(frame: CGRect = .zero, config: TrackingMapConfig = .default) {
-        self.config = config
-        super.init(frame: frame)
-        setupMapView()
+    let center = CLLocationCoordinate2D(latitude: 37.3861, longitude: -122.0839)
+    mapView.setRegion(
+      MKCoordinateRegion(center: center, latitudinalMeters: 3000, longitudinalMeters: 3000),
+      animated: false
+    )
+  }
+
+  private func makeMapConfiguration() -> MKStandardMapConfiguration {
+    MKStandardMapConfiguration(emphasisStyle: .muted)
+  }
+
+  private func markMapLoadedIfNeeded() {
+    guard !isMapLoaded else { return }
+    isMapLoaded = true
+
+    if !bounds.isEmpty, let pendingCenterOperation {
+      self.pendingCenterOperation = nil
+      pendingCenterOperation()
     }
-    
-    required init?(coder: NSCoder) {
-        self.config = .default
-        super.init(coder: coder)
-        setupMapView()
-    }
-    
-    // MARK: - Setup
-    
-    private func setupMapView() {
-        // 配置MapView
-        let resourceOptions = MapInitOptions(
-            cameraOptions: CameraOptions(
-                center: CLLocationCoordinate2D(latitude: 37.3861, longitude: -122.0839), // 默认位置
-                zoom: 14.0
-            ),
-            styleURI: .streets // 使用街道样式
+
+    onMapLoaded?()
+  }
+
+  /// 创建圆形标记图片
+  private func createMarkerImage(color: UIColor, size: CGFloat) -> UIImage {
+    let renderer = UIGraphicsImageRenderer(size: CGSize(width: size, height: size))
+    return renderer.image { context in
+      let borderWidth: CGFloat = 3
+      UIColor.white.setFill()
+      context.cgContext.fillEllipse(in: CGRect(x: 0, y: 0, width: size, height: size))
+
+      color.setFill()
+      context.cgContext.fillEllipse(
+        in: CGRect(
+          x: borderWidth,
+          y: borderWidth,
+          width: size - borderWidth * 2,
+          height: size - borderWidth * 2
         )
-        
-        mapView = MapView(frame: bounds, mapInitOptions: resourceOptions)
-        mapView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        mapView.ornaments.options.scaleBar.visibility = .hidden
-        mapView.ornaments.options.compass.visibility = .hidden
-        mapView.ornaments.options.logo.margins = CGPoint(x: 8, y: 8)
-        mapView.ornaments.options.attributionButton.margins = CGPoint(x: 8, y: 8)
-        
-        addSubview(mapView)
-        
-        // 地图加载完成后设置
-        mapView.mapboxMap.onMapLoaded.observeNext { [weak self] _ in
-            guard let self = self else { return }
-            self.isMapLoaded = true
-            self.setupMapStyle()
-            self.updateUserLocationVisibility()
-            
-            // 执行待处理的居中操作
-            if let pendingOperation = self.pendingCenterOperation {
-                pendingOperation()
-                self.pendingCenterOperation = nil
-            }
-            
-            // 通知外部地图已加载
-            self.onMapLoaded?()
-        }.store(in: &cancellables)
+      )
     }
-    
-		private var cancellables = Set<AnyCancellable>()
-    
-    private func setupMapStyle() {
-        // 添加标记图片
-        addMarkerImages()
-    }
-    
-    private func addMarkerImages() {
-        // 创建起点标记图片（绿色圆点）
-        if let startImage = createMarkerImage(color: UIColor(hexString: "#22C55E"), size: 24) {
-            try? mapView.mapboxMap.addImage(startImage, id: ImageID.startMarker)
-        }
-        
-        // 创建终点标记图片（红色圆点）
-        if let endImage = createMarkerImage(color: UIColor(hexString: "#EF4444"), size: 24) {
-            try? mapView.mapboxMap.addImage(endImage, id: ImageID.endMarker)
-        }
-        
-        // 创建暂停点标记图片（橙色圆点）
-        if let pauseImage = createMarkerImage(color: UIColor(hexString: "#F97316"), size: 16) {
-            try? mapView.mapboxMap.addImage(pauseImage, id: ImageID.pauseMarker)
-        }
-    }
-    
-    /// 创建圆形标记图片
-    private func createMarkerImage(color: UIColor, size: CGFloat) -> UIImage? {
-        let renderer = UIGraphicsImageRenderer(size: CGSize(width: size, height: size))
-        return renderer.image { context in
-            // 外圈白边
-            let borderWidth: CGFloat = 3
-            UIColor.white.setFill()
-            context.cgContext.fillEllipse(in: CGRect(x: 0, y: 0, width: size, height: size))
-            
-            // 内圈填充色
-            color.setFill()
-            context.cgContext.fillEllipse(in: CGRect(
-                x: borderWidth,
-                y: borderWidth,
-                width: size - borderWidth * 2,
-                height: size - borderWidth * 2
-            ))
-        }
-    }
-    
-    // MARK: - Public Methods - 轨迹操作
-    
-    /// 更新轨迹
-    /// - Parameters:
-    ///   - segments: 轨迹段数组（每段是连续的点，段与段之间是暂停断点）
-    ///   - animated: 是否动画
-    func updateTrack(segments: [[CLLocationCoordinate2D]], animated: Bool = true) {
-        self.trackSegments = segments
-        
-        // 收集暂停点（每段的结束点，除了最后一段）
-        pausePoints = []
-        for (index, segment) in segments.enumerated() {
-            if index < segments.count - 1, let lastPoint = segment.last {
-                pausePoints.append(lastPoint)
-            }
-        }
-        
-        // 更新地图图层
-        updateRouteLayers()
-        updateMarkerLayers()
-    }
-    
-    /// 添加单个点到当前轨迹段
-    /// - Parameter coordinate: 坐标点
-    func appendPoint(_ coordinate: CLLocationCoordinate2D) {
-        if trackSegments.isEmpty {
-            trackSegments = [[]]
-        }
-        
-        let lastIndex = trackSegments.count - 1
-        
-        // 检查是否与当前段的最后一个点相同（或非常接近）
-        if let lastPoint = trackSegments[lastIndex].last {
-            if isCoordinateEqual(coordinate, lastPoint) {
-                return // 跳过重复点
-            }
-        }
-        
-        // 如果当前段为空，检查是否与上一段的最后一个点相同
-        if trackSegments[lastIndex].isEmpty, lastIndex > 0 {
-            if let previousLastPoint = trackSegments[lastIndex - 1].last {
-                if isCoordinateEqual(coordinate, previousLastPoint) {
-                    return // 跳过重复点
-                }
-            }
-        }
-        
-        trackSegments[lastIndex].append(coordinate)
-        
-        updateRouteLayers()
-        updateEndPointLayer()
-    }
-    
-    /// 检查两个坐标是否相同（或非常接近，距离小于1米）
-    private func isCoordinateEqual(_ coord1: CLLocationCoordinate2D, _ coord2: CLLocationCoordinate2D) -> Bool {
-        // 使用简单的距离阈值判断（约1米）
-        let latDiff = abs(coord1.latitude - coord2.latitude)
-        let lonDiff = abs(coord1.longitude - coord2.longitude)
-        // 1米约等于 0.00001 度（在赤道附近）
-        let threshold: Double = 0.00001
-        return latDiff < threshold && lonDiff < threshold
-    }
-    
-    /// 开始新的轨迹段（暂停恢复后）
-    func startNewSegment() {
-        // 如果最后一段为空，不创建新段
-        if let lastSegment = trackSegments.last, lastSegment.isEmpty {
-            return
-        }
-        
-        // 记录暂停点
-        if let lastSegment = trackSegments.last, let lastPoint = lastSegment.last {
-            pausePoints.append(lastPoint)
-        }
-        
-        trackSegments.append([])
-        updatePausePointsLayer()
-    }
-    
-    /// 清除轨迹
-    func clearTrack() {
-        trackSegments = []
-        pausePoints = []
-        removeAllLayers()
-    }
-    
-    /// 缩放到轨迹范围
-    /// - Parameter animated: 是否动画
-    func zoomToFitTrack(animated: Bool = true) {
-        let allPoints = trackSegments.flatMap { $0 }
-        guard !allPoints.isEmpty else { return }
-        
-        do {
-             let camera = try mapView.mapboxMap.camera(
-                for: allPoints,
-                camera: CameraOptions(),
-                coordinatesPadding: config.mapPadding,
-                maxZoom: nil,
-                offset: nil
-            )
-            
-            mapView.camera.ease(to: camera, duration: animated ? 0.5 : 0)
-        } catch  {
-            print("zoomToFitTrack fail: \(error)")
-        }
-    }
-    
-    /// 居中到指定位置
-    /// - Parameters:
-    ///   - coordinate: 坐标
-    ///   - zoom: 缩放级别
-    ///   - animated: 是否动画
-    func centerTo(_ coordinate: CLLocationCoordinate2D, zoom: CGFloat? = nil, animated: Bool = true) {
-        // 如果地图还未加载，缓存操作稍后执行
-        guard isMapLoaded else {
-            pendingCenterOperation = { [weak self] in
-                self?.centerTo(coordinate, zoom: zoom, animated: animated)
-            }
-            return
-        }
-        
-        var cameraOptions = CameraOptions(center: coordinate)
-        if let zoom = zoom {
-            cameraOptions.zoom = zoom
-        }
-        
-        if animated {
-            mapView.camera.ease(to: cameraOptions, duration: 0.3)
-        } else {
-            mapView.mapboxMap.setCamera(to: cameraOptions)
-        }
-    }
-    
-    /// 居中到用户位置
-    func centerToUserLocation(animated: Bool = true) {
-        guard let location = LocationManager.shared.currentLocation else { return }
-        centerTo(location.coordinate, animated: animated)
-    }
-    
-    // MARK: - Public Methods - 测试
-    
-    /// 生成测试路线（基于指定位置生成一条模拟路线）
-    /// - Parameters:
-    ///   - center: 中心位置，默认使用当前用户位置
-    ///   - pointCount: 路线点数量，默认50个点
-    ///   - radius: 螺旋半径（度），默认 0.003（约300米）；传小值可生成短轨迹（如 0.0002 ≈ 40米跨度）
-    /// - Returns: 生成的测试路线坐标数组
-    func generateTestTrack(center: CLLocationCoordinate2D? = nil, pointCount: Int = 50, radius: Double = 0.003) -> [[CLLocationCoordinate2D]] {
-        // 获取中心点
-        let centerCoord: CLLocationCoordinate2D
-        if let center = center {
-            centerCoord = center
-        } else if let location = LocationManager.shared.currentLocation {
-            centerCoord = location.coordinate
-        } else {
-            // 默认位置（旧金山）
-            centerCoord = CLLocationCoordinate2D(latitude: 37.3861, longitude: -122.0839)
-        }
-        
-        // 生成一条蜿蜒的测试路线
-        var points: [CLLocationCoordinate2D] = []
-        
-        // 基础参数
-        let baseRadius: Double = radius
-        let startAngle: Double = 0
+  }
 
-        for i in 0..<pointCount {
-            let progress = Double(i) / Double(pointCount - 1)
+  // MARK: - Public Methods - 轨迹操作
 
-            // 螺旋形路线 + 随机扰动
-            let angle = startAngle + progress * 3 * .pi // 1.5圈
-            let radius = baseRadius * (0.3 + progress * 0.7) // 从小到大的螺旋
+  /// 更新轨迹
+  /// - Parameters:
+  ///   - segments: 轨迹段数组（每段是连续的点，段与段之间是暂停断点）
+  ///   - animated: 是否动画
+  func updateTrack(segments: [[CLLocationCoordinate2D]], animated: Bool = true) {
+    trackSegments = segments
 
-            // 添加一些随机扰动使路线更自然（幅度随半径缩放，默认半径时与原先 ±0.0002 一致）
-            let randomOffset = Double.random(in: (-baseRadius / 15)...(baseRadius / 15))
+    pausePoints = []
+    for (index, segment) in segments.enumerated() {
+      if index < segments.count - 1, let lastPoint = segment.last {
+        pausePoints.append(lastPoint)
+      }
+    }
 
-            let lat = centerCoord.latitude + radius * sin(angle) + randomOffset
-            let lon = centerCoord.longitude + radius * cos(angle) + randomOffset
-            
-            points.append(CLLocationCoordinate2D(latitude: lat, longitude: lon))
-        }
-        
-        return [points]
+    updateRouteLayers()
+    updateMarkerLayers()
+  }
+
+  /// 添加单个点到当前轨迹段
+  /// - Parameter coordinate: 坐标点
+  func appendPoint(_ coordinate: CLLocationCoordinate2D) {
+    if trackSegments.isEmpty {
+      trackSegments = [[]]
     }
-    
-    /// 显示测试路线并自动缩放
-    /// - Parameter center: 中心位置，默认使用当前用户位置
-    func showTestTrack(center: CLLocationCoordinate2D? = nil) {
-        let testSegments = generateTestTrack(center: center)
-        updateTrack(segments: testSegments, animated: true)
-        
-        // 延迟一点确保图层已添加
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
-            self?.zoomToFitTrack(animated: true)
-        }
+
+    let lastIndex = trackSegments.count - 1
+
+    if let lastPoint = trackSegments[lastIndex].last {
+      if isCoordinateEqual(coordinate, lastPoint) {
+        return
+      }
     }
-    
-    // MARK: - Public Methods - 截图
-    
-    /// 导出地图为图片
-    /// - Parameter completion: 完成回调，返回UIImage
-    func exportAsImage(completion: @escaping (UIImage?) -> Void) {
-        // 先缩放到适合的范围
-        zoomToFitTrack(animated: false)
-        
-        // 稍微延迟以确保地图渲染完成
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
-            guard let self = self else {
-                completion(nil)
-                return
-            }
-            
-            // 截取地图视图
-            let renderer = UIGraphicsImageRenderer(bounds: self.mapView.bounds)
-            let image = renderer.image { context in
-                self.mapView.drawHierarchy(in: self.mapView.bounds, afterScreenUpdates: true)
-            }
-            
-            completion(image)
+
+    if trackSegments[lastIndex].isEmpty, lastIndex > 0 {
+      if let previousLastPoint = trackSegments[lastIndex - 1].last {
+        if isCoordinateEqual(coordinate, previousLastPoint) {
+          return
         }
+      }
     }
-    
-    /// 导出指定尺寸的地图图片
-    /// - Parameters:
-    ///   - size: 目标尺寸
-    ///   - completion: 完成回调
-    func exportAsImage(size: CGSize, completion: @escaping (UIImage?) -> Void) {
-        exportAsImage { image in
-            guard let image = image else {
-                completion(nil)
-                return
-            }
-            
-            // 缩放到指定尺寸
-            let renderer = UIGraphicsImageRenderer(size: size)
-            let scaledImage = renderer.image { context in
-                image.draw(in: CGRect(origin: .zero, size: size))
-            }
-            
-            completion(scaledImage)
+
+    trackSegments[lastIndex].append(coordinate)
+    updateRouteLayers()
+    updateEndPointLayer()
+  }
+
+  /// 开始新的轨迹段（暂停恢复后）
+  func startNewSegment() {
+    if let lastSegment = trackSegments.last, lastSegment.isEmpty {
+      return
+    }
+
+    if let lastSegment = trackSegments.last, let lastPoint = lastSegment.last {
+      pausePoints.append(lastPoint)
+    }
+
+    trackSegments.append([])
+    updatePausePointsLayer()
+  }
+
+  /// 清除轨迹
+  func clearTrack() {
+    trackSegments = []
+    pausePoints = []
+    removeAllLayers()
+  }
+
+  /// 缩放到轨迹范围
+  /// - Parameter animated: 是否动画
+  func zoomToFitTrack(animated: Bool = true) {
+    let allPoints = trackSegments.flatMap { $0 }
+    guard let firstPoint = allPoints.first else { return }
+
+    let mapRect = mapRect(for: allPoints)
+    guard !mapRect.isNull, !mapRect.isEmpty else {
+      centerTo(firstPoint, zoom: 15, animated: animated)
+      return
+    }
+
+    mapView.setVisibleMapRect(mapRect, edgePadding: config.mapPadding, animated: animated)
+  }
+
+  /// 居中到指定位置
+  /// - Parameters:
+  ///   - coordinate: 坐标
+  ///   - zoom: 缩放级别
+  ///   - animated: 是否动画
+  func centerTo(_ coordinate: CLLocationCoordinate2D, zoom: CGFloat? = nil, animated: Bool = true) {
+    guard isMapLoaded, !bounds.isEmpty else {
+      pendingCenterOperation = { [weak self] in
+        self?.centerTo(coordinate, zoom: zoom, animated: animated)
+      }
+      return
+    }
+
+    let span = zoom.map {
+      coordinateSpan(forZoom: $0, latitude: coordinate.latitude, size: bounds.size)
+    } ?? mapView.region.span
+    let center = paddedCenter(for: coordinate, span: span)
+    mapView.setRegion(MKCoordinateRegion(center: center, span: span), animated: animated)
+  }
+
+  /// 居中到用户位置
+  func centerToUserLocation(animated: Bool = true) {
+    guard let location = LocationManager.shared.currentLocation else { return }
+    centerTo(location.coordinate, animated: animated)
+  }
+
+  /// 更新用户位置标注（首次调用创建，之后移动）
+  func updateUserLocation(_ coordinate: CLLocationCoordinate2D) {
+    if let locationAnnotation {
+      locationAnnotation.coordinate = coordinate
+    } else {
+      BUDLog("Adding user location annotation at \(coordinate)")
+      let annotation = UserLocationAnnotation()
+      annotation.coordinate = coordinate
+      mapView.addAnnotation(annotation)
+      locationAnnotation = annotation
+      updateUserLocationVisibility()
+    }
+  }
+
+  // MARK: - Public Methods - 测试
+
+  /// 生成测试路线（基于指定位置生成一条模拟路线）
+  /// - Parameters:
+  ///   - center: 中心位置，默认使用当前用户位置
+  ///   - pointCount: 路线点数量，默认50个点
+  ///   - radius: 螺旋半径（度），默认 0.003（约300米）；传小值可生成短轨迹（如 0.0002 ≈ 40米跨度）
+  /// - Returns: 生成的测试路线坐标数组
+  func generateTestTrack(
+    center: CLLocationCoordinate2D? = nil,
+    pointCount: Int = 50,
+    radius: Double = 0.003
+  ) -> [[CLLocationCoordinate2D]] {
+    let centerCoord: CLLocationCoordinate2D
+    if let center {
+      centerCoord = center
+    } else if let location = LocationManager.shared.currentLocation {
+      centerCoord = location.coordinate
+    } else {
+      centerCoord = CLLocationCoordinate2D(latitude: 37.3861, longitude: -122.0839)
+    }
+
+    var points: [CLLocationCoordinate2D] = []
+    let baseRadius = radius
+    let startAngle: Double = 0
+
+    for index in 0..<pointCount {
+      let progress = Double(index) / Double(pointCount - 1)
+      let angle = startAngle + progress * 3 * .pi
+      let radius = baseRadius * (0.3 + progress * 0.7)
+      let randomOffset = Double.random(in: (-baseRadius / 15)...(baseRadius / 15))
+      let latitude = centerCoord.latitude + radius * sin(angle) + randomOffset
+      let longitude = centerCoord.longitude + radius * cos(angle) + randomOffset
+      points.append(CLLocationCoordinate2D(latitude: latitude, longitude: longitude))
+    }
+
+    return [points]
+  }
+
+  /// 显示测试路线并自动缩放
+  /// - Parameter center: 中心位置，默认使用当前用户位置
+  func showTestTrack(center: CLLocationCoordinate2D? = nil) {
+    let testSegments = generateTestTrack(center: center)
+    updateTrack(segments: testSegments, animated: true)
+    zoomToFitTrack(animated: true)
+  }
+
+  // MARK: - Public Methods - 截图
+
+  /// 导出地图为图片
+  /// - Parameter completion: 完成回调，返回UIImage
+  func exportAsImage(completion: @escaping (UIImage?) -> Void) {
+    zoomToFitTrack(animated: false)
+
+    Task { @MainActor [weak self] in
+      try? await Task.sleep(for: .milliseconds(500))
+      guard let self else {
+        completion(nil)
+        return
+      }
+
+      let renderer = UIGraphicsImageRenderer(bounds: mapView.bounds)
+      let image = renderer.image { _ in
+        self.mapView.drawHierarchy(in: self.mapView.bounds, afterScreenUpdates: true)
+      }
+      completion(image)
+    }
+  }
+
+  /// 导出指定尺寸的地图图片
+  /// - Parameters:
+  ///   - size: 目标尺寸
+  ///   - completion: 完成回调
+  func exportAsImage(size: CGSize, completion: @escaping (UIImage?) -> Void) {
+    exportAsImage { image in
+      guard let image else {
+        completion(nil)
+        return
+      }
+
+      let renderer = UIGraphicsImageRenderer(size: size)
+      let scaledImage = renderer.image { _ in
+        image.draw(in: CGRect(origin: .zero, size: size))
+      }
+      completion(scaledImage)
+    }
+  }
+
+  /// 导出正方形地图图片，轨迹按 exportTrackFraction 占比适配画面
+  /// - Parameters:
+  ///   - sideLength: 正方形边长（点，输出像素 = 边长 × 屏幕 scale），默认1080
+  ///   - completion: 完成回调，返回UIImage
+  func exportSquareImage(sideLength: CGFloat = 1080, completion: @escaping (UIImage?) -> Void) {
+    var allPoints = trackSegments.flatMap { $0 }
+
+    let useDefaultLocation = allPoints.count < 2
+    if useDefaultLocation {
+      if let currentLocation = LocationManager.shared.currentLocation {
+        let center = currentLocation.coordinate
+        allPoints = [
+          center,
+          CLLocationCoordinate2D(
+            latitude: center.latitude + 0.0001,
+            longitude: center.longitude + 0.0001
+          )
+        ]
+      } else {
+        completion(nil)
+        return
+      }
+    }
+
+    let size = CGSize(width: sideLength, height: sideLength)
+    let options = MKMapSnapshotter.Options()
+    options.size = size
+    if #available(iOS 17.0, *) {
+      options.preferredConfiguration = makeMapConfiguration()
+    } else {
+      options.mapType = .standard
+    }
+    options.traitCollection = UITraitCollection(
+      traitsFrom: [
+        UITraitCollection(userInterfaceStyle: .light),
+        UITraitCollection(displayScale: UIScreen.main.scale)
+      ]
+    )
+
+    if useDefaultLocation {
+      let span = coordinateSpan(forZoom: 15, latitude: allPoints[0].latitude, size: size)
+      options.region = MKCoordinateRegion(center: allPoints[0], span: span)
+    } else {
+      options.mapRect = snapshotMapRect(for: allPoints)
+    }
+
+    currentSnapshotter?.cancel()
+    let snapshotter = MKMapSnapshotter(options: options)
+    currentSnapshotter = snapshotter
+    snapshotter.start(with: .main) { [weak self] snapshot, error in
+      guard let self else {
+        completion(nil)
+        return
+      }
+
+      if currentSnapshotter === snapshotter {
+        currentSnapshotter = nil
+      }
+
+      guard error == nil, let snapshot else {
+        if let error {
+          BUDLog("Snapshot failed: \(error)")
         }
-    }
-    
-    /// 导出正方形地图图片，轨迹按 exportTrackFraction 占比适配画面
-    /// - Parameters:
-    ///   - sideLength: 正方形边长（像素），默认1080
-    ///   - completion: 完成回调，返回UIImage
-    func exportSquareImage(sideLength: CGFloat = 1080, completion: @escaping (UIImage?) -> Void) {
-        var allPoints = trackSegments.flatMap { $0 }
-        
-        // 如果没有轨迹数据，使用用户当前位置作为默认点
-        let useDefaultLocation = allPoints.count < 2
+        completion(nil)
+        return
+      }
+
+      let renderer = UIGraphicsImageRenderer(size: size)
+      let image = renderer.image { context in
+        snapshot.image.draw(at: .zero)
         if useDefaultLocation {
-            if let currentLocation = LocationManager.shared.currentLocation {
-                // 使用当前位置生成一个小范围的两点（确保可以绘制）
-                let center = currentLocation.coordinate
-                allPoints = [
-                    center,
-                    CLLocationCoordinate2D(latitude: center.latitude + 0.0001, longitude: center.longitude + 0.0001)
-                ]
-            } else {
-                // 没有位置数据，无法导出
-                completion(nil)
-                return
-            }
+          self.drawLocationMarker(at: allPoints[0], snapshot: snapshot)
+        } else {
+          self.drawTrack(allPoints, snapshot: snapshot, context: context.cgContext)
         }
-        
-        // 配置Snapshotter
-        let size = CGSize(width: sideLength, height: sideLength)
-        let snapshotterOptions = MapSnapshotOptions(
-            size: size,
-            pixelRatio: UIScreen.main.scale,
-            glyphsRasterizationOptions: GlyphsRasterizationOptions(
-                rasterizationMode: .ideographsRasterizedLocally
-            ),
-            showsLogo: false,
-            showsAttribution: false
-        )
+      }
+      completion(image)
+    }
+  }
 
-        let snapshotter = Snapshotter(options: snapshotterOptions)
-        snapshotter.styleURI = .streets
+  // MARK: - Private Methods - 轨迹更新
 
-        // 相机取景：轨迹按 exportTrackFraction 占比适配画面（占比换算为四周等宽边距）
-        let fraction = min(max(exportTrackFraction, 0.1), 1.0)
-        let inset = sideLength * (1 - fraction) / 2
-        var cameraOptions = snapshotter.camera(
-            for: allPoints,
-            padding: UIEdgeInsets(top: inset, left: inset, bottom: inset, right: inset),
-            bearing: nil,
-            pitch: nil
-        )
-        if useDefaultLocation {
-            // 无轨迹数据时使用固定街道级缩放
-            cameraOptions.zoom = 15
-        } else if let zoom = cameraOptions.zoom {
-            // 钳制到 Mapbox 有效范围
-            cameraOptions.zoom = max(0, min(zoom, 22))
-        }
-        BUDLog("Export camera — fraction: \(fraction), zoom: \(cameraOptions.zoom ?? -1)")
-        snapshotter.setCamera(to: cameraOptions)
-        
-        // 保持对snapshotter的引用，防止被释放
-        self.currentSnapshotter = snapshotter
-        
-        // 等待样式加载完成
-        snapshotter.onStyleLoaded.observeNext { [weak self] _ in
-            guard let self = self else {
-                completion(nil)
-                return
-            }
-            
-            // 添加轨迹图层到snapshotter
-            if useDefaultLocation {
-                // 只添加位置标记点
-                self.addLocationMarkerToSnapshotter(snapshotter, at: allPoints[0])
-            } else {
-                self.addTrackLayersToSnapshotter(snapshotter)
-            }
-            
-            // 生成快照
-            snapshotter.start(overlayHandler: nil) { [weak self] result in
-                guard let strongSelf = self else { return }
-                
-                strongSelf.currentSnapshotter = nil
-                switch result {
-                case .success(let image):
-                    completion(image)
-                case .failure(let error):
-                    print("Snapshot failed: \(error)")
-                    completion(nil)
-                }
-            }
-        }.store(in: &cancellables)
+  private func isCoordinateEqual(
+    _ firstCoordinate: CLLocationCoordinate2D,
+    _ secondCoordinate: CLLocationCoordinate2D
+  ) -> Bool {
+    let latitudeDifference = abs(firstCoordinate.latitude - secondCoordinate.latitude)
+    let longitudeDifference = abs(firstCoordinate.longitude - secondCoordinate.longitude)
+    let threshold: Double = 0.00001
+    return latitudeDifference < threshold && longitudeDifference < threshold
+  }
+
+  private func updateRouteLayers() {
+    let allPoints = trackSegments.flatMap { $0 }
+    guard allPoints.count >= 2 else {
+      removeRouteLayers()
+      return
     }
-    
-    /// 当前的Snapshotter实例（保持引用防止被释放）
-    private var currentSnapshotter: Snapshotter?
-    
-    /// 向Snapshotter添加单个位置标记（无轨迹时使用）
-    private func addLocationMarkerToSnapshotter(_ snapshotter: Snapshotter, at coordinate: CLLocationCoordinate2D) {
-        // 添加位置标记
-        var source = GeoJSONSource(id: "snapshot-location-source")
-        source.data = .feature(Feature(geometry: .point(Point(coordinate))))
-        try? snapshotter.addSource(source)
-        
-        // 创建位置标记图片
-        if let locationImage = createMarkerImage(color: config.routeEndColor, size: 28) {
-            try? snapshotter.addImage(locationImage, id: "snapshot-location-marker")
-        }
-        
-        var layer = SymbolLayer(id: "snapshot-location-layer", source: "snapshot-location-source")
-        layer.iconImage = .constant(.name("snapshot-location-marker"))
-        layer.iconAllowOverlap = .constant(true)
-        try? snapshotter.addLayer(layer)
+
+    let newShadowOverlay = TrackPolyline.make(points: allPoints, kind: .shadow)
+    let newRouteOverlay = TrackPolyline.make(points: allPoints, kind: .main)
+    mapView.addOverlay(newShadowOverlay, level: .aboveRoads)
+    mapView.addOverlay(newRouteOverlay, level: .aboveRoads)
+
+    if let shadowOverlay {
+      mapView.removeOverlay(shadowOverlay)
     }
-    
-    /// 向Snapshotter添加轨迹图层
-    private func addTrackLayersToSnapshotter(_ snapshotter: Snapshotter) {
-        let allPoints = trackSegments.flatMap { $0 }
-        guard allPoints.count >= 2 else { return }
-        
-        // 创建路线
-        let combinedLine = LineString(allPoints)
-        let geoJSON = Feature(geometry: .lineString(combinedLine))
-        
-        // 添加路线源
-        var source = GeoJSONSource(id: "snapshot-route-source")
-        source.data = .feature(geoJSON)
-        source.lineMetrics = true
-        try? snapshotter.addSource(source)
-        
-        // 添加阴影图层
-        var shadowLayer = LineLayer(id: "snapshot-route-shadow", source: "snapshot-route-source")
-        shadowLayer.lineColor = .constant(StyleColor(config.shadowColor))
-        shadowLayer.lineWidth = .constant(config.routeWidth + config.shadowOffset)
-        shadowLayer.lineCap = .constant(.round)
-        shadowLayer.lineJoin = .constant(.round)
-        shadowLayer.lineBlur = .constant(4.0)
-        shadowLayer.lineTranslate = .constant([0, config.shadowOffset])
-        try? snapshotter.addLayer(shadowLayer)
-        
-        // 添加路线图层
-        var routeLayer = LineLayer(id: "snapshot-route-line", source: "snapshot-route-source")
-        let routeStartColor = config.routeStartColor
-        let routeEndColor = config.routeEndColor
-        routeLayer.lineGradient = .expression(
-            Exp(.interpolate) {
-                Exp(.linear)
-                Exp(.lineProgress)
-                0.0
-                routeStartColor
-                1.0
-                routeEndColor
-            }
-        )
-        routeLayer.lineWidth = .constant(config.routeWidth)
-        routeLayer.lineCap = .constant(.round)
-        routeLayer.lineJoin = .constant(.round)
-        try? snapshotter.addLayer(routeLayer)
-        
-        // 添加起点标记
-//        if let startPoint = allPoints.first {
-//            var startSource = GeoJSONSource(id: "snapshot-start-source")
-//            startSource.data = .feature(Feature(geometry: .point(Point(startPoint))))
-//            try? snapshotter.addSource(startSource)
-//            
-//            if let startImage = createMarkerImage(color: UIColor(hexString: "#22C55E"), size: 24) {
-//                try? snapshotter.addImage(startImage, id: "snapshot-start-marker")
-//            }
-//            
-//            var startLayer = SymbolLayer(id: "snapshot-start-layer", source: "snapshot-start-source")
-//            startLayer.iconImage = .constant(.name("snapshot-start-marker"))
-//            startLayer.iconAllowOverlap = .constant(true)
-//            try? snapshotter.addLayer(startLayer)
-//        }
-//        
-//        // 添加终点标记
-//        if let endPoint = allPoints.last, allPoints.count > 1 {
-//            var endSource = GeoJSONSource(id: "snapshot-end-source")
-//            endSource.data = .feature(Feature(geometry: .point(Point(endPoint))))
-//            try? snapshotter.addSource(endSource)
-//            
-//            if let endImage = createMarkerImage(color: UIColor(hexString: "#EF4444"), size: 24) {
-//                try? snapshotter.addImage(endImage, id: "snapshot-end-marker")
-//            }
-//            
-//            var endLayer = SymbolLayer(id: "snapshot-end-layer", source: "snapshot-end-source")
-//            endLayer.iconImage = .constant(.name("snapshot-end-marker"))
-//            endLayer.iconAllowOverlap = .constant(true)
-//            try? snapshotter.addLayer(endLayer)
-//        }
+    if let routeOverlay {
+      mapView.removeOverlay(routeOverlay)
     }
-    
-    // MARK: - Private Methods - 图层更新
-    
-    private func updateRouteLayers() {
-        let allPoints = trackSegments.flatMap { $0 }
-        guard allPoints.count >= 2 else {
-            removeRouteLayers()
-            return
-        }
-        
-        // 创建多段LineString
-        var lineStrings: [LineString] = []
-        for segment in trackSegments where segment.count >= 2 {
-            lineStrings.append(LineString(segment))
-        }
-        
-        guard !lineStrings.isEmpty else {
-            removeRouteLayers()
-            return
-        }
-        
-        // 合并为单个LineString（用于整体显示）
-        let combinedLine = LineString(allPoints)
-        
-        // 更新或添加路线源
-        let geoJSON = Feature(geometry: .lineString(combinedLine))
-        
-        if mapView.mapboxMap.sourceExists(withId: SourceID.route) {
-            // 更新现有源
-            mapView.mapboxMap.updateGeoJSONSource(withId: SourceID.route, geoJSON: .feature(geoJSON))
-        } else {
-            // 创建新源
-            var source = GeoJSONSource(id: SourceID.route)
-            source.data = .feature(geoJSON)
-            
-            try? mapView.mapboxMap.addSource(source)
-            
-            // 添加阴影图层
-            addShadowLayer()
-            
-            // 添加路线图层
-            addRouteLayer()
-        }
+
+    shadowOverlay = newShadowOverlay
+    routeOverlay = newRouteOverlay
+  }
+
+  private func removeRouteLayers() {
+    if let routeOverlay {
+      mapView.removeOverlay(routeOverlay)
     }
-    
-    private func addShadowLayer() {
-        var shadowLayer = LineLayer(id: LayerID.routeShadow, source: SourceID.route)
-        shadowLayer.lineColor = .constant(StyleColor(config.shadowColor))
-        shadowLayer.lineWidth = .constant(config.routeWidth + config.shadowOffset)
-        shadowLayer.lineCap = .constant(.round)
-        shadowLayer.lineJoin = .constant(.round)
-        shadowLayer.lineBlur = .constant(4.0)
-        shadowLayer.lineTranslate = .constant([0, config.shadowOffset])
-        
-        try? mapView.mapboxMap.addLayer(shadowLayer)
+    if let shadowOverlay {
+      mapView.removeOverlay(shadowOverlay)
     }
-    
-    private func addRouteLayer() {
-        var routeLayer = LineLayer(id: LayerID.routeLine, source: SourceID.route)
-        
-        // 渐变色 - 橙色到金黄色
-        routeLayer.lineGradient = .expression(
-            Exp(.interpolate) {
-                Exp(.linear)
-                Exp(.lineProgress)
-                0.0
-                UIColor(hexString: "#FF680A") // 起始颜色 - 橙色
-                1.0
-                UIColor(hexString: "#FE9E19") // 结束颜色 - 金黄色
-            }
-        )
-        
-        routeLayer.lineWidth = .constant(config.routeWidth)
-        routeLayer.lineCap = .constant(.round)
-        routeLayer.lineJoin = .constant(.round)
-        
-        try? mapView.mapboxMap.addLayer(routeLayer)
+    routeOverlay = nil
+    shadowOverlay = nil
+  }
+
+  private func updateMarkerLayers() {
+    updateStartPointLayer()
+    updateEndPointLayer()
+    updatePausePointsLayer()
+  }
+
+  private func updateStartPointLayer() {
+    guard let startPoint = trackSegments.first?.first else {
+      removeStartPointLayer()
+      return
     }
-    
-    private func removeRouteLayers() {
-        try? mapView.mapboxMap.removeLayer(withId: LayerID.routeLine)
-        try? mapView.mapboxMap.removeLayer(withId: LayerID.routeShadow)
-        try? mapView.mapboxMap.removeSource(withId: SourceID.route)
+
+    if let startAnnotation {
+      startAnnotation.coordinate = startPoint
+    } else {
+      let annotation = TrackMarkerAnnotation(kind: .start, coordinate: startPoint)
+      mapView.addAnnotation(annotation)
+      startAnnotation = annotation
     }
-    
-    private func updateMarkerLayers() {
-        updateStartPointLayer()
-        updateEndPointLayer()
-        updatePausePointsLayer()
+  }
+
+  private func removeStartPointLayer() {
+    guard let startAnnotation else { return }
+    mapView.removeAnnotation(startAnnotation)
+    self.startAnnotation = nil
+  }
+
+  private func updateEndPointLayer() {
+    let allPoints = trackSegments.flatMap { $0 }
+    guard allPoints.count > 1, let endPoint = allPoints.last else {
+      removeEndPointLayer()
+      return
     }
-    
-    private func updateStartPointLayer() {
-        guard let firstSegment = trackSegments.first, let startPoint = firstSegment.first else {
-            removeStartPointLayer()
-            return
-        }
-        
-        let feature = Feature(geometry: .point(Point(startPoint)))
-        
-        if mapView.mapboxMap.sourceExists(withId: SourceID.startPoint) {
-            mapView.mapboxMap.updateGeoJSONSource(withId: SourceID.startPoint, geoJSON: .feature(feature))
-        } else {
-            var source = GeoJSONSource(id: SourceID.startPoint)
-            source.data = .feature(feature)
-            try? mapView.mapboxMap.addSource(source)
-            
-            var layer = SymbolLayer(id: LayerID.startPoint, source: SourceID.startPoint)
-            layer.iconImage = .constant(.name(ImageID.startMarker))
-            layer.iconAllowOverlap = .constant(true)
-            try? mapView.mapboxMap.addLayer(layer)
-        }
+
+    if let endAnnotation {
+      endAnnotation.coordinate = endPoint
+    } else {
+      let annotation = TrackMarkerAnnotation(kind: .end, coordinate: endPoint)
+      mapView.addAnnotation(annotation)
+      endAnnotation = annotation
     }
-    
-    private func removeStartPointLayer() {
-        try? mapView.mapboxMap.removeLayer(withId: LayerID.startPoint)
-        try? mapView.mapboxMap.removeSource(withId: SourceID.startPoint)
+  }
+
+  private func removeEndPointLayer() {
+    guard let endAnnotation else { return }
+    mapView.removeAnnotation(endAnnotation)
+    self.endAnnotation = nil
+  }
+
+  private func updatePausePointsLayer() {
+    if !pauseAnnotations.isEmpty {
+      mapView.removeAnnotations(pauseAnnotations)
     }
-    
-    private func updateEndPointLayer() {
-        let allPoints = trackSegments.flatMap { $0 }
-        guard let endPoint = allPoints.last, allPoints.count > 1 else {
-            removeEndPointLayer()
-            return
-        }
-        
-        let feature = Feature(geometry: .point(Point(endPoint)))
-        
-        if mapView.mapboxMap.sourceExists(withId: SourceID.endPoint) {
-            mapView.mapboxMap.updateGeoJSONSource(withId: SourceID.endPoint, geoJSON: .feature(feature))
-        } else {
-            var source = GeoJSONSource(id: SourceID.endPoint)
-            source.data = .feature(feature)
-            try? mapView.mapboxMap.addSource(source)
-            
-            var layer = SymbolLayer(id: LayerID.endPoint, source: SourceID.endPoint)
-            layer.iconImage = .constant(.name(ImageID.endMarker))
-            layer.iconAllowOverlap = .constant(true)
-            try? mapView.mapboxMap.addLayer(layer)
-        }
+    pauseAnnotations = pausePoints.map {
+      TrackMarkerAnnotation(kind: .pause, coordinate: $0)
     }
-    
-    private func removeEndPointLayer() {
-        try? mapView.mapboxMap.removeLayer(withId: LayerID.endPoint)
-        try? mapView.mapboxMap.removeSource(withId: SourceID.endPoint)
+    mapView.addAnnotations(pauseAnnotations)
+  }
+
+  private func removePausePointsLayer() {
+    mapView.removeAnnotations(pauseAnnotations)
+    pauseAnnotations = []
+  }
+
+  private func removeAllLayers() {
+    removeRouteLayers()
+    removeStartPointLayer()
+    removeEndPointLayer()
+    removePausePointsLayer()
+  }
+
+  // MARK: - Private Methods - 相机
+
+  private func coordinateSpan(
+    forZoom zoom: CGFloat,
+    latitude: CLLocationDegrees,
+    size: CGSize
+  ) -> MKCoordinateSpan {
+    let safeWidth = max(size.width, 1)
+    let safeHeight = max(size.height, 1)
+    let longitudeDelta = safeWidth * 360 / (512 * pow(2, zoom))
+    let latitudeDelta = longitudeDelta
+      * cos(latitude * .pi / 180)
+      * (safeHeight / safeWidth)
+    return MKCoordinateSpan(latitudeDelta: latitudeDelta, longitudeDelta: longitudeDelta)
+  }
+
+  private func paddedCenter(
+    for coordinate: CLLocationCoordinate2D,
+    span: MKCoordinateSpan
+  ) -> CLLocationCoordinate2D {
+    let horizontalOffset = (cameraPadding.left - cameraPadding.right) / 2
+    let verticalOffset = (cameraPadding.top - cameraPadding.bottom) / 2
+    return CLLocationCoordinate2D(
+      latitude: coordinate.latitude + verticalOffset * span.latitudeDelta / max(bounds.height, 1),
+      longitude: coordinate.longitude - horizontalOffset * span.longitudeDelta / max(bounds.width, 1)
+    )
+  }
+
+  private func mapRect(for points: [CLLocationCoordinate2D]) -> MKMapRect {
+    points.reduce(MKMapRect.null) { partialResult, coordinate in
+      let point = MKMapPoint(coordinate)
+      let pointRect = MKMapRect(x: point.x, y: point.y, width: 0, height: 0)
+      return partialResult.union(pointRect)
     }
-    
-    private func updatePausePointsLayer() {
-        guard !pausePoints.isEmpty else {
-            removePausePointsLayer()
-            return
-        }
-        
-        let features = pausePoints.map { Feature(geometry: .point(Point($0))) }
-        let featureCollection = FeatureCollection(features: features)
-        
-        if mapView.mapboxMap.sourceExists(withId: SourceID.pausePoints) {
-            mapView.mapboxMap.updateGeoJSONSource(withId: SourceID.pausePoints, geoJSON: .featureCollection(featureCollection))
-        } else {
-            var source = GeoJSONSource(id: SourceID.pausePoints)
-            source.data = .featureCollection(featureCollection)
-            try? mapView.mapboxMap.addSource(source)
-            
-            var layer = SymbolLayer(id: LayerID.pausePoints, source: SourceID.pausePoints)
-            layer.iconImage = .constant(.name(ImageID.pauseMarker))
-            layer.iconAllowOverlap = .constant(true)
-            try? mapView.mapboxMap.addLayer(layer)
-        }
+  }
+
+  private func snapshotMapRect(for points: [CLLocationCoordinate2D]) -> MKMapRect {
+    let boundingRect = mapRect(for: points)
+    let centerPoint = MKMapPoint(x: boundingRect.midX, y: boundingRect.midY)
+    let centerCoordinate = centerPoint.coordinate
+    let minimumSide = 10 * MKMapPointsPerMeterAtLatitude(centerCoordinate.latitude)
+    let contentSide = max(max(boundingRect.width, boundingRect.height), minimumSide)
+    let fraction = min(max(exportTrackFraction, 0.1), 1.0)
+    let visibleSide = contentSide / fraction
+    return MKMapRect(
+      x: centerPoint.x - visibleSide / 2,
+      y: centerPoint.y - visibleSide / 2,
+      width: visibleSide,
+      height: visibleSide
+    )
+  }
+
+  // MARK: - Private Methods - 快照绘制
+
+  private func drawLocationMarker(
+    at coordinate: CLLocationCoordinate2D,
+    snapshot: MKMapSnapshotter.Snapshot
+  ) {
+    let markerImage = createMarkerImage(color: config.routeEndColor, size: 28)
+    let point = snapshot.point(for: coordinate)
+    markerImage.draw(
+      at: CGPoint(
+        x: point.x - markerImage.size.width / 2,
+        y: point.y - markerImage.size.height / 2
+      )
+    )
+  }
+
+  private func drawTrack(
+    _ points: [CLLocationCoordinate2D],
+    snapshot: MKMapSnapshotter.Snapshot,
+    context: CGContext
+  ) {
+    guard points.count >= 2 else { return }
+    let snapshotPoints = points.map { snapshot.point(for: $0) }
+    let path = UIBezierPath()
+    path.move(to: snapshotPoints[0])
+    for point in snapshotPoints.dropFirst() {
+      path.addLine(to: point)
     }
-    
-    private func removePausePointsLayer() {
-        try? mapView.mapboxMap.removeLayer(withId: LayerID.pausePoints)
-        try? mapView.mapboxMap.removeSource(withId: SourceID.pausePoints)
+
+    context.saveGState()
+    context.setLineCap(.round)
+    context.setLineJoin(.round)
+    context.setLineWidth(config.routeWidth + config.shadowOffset)
+    context.setStrokeColor(config.shadowColor.cgColor)
+    context.setShadow(
+      offset: CGSize(width: 0, height: config.shadowOffset),
+      blur: 4,
+      color: config.shadowColor.cgColor
+    )
+    context.addPath(path.cgPath)
+    context.strokePath()
+    context.setShadow(offset: .zero, blur: 0, color: nil)
+    context.restoreGState()
+
+    let distances = segmentDistances(for: points)
+    let totalDistance = max(distances.reduce(0, +), .leastNonzeroMagnitude)
+    var traversedDistance: CLLocationDistance = 0
+
+    context.saveGState()
+    context.setLineCap(.round)
+    context.setLineJoin(.round)
+    context.setLineWidth(config.routeWidth)
+    for index in 0..<snapshotPoints.count - 1 {
+      let progress = CGFloat(traversedDistance / totalDistance)
+      context.setStrokeColor(interpolatedRouteColor(at: progress).cgColor)
+      context.move(to: snapshotPoints[index])
+      context.addLine(to: snapshotPoints[index + 1])
+      context.strokePath()
+      traversedDistance += distances[index]
     }
-    
-    private func removeAllLayers() {
-        removeRouteLayers()
-        removeStartPointLayer()
-        removeEndPointLayer()
-        removePausePointsLayer()
+    context.restoreGState()
+  }
+
+  private func segmentDistances(for points: [CLLocationCoordinate2D]) -> [CLLocationDistance] {
+    zip(points, points.dropFirst()).map { firstPoint, secondPoint in
+      CLLocation(latitude: firstPoint.latitude, longitude: firstPoint.longitude)
+        .distance(from: CLLocation(latitude: secondPoint.latitude, longitude: secondPoint.longitude))
     }
-    
-    // MARK: - Private Methods - 用户位置
-    
-    private func updateUserLocationVisibility() {
-        if showsUserLocation {
-            // 配置用户位置标记（带方向箭头）
-            let puckConfig = Puck2DConfiguration.makeDefault(showBearing: true)
-            mapView.location.options.puckType = .puck2D(puckConfig)
-            
-            // 启用方向跟踪
-            mapView.location.options.puckBearing = .heading
-            mapView.location.options.puckBearingEnabled = true
-        } else {
-            mapView.location.options.puckType = nil
-        }
+  }
+
+  private func interpolatedRouteColor(at progress: CGFloat) -> UIColor {
+    var startRed: CGFloat = 0
+    var startGreen: CGFloat = 0
+    var startBlue: CGFloat = 0
+    var startAlpha: CGFloat = 0
+    var endRed: CGFloat = 0
+    var endGreen: CGFloat = 0
+    var endBlue: CGFloat = 0
+    var endAlpha: CGFloat = 0
+    config.routeStartColor.getRed(
+      &startRed,
+      green: &startGreen,
+      blue: &startBlue,
+      alpha: &startAlpha
+    )
+    config.routeEndColor.getRed(
+      &endRed,
+      green: &endGreen,
+      blue: &endBlue,
+      alpha: &endAlpha
+    )
+    return UIColor(
+      red: startRed + (endRed - startRed) * progress,
+      green: startGreen + (endGreen - startGreen) * progress,
+      blue: startBlue + (endBlue - startBlue) * progress,
+      alpha: startAlpha + (endAlpha - startAlpha) * progress
+    )
+  }
+
+  // MARK: - Private Methods - 用户位置
+
+  private func updateUserLocationVisibility() {
+    guard let locationAnnotation,
+          let annotationView = mapView.view(for: locationAnnotation) else { return }
+    annotationView.isHidden = !showsUserLocation
+  }
+
+  // MARK: - Public Methods - 位置刷新
+
+  /// 强制刷新用户位置显示（权限变化后调用）
+  func refreshUserLocation() {
+    guard isMapLoaded else { return }
+    BUDLog("Refreshing user location display")
+
+    if let location = LocationManager.shared.currentLocation {
+      updateUserLocation(location.coordinate)
+      centerTo(location.coordinate, zoom: 15, animated: true)
     }
-    
-    // MARK: - Public Methods - 位置刷新
-    
-    /// 强制刷新用户位置显示（权限变化后调用）
-    func refreshUserLocation() {
-        guard isMapLoaded else { return }
-        
-        BUDLog("Refreshing user location display")
-        
-        // 先禁用再启用，强制刷新位置 puck
-        mapView.location.options.puckType = nil
-        
-        // 短暂延迟后重新启用
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
-            guard let self = self, self.showsUserLocation else { return }
-            
-            let puckConfig = Puck2DConfiguration.makeDefault(showBearing: true)
-            self.mapView.location.options.puckType = .puck2D(puckConfig)
-            self.mapView.location.options.puckBearing = .heading
-            self.mapView.location.options.puckBearingEnabled = true
-            
-            // 如果有当前位置，居中显示
-            if let location = LocationManager.shared.currentLocation {
-                self.centerTo(location.coordinate, zoom: 15, animated: true)
-            }
-        }
-    }
-    
-    /// 添加位置变化监听（当位置更新时自动居中，仅首次）
-    func setupLocationObserver() {
-        LocationManager.shared.$currentLocation
-            .compactMap { $0 }
-            .first() // 只取第一次有效位置
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] location in
-                guard let self = self, self.isMapLoaded else { return }
-                BUDLog("First location received, centering map")
-                self.centerTo(location.coordinate, zoom: 15, animated: true)
-            }
-            .store(in: &cancellables)
-    }
+  }
+
+  /// 添加位置变化监听（当位置更新时自动居中，仅首次）
+  func setupLocationObserver() {
+    LocationManager.shared.$currentLocation
+      .compactMap { $0 }
+      .first()
+      .receive(on: DispatchQueue.main)
+      .sink { [weak self] location in
+        guard let self, isMapLoaded else { return }
+        BUDLog("First location received, centering map")
+        centerTo(location.coordinate, zoom: 15, animated: true)
+      }
+      .store(in: &cancellables)
+  }
 }
 
+// MARK: - MKMapViewDelegate
+
+extension TrackingMapView: MKMapViewDelegate {
+  func mapViewDidFinishLoadingMap(_ mapView: MKMapView) {
+    markMapLoadedIfNeeded()
+  }
+
+  func mapViewDidFinishRenderingMap(_ mapView: MKMapView, fullyRendered: Bool) {
+    markMapLoadedIfNeeded()
+  }
+
+  func mapView(_ mapView: MKMapView, rendererFor overlay: any MKOverlay) -> MKOverlayRenderer {
+    guard let trackPolyline = overlay as? TrackPolyline else {
+      return MKOverlayRenderer(overlay: overlay)
+    }
+
+    switch trackPolyline.kind {
+    case .main:
+      let renderer = MKGradientPolylineRenderer(polyline: trackPolyline)
+      renderer.setColors(
+        [config.routeStartColor, config.routeEndColor],
+        locations: [0.0, 1.0]
+      )
+      renderer.lineWidth = config.routeWidth
+      renderer.lineCap = .round
+      renderer.lineJoin = .round
+      return renderer
+    case .shadow:
+      let renderer = MKPolylineRenderer(polyline: trackPolyline)
+      renderer.strokeColor = config.shadowColor
+      renderer.lineWidth = 8
+      renderer.lineCap = .round
+      renderer.lineJoin = .round
+      return renderer
+    }
+  }
+
+  func mapView(_ mapView: MKMapView, viewFor annotation: any MKAnnotation) -> MKAnnotationView? {
+    if let markerAnnotation = annotation as? TrackMarkerAnnotation {
+      let annotationView = mapView.dequeueReusableAnnotationView(
+        withIdentifier: "track-marker",
+        for: markerAnnotation
+      )
+      annotationView.image = markerImages[markerAnnotation.kind]
+      annotationView.displayPriority = .required
+      return annotationView
+    }
+
+    if annotation is UserLocationAnnotation {
+      let annotationView = mapView.dequeueReusableAnnotationView(
+        withIdentifier: "user-location",
+        for: annotation
+      )
+      annotationView.zPriority = .max
+      annotationView.isHidden = !showsUserLocation
+      return annotationView
+    }
+
+    return nil
+  }
+}
+
+// MARK: - UserLocationAnnotationView
+
+/// 用户定位标注：实心橙核 + 浅橙光晕 + 光晕脉冲呼吸动画（设计稿 1506-3941）
+final class UserLocationAnnotationView: UIView {
+  private enum Metrics {
+    static let size: CGFloat = 24
+    static let coreSize: CGFloat = 12
+    static let pulseScale: CGFloat = 2.0
+    static let pulseDuration: TimeInterval = 1.6
+  }
+
+  private static let pulseAnimationKey = "user-location-pulse"
+
+  /// 呼吸脉冲（向外扩散渐隐）
+  private let pulseLayer = CALayer()
+  /// 静态光晕
+  private let haloLayer = CALayer()
+  /// 实心核
+  private let coreLayer = CALayer()
+
+  override init(frame: CGRect) {
+    super.init(frame: frame)
+    commonInit()
+  }
+
+  required init?(coder: NSCoder) {
+    super.init(coder: coder)
+    commonInit()
+  }
+
+  deinit {
+    NotificationCenter.default.removeObserver(self)
+  }
+
+  override var intrinsicContentSize: CGSize {
+    CGSize(width: Metrics.size, height: Metrics.size)
+  }
+
+  override func didMoveToWindow() {
+    super.didMoveToWindow()
+    if window != nil {
+      startPulsing()
+    }
+  }
+
+  // MARK: - Private
+
+  private func commonInit() {
+    isUserInteractionEnabled = false
+    layer.masksToBounds = false
+
+    snp.makeConstraints { make in
+      make.width.height.equalTo(Metrics.size)
+    }
+
+    let haloColor = UIColor(hexString: "#FF680A", alpha: 0.3).cgColor
+    let fullFrame = CGRect(x: 0, y: 0, width: Metrics.size, height: Metrics.size)
+
+    pulseLayer.frame = fullFrame
+    pulseLayer.backgroundColor = haloColor
+    pulseLayer.cornerRadius = Metrics.size / 2
+    layer.addSublayer(pulseLayer)
+
+    haloLayer.frame = fullFrame
+    haloLayer.backgroundColor = haloColor
+    haloLayer.cornerRadius = Metrics.size / 2
+    layer.addSublayer(haloLayer)
+
+    let coreInset = (Metrics.size - Metrics.coreSize) / 2
+    coreLayer.frame = CGRect(
+      x: coreInset,
+      y: coreInset,
+      width: Metrics.coreSize,
+      height: Metrics.coreSize
+    )
+    coreLayer.backgroundColor = UIColor(hexString: "#FF680A").cgColor
+    coreLayer.cornerRadius = Metrics.coreSize / 2
+    layer.addSublayer(coreLayer)
+
+    NotificationCenter.default.addObserver(
+      self,
+      selector: #selector(startPulsing),
+      name: UIApplication.willEnterForegroundNotification,
+      object: nil
+    )
+  }
+
+  /// 启动光晕脉冲（重复调用安全：先移除旧动画）
+  @objc private func startPulsing() {
+    pulseLayer.removeAnimation(forKey: Self.pulseAnimationKey)
+
+    let scale = CABasicAnimation(keyPath: "transform.scale")
+    scale.fromValue = 1.0
+    scale.toValue = Metrics.pulseScale
+
+    let fade = CABasicAnimation(keyPath: "opacity")
+    fade.fromValue = 1.0
+    fade.toValue = 0.0
+
+    let group = CAAnimationGroup()
+    group.animations = [scale, fade]
+    group.duration = Metrics.pulseDuration
+    group.repeatCount = .infinity
+    group.timingFunction = CAMediaTimingFunction(name: .easeOut)
+    pulseLayer.add(group, forKey: Self.pulseAnimationKey)
+  }
+}
