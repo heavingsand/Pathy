@@ -7,25 +7,15 @@ PODS:
   - LookinServer/Core (1.2.8)
   - LookinServer/Swift (1.2.8):
     - LookinServer/Core
-  - MapboxCommon (24.25.0):
-    - Turf (= 4.0.0)
-  - MapboxCoreMaps (11.25.0):
-    - MapboxCommon (= 24.25.0)
-  - MapboxMaps (11.25.0):
-    - MapboxCommon (= 24.25.0)
-    - MapboxCoreMaps (= 11.25.0)
-    - Turf (= 4.0.0)
   - Pageboy (4.2.0)
   - SnapKit (5.7.1)
   - Then (3.0.0)
-  - Turf (4.0.0)
 
 DEPENDENCIES:
   - AWSS3
   - Defaults
   - Kingfisher
   - LookinServer/Swift
-  - MapboxMaps (= 11.25.0)
   - Pageboy
   - SnapKit
   - Then
@@ -37,13 +27,9 @@ SPEC REPOS:
     - Defaults
     - Kingfisher
     - LookinServer
-    - MapboxCommon
-    - MapboxCoreMaps
-    - MapboxMaps
     - Pageboy
     - SnapKit
     - Then
-    - Turf
 
 SPEC CHECKSUMS:
   AWSCore: ee7594bda3132cde8666328bf9a09d8770c1c100
@@ -51,14 +37,10 @@ SPEC CHECKSUMS:
   Defaults: d785e56c0fb8890dc40351603f05c8e1df1bdd45
   Kingfisher: db468f911dd666c9134dcbeec4db8bed52e4132d
   LookinServer: 1b2b61c6402ae29fa22182d48f5cd067b4e99e80
-  MapboxCommon: 6840791a55beca2be90c6251462d8994fc972824
-  MapboxCoreMaps: ebf447a998dc312366e05764c00adbb0f245a1b5
-  MapboxMaps: 8bb1372be05039df5e92cc8f2782bd39f260e0e7
   Pageboy: 7f7886f61c76633df635861bf7839caf2cabdb3e
   SnapKit: d612e99e678a2d3b95bf60b0705ed0a35c03484a
   Then: 844265ae87834bbe1147d91d5d41a404da2ec27d
-  Turf: c9eb11a65d96af58cac523460fd40fec5061b081
 
-PODFILE CHECKSUM: 38eb22489f171f3d1be5c07a8b932dac2f6f855c
+PODFILE CHECKSUM: 2360d5bd31876f990e59e21395c925109e9790cd
 
 COCOAPODS: 1.16.2
