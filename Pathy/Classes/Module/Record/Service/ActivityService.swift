@@ -98,9 +98,10 @@ enum ActivityService {
 
 	/// 编码轨迹数据为 JSON 字符串，并保留轨迹分段与有效点顺序。
 	private static func encodeTrackDataJSON(
-		_ segments: [[CLLocation]]
+		_ segments: [[CLLocation]],
+		fallbackLocation: CLLocation? = LocationManager.shared.currentLocation
 	) throws -> String {
-		let trackData: [[TrackPoint]] = segments.map { segment -> [TrackPoint] in
+		var trackData: [[TrackPoint]] = segments.map { segment -> [TrackPoint] in
 			guard segment.count > 1 else {
 				return segment.map { TrackPoint(location: $0, speed: $0.speed) }
 			}
@@ -121,6 +122,13 @@ enum ActivityService {
 		let droppedPointCount = sourcePointCount - encodedPointCount
 		if droppedPointCount > 0 {
 			BUDLog("Dropped \(droppedPointCount) track points with invalid speed")
+		}
+		if trackData.allSatisfy({ $0.isEmpty }) {
+			if let fallbackLocation {
+				trackData = [[TrackPoint(location: fallbackLocation, speed: fallbackLocation.speed)]]
+			} else {
+				BUDLog("No track points or current location available for upload")
+			}
 		}
 
 		let encoder = JSONEncoder()
