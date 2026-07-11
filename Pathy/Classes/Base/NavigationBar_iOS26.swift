@@ -60,12 +60,13 @@ class NavigationBar_iOS26: UIView, NativeNavigationBar {
 			navigationItem.hidesBackButton = true
 			navigationItem.leftBarButtonItem = nil
 		} else if let backImage {
-			// 自定义图标：隐藏系统返回按钮，用左侧按钮替代
+			// 自定义图标：隐藏系统返回按钮，用左侧按钮替代。
+			// iOS 26 统一用 .plain（系统透明玻璃背景），不用 .prominent 的 tint 填充
 			navigationItem.backAction = nil
 			navigationItem.hidesBackButton = true
 			navigationItem.leftBarButtonItem = .init(
 				image: Self.rotatedImage(backImage, angle: backRotationAngle),
-				style: backStyle == .plain ? .plain : .prominent,
+				style: .plain,
 				target: self,
 				action: #selector(handleGoBack)
 			)
@@ -126,9 +127,10 @@ class NavigationBar_iOS26: UIView, NativeNavigationBar {
 		)?
 	) {
 		self.onRightItemTapped = action
+		// iOS 26 图标按钮统一用 .plain（系统透明玻璃背景），不用 .prominent 的 tint 填充
 		self.navigationItem?.rightBarButtonItem = .init(
 			image: image,
-			style: style == .plain ? .plain : .prominent,
+			style: .plain,
 			target: self,
 			action: #selector(rightItemAction)
 		)
@@ -163,13 +165,14 @@ class NavigationBar_iOS26: UIView, NativeNavigationBar {
 		onContentChanged?()
 	}
 	func setRightItems(_ items: [NavBarItem]) {
-		// rightBarButtonItems 按 trailing→leading 排列，反转以保持视觉左→右
+		// rightBarButtonItems 按 trailing→leading 排列，反转以保持视觉左→右；
+		// iOS 26 统一用 .plain（系统透明玻璃背景），不用 .prominent 的 tint 填充
 		navigationItem?.rightBarButtonItems = items.reversed().map { item in
 			let barItem = UIBarButtonItem(
 				image: item.image,
 				primaryAction: UIAction { _ in item.action?() }
 			)
-			barItem.style = item.style == .plain ? .plain : .prominent
+			barItem.style = .plain
 			return barItem
 		}
 		onContentChanged?()
