@@ -3,6 +3,9 @@ PODS:
   - AWSS3 (2.41.0):
     - AWSCore (= 2.41.0)
   - Defaults (4.2.2)
+  - DGCharts (5.1.0):
+    - DGCharts/Core (= 5.1.0)
+  - DGCharts/Core (5.1.0)
   - Kingfisher (8.10.0)
   - LookinServer/Core (1.2.8)
   - LookinServer/Swift (1.2.8):
@@ -23,6 +26,7 @@ PODS:
 DEPENDENCIES:
   - AWSS3
   - Defaults
+  - DGCharts
   - Kingfisher
   - LookinServer/Swift
   - MapboxMaps (= 11.25.0)
@@ -35,6 +39,7 @@ SPEC REPOS:
     - AWSCore
     - AWSS3
     - Defaults
+    - DGCharts
     - Kingfisher
     - LookinServer
     - MapboxCommon
@@ -49,6 +54,7 @@ SPEC CHECKSUMS:
   AWSCore: ee7594bda3132cde8666328bf9a09d8770c1c100
   AWSS3: 50da7408a26c1c2886d02968807f2a0b6bf936ca
   Defaults: d785e56c0fb8890dc40351603f05c8e1df1bdd45
+  DGCharts: 1c6daf585b6cfc78807af44ea690d357c410627f
   Kingfisher: db468f911dd666c9134dcbeec4db8bed52e4132d
   LookinServer: 1b2b61c6402ae29fa22182d48f5cd067b4e99e80
   MapboxCommon: 6840791a55beca2be90c6251462d8994fc972824
@@ -59,6 +65,6 @@ SPEC CHECKSUMS:
   Then: 844265ae87834bbe1147d91d5d41a404da2ec27d
   Turf: c9eb11a65d96af58cac523460fd40fec5061b081
 
-PODFILE CHECKSUM: 8cb629a5162516d796d6590f44116b994bde2de4
+PODFILE CHECKSUM: 4da3f5f0cf4ce9f0e927b1d3011907d75ffc7773
 
 COCOAPODS: 1.16.2
