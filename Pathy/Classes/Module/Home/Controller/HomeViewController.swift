@@ -247,10 +247,11 @@ class HomeViewController: BUDViewController {
 		}
 	}
 
-	/// 处理记录点击
+	/// 处理记录点击：跳转活动详情（详情数据由路由 resolver 拉取）
 	private func handleRecordTapped(id: String) {
-		// 可以添加查看详情的功能
-		BUDLog("Record tapped: \(id)")
+		Task { [weak self] in
+			await self?.view.window?.bud.router?.open(route: .activityDetail(id: id))
+		}
 	}
 
 	/// 处理记录菜单点击

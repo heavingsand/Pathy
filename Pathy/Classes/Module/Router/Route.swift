@@ -43,6 +43,11 @@ nonisolated extension Route {
 		return Route(path: "paywall", parameters: parameters)
 	}
 
+	/// 活动详情，id 为服务端 activityId
+	static func activityDetail(id: String) -> Route {
+		Route(path: "activity/detail", parameters: ["id": id])
+	}
+
 	static let systemSetting = Route(path: "system/setting")
 
 	static func web(_ url: URL) -> Route {

@@ -62,6 +62,7 @@ final class Router: NSObject {
 		registerTabsRoutes()
 		registerSettingsRoutes()
 		registerPaywallRoutes()
+		registerActivityRoutes()
   }
 }
 
