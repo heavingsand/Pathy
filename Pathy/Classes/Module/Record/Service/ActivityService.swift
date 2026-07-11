@@ -20,8 +20,16 @@ enum ActivityService {
 		duration: Double,
 		distance: Double,
 		trackImage: UIImage?,
-		trackSegments: [[CLLocationCoordinate2D]]
+		trackSegments: [[CLLocation]]
 	) async throws -> Activity {
+		let trackDataJSON: String
+		do {
+			trackDataJSON = try encodeTrackDataJSON(trackSegments)
+		} catch {
+			BUDLog("Failed to encode track data: \(error)")
+			throw error
+		}
+
 		var trackImageURL = ""
 		if let trackImage, let data = trackImage.jpegData(compressionQuality: 0.8) {
 			do {
@@ -40,7 +48,7 @@ enum ActivityService {
 			duration: duration,
 			distance: distance,
 			trackImageURL: trackImageURL,
-			trackDataJSON: encodeTrackDataJSON(trackSegments)
+			trackDataJSON: trackDataJSON
 		)
 		let activity: Activity = try await ActivityAPI.create(req).perform()
 		NotificationCenter.default.post(
@@ -88,18 +96,61 @@ enum ActivityService {
 
 	// MARK: - Private
 
-	/// 编码轨迹坐标为 JSON 字符串（[[{"lat":...,"lng":...}]]）
+	/// 编码完整定位数据为 JSON 字符串，并保留轨迹分段与点顺序。
 	private static func encodeTrackDataJSON(
-		_ segments: [[CLLocationCoordinate2D]]
-	) -> String {
-		guard !segments.isEmpty else { return "" }
-		let raw = segments.map { segment in
-			segment.map { ["lat": $0.latitude, "lng": $0.longitude] }
+		_ segments: [[CLLocation]]
+	) throws -> String {
+		let trackData = segments.map { segment in
+			segment.map(TrackPoint.init(location:))
 		}
-		guard let data = try? JSONSerialization.data(withJSONObject: raw),
-			let json = String(data: data, encoding: .utf8)
-		else { return "" }
-		return json
+		let data = try JSONEncoder().encode(trackData)
+		return String(decoding: data, as: UTF8.self)
+	}
+
+	private struct TrackPoint: Codable, Sendable {
+		let lat: CLLocationDegrees
+		let lng: CLLocationDegrees
+		let altitude: CLLocationDistance
+		let ellipsoidalAltitude: CLLocationDistance
+		let horizontalAccuracy: CLLocationAccuracy
+		let verticalAccuracy: CLLocationAccuracy
+		let course: CLLocationDirection
+		let courseAccuracy: CLLocationDirectionAccuracy
+		let speed: CLLocationSpeed
+		let speedAccuracy: CLLocationSpeedAccuracy
+		let timestamp: TimeInterval
+		let floor: Floor?
+		let sourceInformation: SourceInformation?
+
+		init(location: CLLocation) {
+			lat = location.coordinate.latitude
+			lng = location.coordinate.longitude
+			altitude = location.altitude
+			ellipsoidalAltitude = location.ellipsoidalAltitude
+			horizontalAccuracy = location.horizontalAccuracy
+			verticalAccuracy = location.verticalAccuracy
+			course = location.course
+			courseAccuracy = location.courseAccuracy
+			speed = location.speed
+			speedAccuracy = location.speedAccuracy
+			timestamp = location.timestamp.timeIntervalSince1970
+			floor = location.floor.map { Floor(level: $0.level) }
+			sourceInformation = location.sourceInformation.map {
+				SourceInformation(
+					isSimulatedBySoftware: $0.isSimulatedBySoftware,
+					isProducedByAccessory: $0.isProducedByAccessory
+				)
+			}
+		}
+	}
+
+	private struct Floor: Codable, Sendable {
+		let level: Int
+	}
+
+	private struct SourceInformation: Codable, Sendable {
+		let isSimulatedBySoftware: Bool
+		let isProducedByAccessory: Bool
 	}
 }
 

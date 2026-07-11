@@ -350,11 +350,6 @@ final class LocationManager: NSObject, ObservableObject {
         dynamicAccuracyThreshold = activityType.accuracyThreshold
     }
     
-    /// 获取所有轨迹点（扁平化）
-    func getAllTrackPoints() -> [CLLocation] {
-        return trackSegments.flatMap { $0 }
-    }
-    
     /// 获取追踪时长（秒）
     func getTrackingDuration() -> TimeInterval {
         guard let startTime = trackingStartTime else { return 0 }
@@ -679,7 +674,6 @@ extension LocationManager: CLLocationManagerDelegate {
         if trackSegments.isEmpty {
             trackSegments = [[]]
         }
-        
         let currentSegmentIndex = trackSegments.count - 1
         let minimumDistance = activityType.minimumRecordDistance
         

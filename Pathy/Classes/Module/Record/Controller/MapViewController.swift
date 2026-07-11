@@ -351,7 +351,7 @@ final class MapViewController: BUDViewController {
 
 		// 如果正在追踪，添加点到地图
 		if viewModel.trackingState == .tracking {
-			mapView.appendPoint(location.coordinate)
+				mapView.appendPoint(location)
 		}
 
 		// 首次获取位置时，居中地图（只执行一次）

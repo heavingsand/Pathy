@@ -14,7 +14,7 @@ struct ActivityData {
     let duration: TimeInterval
     let distance: Double
     let averageSpeed: Double
-    let trackSegments: [[CLLocationCoordinate2D]]
+    let trackSegments: [[CLLocation]]
     let useMiles: Bool
     let tripName: String
 }
@@ -233,4 +233,3 @@ extension SaveActivityViewController: UITextFieldDelegate {
         return true
     }
 }
-

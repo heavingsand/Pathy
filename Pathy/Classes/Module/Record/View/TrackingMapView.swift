@@ -85,10 +85,10 @@ final class TrackingMapView: UIView {
   private let config: TrackingMapConfig
 
   /// 当前轨迹段
-  private var trackSegments: [[CLLocationCoordinate2D]] = []
+  private var trackSegments: [[CLLocation]] = []
 
   /// 暂停点
-  private var pausePoints: [CLLocationCoordinate2D] = []
+  private var pausePoints: [CLLocation] = []
 
   /// 地图是否已加载完成
   private(set) var isMapLoaded: Bool = false
@@ -240,7 +240,7 @@ final class TrackingMapView: UIView {
   /// - Parameters:
   ///   - segments: 轨迹段数组（每段是连续的点，段与段之间是暂停断点）
   ///   - animated: 是否动画
-  func updateTrack(segments: [[CLLocationCoordinate2D]], animated: Bool = true) {
+  func updateTrack(segments: [[CLLocation]], animated: Bool = true) {
     self.trackSegments = segments
 
     // 收集暂停点（每段的结束点，除了最后一段）
@@ -257,8 +257,8 @@ final class TrackingMapView: UIView {
   }
 
   /// 添加单个点到当前轨迹段
-  /// - Parameter coordinate: 坐标点
-  func appendPoint(_ coordinate: CLLocationCoordinate2D) {
+  /// - Parameter location: 定位点
+  func appendPoint(_ location: CLLocation) {
     if trackSegments.isEmpty {
       trackSegments = [[]]
     }
@@ -267,7 +267,7 @@ final class TrackingMapView: UIView {
 
     // 检查是否与当前段的最后一个点相同（或非常接近）
     if let lastPoint = trackSegments[lastIndex].last {
-      if isCoordinateEqual(coordinate, lastPoint) {
+      if isCoordinateEqual(location.coordinate, lastPoint.coordinate) {
         return  // 跳过重复点
       }
     }
@@ -275,13 +275,13 @@ final class TrackingMapView: UIView {
     // 如果当前段为空，检查是否与上一段的最后一个点相同
     if trackSegments[lastIndex].isEmpty, lastIndex > 0 {
       if let previousLastPoint = trackSegments[lastIndex - 1].last {
-        if isCoordinateEqual(coordinate, previousLastPoint) {
+        if isCoordinateEqual(location.coordinate, previousLastPoint.coordinate) {
           return  // 跳过重复点
         }
       }
     }
 
-    trackSegments[lastIndex].append(coordinate)
+    trackSegments[lastIndex].append(location)
 
     updateRouteLayers()
     updateEndPointLayer()
@@ -325,7 +325,7 @@ final class TrackingMapView: UIView {
   /// 缩放到轨迹范围
   /// - Parameter animated: 是否动画
   func zoomToFitTrack(animated: Bool = true) {
-    let allPoints = trackSegments.flatMap { $0 }
+    let allPoints = trackSegments.flatMap { $0 }.map(\.coordinate)
     guard !allPoints.isEmpty else { return }
 
     do {
@@ -401,10 +401,10 @@ final class TrackingMapView: UIView {
   ///   - center: 中心位置，默认使用当前用户位置
   ///   - pointCount: 路线点数量，默认50个点
   ///   - radius: 螺旋半径（度），默认 0.003（约300米）；传小值可生成短轨迹（如 0.0002 ≈ 40米跨度）
-  /// - Returns: 生成的测试路线坐标数组
+  /// - Returns: 生成的测试路线定位点数组
   func generateTestTrack(
     center: CLLocationCoordinate2D? = nil, pointCount: Int = 50, radius: Double = 0.003
-  ) -> [[CLLocationCoordinate2D]] {
+  ) -> [[CLLocation]] {
     // 获取中心点
     let centerCoord: CLLocationCoordinate2D
     if let center = center {
@@ -417,7 +417,7 @@ final class TrackingMapView: UIView {
     }
 
     // 生成一条蜿蜒的测试路线
-    var points: [CLLocationCoordinate2D] = []
+    var points: [CLLocation] = []
 
     // 基础参数
     let baseRadius: Double = radius
@@ -436,7 +436,7 @@ final class TrackingMapView: UIView {
       let lat = centerCoord.latitude + radius * sin(angle) + randomOffset
       let lon = centerCoord.longitude + radius * cos(angle) + randomOffset
 
-      points.append(CLLocationCoordinate2D(latitude: lat, longitude: lon))
+      points.append(CLLocation(latitude: lat, longitude: lon))
     }
 
     return [points]
@@ -503,7 +503,7 @@ final class TrackingMapView: UIView {
   ///   - sideLength: 正方形边长（像素），默认1080
   ///   - completion: 完成回调，返回UIImage
   func exportSquareImage(sideLength: CGFloat = 1080, completion: @escaping (UIImage?) -> Void) {
-    var allPoints = trackSegments.flatMap { $0 }
+    var allPoints = trackSegments.flatMap { $0 }.map(\.coordinate)
 
     // 如果没有轨迹数据，使用用户当前位置作为默认点
     let useDefaultLocation = allPoints.count < 2
@@ -616,7 +616,7 @@ final class TrackingMapView: UIView {
 
   /// 向Snapshotter添加轨迹图层
   private func addTrackLayersToSnapshotter(_ snapshotter: Snapshotter) {
-    let allPoints = trackSegments.flatMap { $0 }
+    let allPoints = trackSegments.flatMap { $0 }.map(\.coordinate)
     guard allPoints.count >= 2 else { return }
 
     // 创建路线
@@ -694,7 +694,7 @@ final class TrackingMapView: UIView {
   // MARK: - Private Methods - 图层更新
 
   private func updateRouteLayers() {
-    let allPoints = trackSegments.flatMap { $0 }
+    let allPoints = trackSegments.flatMap { $0 }.map(\.coordinate)
     guard allPoints.count >= 2 else {
       removeRouteLayers()
       return
@@ -703,7 +703,7 @@ final class TrackingMapView: UIView {
     // 创建多段LineString
     var lineStrings: [LineString] = []
     for segment in trackSegments where segment.count >= 2 {
-      lineStrings.append(LineString(segment))
+      lineStrings.append(LineString(segment.map(\.coordinate)))
     }
 
     guard !lineStrings.isEmpty else {
@@ -788,7 +788,7 @@ final class TrackingMapView: UIView {
       return
     }
 
-    let feature = Feature(geometry: .point(Point(startPoint)))
+    let feature = Feature(geometry: .point(Point(startPoint.coordinate)))
 
     if mapView.mapboxMap.sourceExists(withId: SourceID.startPoint) {
       mapView.mapboxMap.updateGeoJSONSource(withId: SourceID.startPoint, geoJSON: .feature(feature))
@@ -816,7 +816,7 @@ final class TrackingMapView: UIView {
       return
     }
 
-    let feature = Feature(geometry: .point(Point(endPoint)))
+    let feature = Feature(geometry: .point(Point(endPoint.coordinate)))
 
     if mapView.mapboxMap.sourceExists(withId: SourceID.endPoint) {
       mapView.mapboxMap.updateGeoJSONSource(withId: SourceID.endPoint, geoJSON: .feature(feature))
@@ -843,7 +843,7 @@ final class TrackingMapView: UIView {
       return
     }
 
-    let features = pausePoints.map { Feature(geometry: .point(Point($0))) }
+    let features = pausePoints.map { Feature(geometry: .point(Point($0.coordinate))) }
     let featureCollection = FeatureCollection(features: features)
 
     if mapView.mapboxMap.sourceExists(withId: SourceID.pausePoints) {

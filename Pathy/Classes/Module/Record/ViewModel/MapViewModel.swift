@@ -40,7 +40,7 @@ final class MapViewModel: ObservableObject {
     @Published private(set) var currentHeading: CLLocationDirection?
     
     /// 轨迹段
-    @Published private(set) var trackSegments: [[CLLocationCoordinate2D]] = []
+    @Published private(set) var trackSegments: [[CLLocation]] = []
     
     // MARK: - Properties
     
@@ -142,7 +142,7 @@ final class MapViewModel: ObservableObject {
         locationManager.$trackSegments
             .receive(on: DispatchQueue.main)
             .sink { [weak self] segments in
-                self?.trackSegments = segments.map { $0.map { $0.coordinate } }
+                self?.trackSegments = segments
             }
             .store(in: &cancellables)
         
@@ -305,7 +305,7 @@ final class MapViewModel: ObservableObject {
     // MARK: - Public Methods - 数据获取
     
     /// 获取所有轨迹点
-    func getAllTrackPoints() -> [CLLocationCoordinate2D] {
+    func getAllTrackPoints() -> [CLLocation] {
         return trackSegments.flatMap { $0 }
     }
     
@@ -318,16 +318,14 @@ final class MapViewModel: ObservableObject {
     // MARK: - Debug Methods
     
     /// 设置测试轨迹数据（仅用于测试）
-    func setTestTrackSegments(_ segments: [[CLLocationCoordinate2D]]) {
+    func setTestTrackSegments(_ segments: [[CLLocation]]) {
         self.trackSegments = segments
         
         // 计算测试轨迹的总距离
         var totalDistance: Double = 0
         for segment in segments {
             for i in 1..<segment.count {
-                let from = CLLocation(latitude: segment[i-1].latitude, longitude: segment[i-1].longitude)
-                let to = CLLocation(latitude: segment[i].latitude, longitude: segment[i].longitude)
-                totalDistance += from.distance(from: to)
+                totalDistance += segment[i - 1].distance(from: segment[i])
             }
         }
         self.distance = totalDistance
