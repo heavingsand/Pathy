@@ -27,22 +27,26 @@ final class ActivityDetailHeaderView: UIView {
 	private let speedValueLabel = ActivityDetailHeaderView.makeValueLabel()
 
 	var body: Layout {
-		VStack(alignment: .leading, spacing: 10) {
-			titleLabel
-			HStack(alignment: .top, spacing: 25) {
-				VStack(alignment: .leading, spacing: 4) {
-					distanceCaptionLabel
-					distanceValueLabel
-				}
-				VStack(alignment: .leading, spacing: 4) {
-					timeCaptionLabel
-					timeValueLabel
-				}
-				VStack(alignment: .leading, spacing: 4) {
-					speedCaptionLabel
-					speedValueLabel
+		// 尾部 Spacer 撑满整行宽度，保证内容靠左（根节点为固有宽度时默认居中）
+		HStack(spacing: 0) {
+			VStack(alignment: .leading, spacing: 10) {
+				titleLabel
+				HStack(alignment: .top, spacing: 25) {
+					VStack(alignment: .leading, spacing: 4) {
+						distanceCaptionLabel
+						distanceValueLabel
+					}
+					VStack(alignment: .leading, spacing: 4) {
+						timeCaptionLabel
+						timeValueLabel
+					}
+					VStack(alignment: .leading, spacing: 4) {
+						speedCaptionLabel
+						speedValueLabel
+					}
 				}
 			}
+			Spacer()
 		}
 		.padding(.horizontal, 18)
 	}
