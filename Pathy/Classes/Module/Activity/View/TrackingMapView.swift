@@ -814,14 +814,15 @@ final class TrackingMapView: UIView {
 
 // MARK: - UserLocationAnnotationView
 
-/// 用户定位标注：方向锥 + 蓝紫定位点 + 外层光晕呼吸动画（设计稿 1762-14274）
+/// 用户定位标注：方向锥 + 强调色定位点（与轨迹起点同款）+ 外层光晕向外扩散呼吸动画
 final class UserLocationAnnotationView: UIView {
   private enum Metrics {
     static let size = CGSize(width: 63, height: 60)
     static let locationCenter = CGPoint(x: 32, y: 48)
-    static let haloSize: CGFloat = 24
-    static let middleHaloSize: CGFloat = 52 / 3
-    static let coreSize: CGFloat = 12
+    /// 光环基准尺寸（起点标记规格：28pt @ 25% 透明度）
+    static let haloSize: CGFloat = 28
+    /// 实心核尺寸（起点标记规格：18pt）
+    static let coreSize: CGFloat = 18
     static let pulseScale: CGFloat = 2.0
     static let pulseDuration: TimeInterval = 1.6
     static let headingAnimationDuration: TimeInterval = 0.2
@@ -834,10 +835,8 @@ final class UserLocationAnnotationView: UIView {
   private let headingLayer = CALayer()
   private let directionGradientLayer = CAGradientLayer()
   private let directionMaskLayer = CAShapeLayer()
-  /// 最外层光晕，向外扩散并渐隐
+  /// 外层光晕，向外扩散并渐隐（呼吸动画）
   private let pulseLayer = CALayer()
-  /// 中层光晕
-  private let middleHaloLayer = CALayer()
   /// 实心核
   private let coreLayer = CALayer()
   private var currentHeadingRadians: CGFloat = 0
@@ -889,8 +888,6 @@ final class UserLocationAnnotationView: UIView {
 
     pulseLayer.frame = circleFrame(size: Metrics.haloSize)
     pulseLayer.cornerRadius = Metrics.haloSize / 2
-    middleHaloLayer.frame = circleFrame(size: Metrics.middleHaloSize)
-    middleHaloLayer.cornerRadius = Metrics.middleHaloSize / 2
     coreLayer.frame = circleFrame(size: Metrics.coreSize)
     coreLayer.cornerRadius = Metrics.coreSize / 2
   }
@@ -947,12 +944,10 @@ final class UserLocationAnnotationView: UIView {
     headingLayer.addSublayer(directionGradientLayer)
     layer.addSublayer(headingLayer)
 
-    let locationColor = UIColor(hexString: "#6D76F6")
-    pulseLayer.backgroundColor = locationColor.withAlphaComponent(0.3).cgColor
+    // 与轨迹起点标记同款：强调色实心核 + 25% 透明度光环
+    let locationColor = UIColor.tintColor
+    pulseLayer.backgroundColor = locationColor.withAlphaComponent(0.25).cgColor
     layer.addSublayer(pulseLayer)
-
-    middleHaloLayer.backgroundColor = locationColor.withAlphaComponent(0.5).cgColor
-    layer.addSublayer(middleHaloLayer)
 
     coreLayer.backgroundColor = locationColor.cgColor
     layer.addSublayer(coreLayer)
