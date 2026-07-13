@@ -80,6 +80,9 @@ class TrendsViewController: BUDViewController {
 		$0.alignment = .fill
 	}
 
+	/// Driving Status 卡片
+	private lazy var statusCardView = TrendsDrivingStatusCardView()
+
 	/// 空状态
 	private lazy var emptyView = HomeEmptyView().then {
 		$0.isHidden = true
@@ -148,6 +151,8 @@ class TrendsViewController: BUDViewController {
 			make.width.equalTo(scrollView.frameLayoutGuide).offset(-36)
 		}
 
+		contentStackView.addArrangedSubview(statusCardView)
+
 		view.addSubview(emptyView)
 		emptyView.snp.makeConstraints { make in
 			make.top.equalTo(dateRangeSelectorView.snp.bottom)
@@ -196,6 +201,27 @@ class TrendsViewController: BUDViewController {
 				imageName: "trends-empty-data",
 				title: text.title,
 				subtitle: text.subtitle
+			)
+			return
+		}
+
+		let range = viewModel.range
+		switch range.period {
+		case .week:
+			statusCardView.configure(
+				title: range.period.statusTitle,
+				mode: .week(viewModel.weekDayStatuses)
+			)
+		case .month:
+			let month = viewModel.monthDayStatuses
+			statusCardView.configure(
+				title: range.period.statusTitle,
+				mode: .month(leadingBlanks: month.leadingBlanks, days: month.days)
+			)
+		case .year:
+			statusCardView.configure(
+				title: range.period.statusTitle,
+				mode: .year(activeDayCounts: viewModel.yearActiveDayCounts)
 			)
 		}
 	}
