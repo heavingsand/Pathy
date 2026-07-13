@@ -130,18 +130,21 @@ final class ActivityDetailViewModel {
 			? String(format: "%.0f %@", averageSpeed * speedFactor, speedUnit)
 			: "-.- \(speedUnit)"
 
+		// 卡片统计值修正为非负（异常 GPS 采样可能产生负海拔/负速度）
 		formattedElevationGain = String(
-			format: "%.0f %@", elevationGain * elevationFactor, elevationUnit
+			format: "%.0f %@", max(0, elevationGain * elevationFactor), elevationUnit
 		)
 		formattedMaxElevation = String(
-			format: "%.0f %@", maxElevation * elevationFactor, elevationUnit
+			format: "%.0f %@", max(0, maxElevation * elevationFactor), elevationUnit
 		)
 
 		let avgMovingSpeed = movingSeconds > 0 ? totalDistance / movingSeconds : 0
 		formattedAvgMovingSpeed = String(
-			format: "%.1f %@", avgMovingSpeed * speedFactor, speedUnit
+			format: "%.1f %@", max(0, avgMovingSpeed * speedFactor), speedUnit
 		)
-		formattedMaxSpeed = String(format: "%.1f %@", maxSpeed * speedFactor, speedUnit)
+		formattedMaxSpeed = String(
+			format: "%.1f %@", max(0, maxSpeed * speedFactor), speedUnit
+		)
 		formattedMovingTime = Self.formattedClockTime(movingSeconds)
 		formattedElapsedTime = Self.formattedClockTime(activity.duration)
 	}

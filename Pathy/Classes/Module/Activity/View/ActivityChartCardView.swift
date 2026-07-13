@@ -44,6 +44,15 @@ final class ActivityChartCardView: UIView {
 
 	private let chartView = LineChartView()
 
+	/// 数据不足时覆盖在图表中央的提示（设计稿 1853-15264 / 1853-15284）
+	private let emptyLabel = UILabel().then {
+		$0.text = "Not enough data to show this chart"
+		$0.font = .bud.roman(size: 13)
+		$0.textColor = UIColor(hexString: "#ABABAB")
+		$0.textAlignment = .center
+		$0.isHidden = true
+	}
+
 	private var statRows: [[ChartStatItemView]] = []
 
 	var body: Layout {
@@ -54,6 +63,7 @@ final class ActivityChartCardView: UIView {
 			chartView
 				.resizable()
 				.frame(height: 240)
+				.overlay { emptyLabel }
 				.padding(.top, 13)
 				.padding(.horizontal, 12)
 			VStack(alignment: .leading, spacing: 20) {
@@ -163,16 +173,18 @@ final class ActivityChartCardView: UIView {
 	}
 
 	private func applyChartData(_ config: ChartConfig) {
-		// 单点/零距离轨迹无法成图（axisMin == axisMax 会渲染异常），走 noDataText 占位
+		// 单点/零距离轨迹无法成图（axisMin == axisMax 会渲染异常），走空态占位
 		guard config.samples.count > 1, config.maxX > 0 else {
-			chartView.data = nil
+			applyEmptyChart(config)
 			return
 		}
 
+		emptyLabel.isHidden = true
 		let maxY = config.samples.map(\.y).max() ?? 0
 		let xAxis = chartView.xAxis
 		xAxis.axisMinimum = 0
 		xAxis.axisMaximum = config.maxX
+		xAxis.drawLabelsEnabled = true
 		// 8 个刻度 = 等分 7 段；0 处不显示文案
 		xAxis.setLabelCount(8, force: true)
 		xAxis.valueFormatter = UnitAxisValueFormatter(
@@ -214,6 +226,36 @@ final class ActivityChartCardView: UIView {
 		marker.chartView = chartView
 		chartView.marker = marker
 
+		chartView.data = LineChartData(dataSet: dataSet)
+	}
+
+	/// 空态（设计稿 1853-15264 / 1853-15284）：保留坐标网格与 0 处单位刻度，
+	/// 不显示数字刻度与数据，中央盖灰色提示文案
+	private func applyEmptyChart(_ config: ChartConfig) {
+		emptyLabel.isHidden = false
+
+		let xAxis = chartView.xAxis
+		xAxis.axisMinimum = 0
+		xAxis.axisMaximum = 1
+		xAxis.setLabelCount(8, force: true)
+		xAxis.drawLabelsEnabled = false
+
+		let leftAxis = chartView.leftAxis
+		leftAxis.axisMinimum = 0
+		leftAxis.axisMaximum = 1
+		leftAxis.setLabelCount(config.yLabelCount, force: true)
+		leftAxis.valueFormatter = UnitAxisValueFormatter(
+			style: .unitOnly, unit: config.yUnit, decimals: 0
+		)
+
+		// 透明单点数据集：让 DGCharts 绘制坐标网格（entryCount == 0 会走 noData 分支不画轴）
+		let dataSet = LineChartDataSet(entries: [ChartDataEntry(x: 0, y: 0)], label: "")
+		dataSet.drawCirclesEnabled = false
+		dataSet.drawValuesEnabled = false
+		dataSet.lineWidth = 0
+		dataSet.setColor(.clear)
+		dataSet.highlightEnabled = false
+		chartView.marker = nil
 		chartView.data = LineChartData(dataSet: dataSet)
 	}
 
@@ -354,11 +396,13 @@ private final class ChartStatItemView: UIView {
 /// 坐标轴单位格式化：
 /// - X 轴：数值 + 单位（"0.5 mi"），0 处留空
 /// - Y 轴：0 刻度显示单位（"ft" / "mph"），其余显示数值
+/// - 空态 Y 轴：只显示 0 处单位，其余留空
 private final class UnitAxisValueFormatter: AxisValueFormatter {
 
 	enum Style {
 		case valueWithUnit
 		case unitAtZero
+		case unitOnly
 	}
 
 	private let style: Style
@@ -379,6 +423,8 @@ private final class UnitAxisValueFormatter: AxisValueFormatter {
 		case .unitAtZero:
 			guard value > 0 else { return unit }
 			return String(format: "%.\(decimals)f", value)
+		case .unitOnly:
+			return value > 0 ? "" : unit
 		}
 	}
 }
