@@ -70,10 +70,17 @@ final class ActivityDetailViewController: BUDViewController {
 		showShareSheetIfNeeded()
 	}
 
-	/// expand 档由返回键收起面板，其余档正常返回
+	/// expand 档由返回键收起面板；处于被 present 的导航栈（录制完成 push 进来）时，
+	/// 收起整个 presented 栈并把底下的导航栈退回根；其余档正常返回
 	override func handleBack() {
 		if sheetView.detent == .expand {
 			sheetView.setDetent(.compact, animated: true)
+		} else if presentingViewController != nil {
+			let root = view.window?.rootViewController
+			root?.dismiss(animated: true)
+			((root as? UITabBarController)?.selectedViewController
+				as? UINavigationController)?
+				.popToRootViewController(animated: false)
 		} else {
 			super.handleBack()
 		}
