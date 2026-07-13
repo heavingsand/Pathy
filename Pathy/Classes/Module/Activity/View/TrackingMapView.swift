@@ -190,7 +190,7 @@ final class TrackingMapView: UIView {
 
   private func addMarkerImages() {
     // 起点：强调色圆点带半透明光环（自绘）
-    if let startImage = createStartMarkerImage() {
+    if let startImage = createStartMarkerImage(color: config.routeColor) {
       try? mapView.mapboxMap.addImage(startImage, id: ImageID.startMarker)
     }
 
@@ -201,14 +201,14 @@ final class TrackingMapView: UIView {
   }
 
   /// 创建起点标记图片：28pt 半透明光环 + 18pt 实心圆核（设计稿规格）
-  private func createStartMarkerImage(size: CGFloat = 28) -> UIImage? {
+  private func createStartMarkerImage(color: UIColor, size: CGFloat = 28) -> UIImage? {
     let coreSize = size * 18 / 28
     let renderer = UIGraphicsImageRenderer(size: CGSize(width: size, height: size))
     return renderer.image { context in
-      config.routeColor.withAlphaComponent(0.25).setFill()
+      color.withAlphaComponent(0.25).setFill()
       context.cgContext.fillEllipse(in: CGRect(x: 0, y: 0, width: size, height: size))
 
-      config.routeColor.setFill()
+      color.setFill()
       context.cgContext.fillEllipse(
         in: CGRect(
           x: (size - coreSize) / 2,
@@ -480,28 +480,57 @@ final class TrackingMapView: UIView {
   ///   - sideLength: 正方形边长（像素），默认1080
   ///   - completion: 完成回调，返回UIImage
   func exportSquareImage(sideLength: CGFloat = 1080, completion: @escaping (UIImage?) -> Void) {
+    let fraction = min(max(exportTrackFraction, 0.1), 1.0)
+    let inset = sideLength * (1 - fraction) / 2
+    exportImage(
+      size: CGSize(width: sideLength, height: sideLength),
+      edgePadding: UIEdgeInsets(top: inset, left: inset, bottom: inset, right: inset),
+      completion: completion
+    )
+  }
+
+  /// 快照轨迹的呈现方式
+  enum SnapshotTrackRendering {
+    /// 轨迹线 + 起终点标注（Mapbox 图层，与实时地图一致）
+    case layers
+    /// 仅轨迹线，绘制在全图渐变蒙层（透明→黑，自上而下）之上；分享卡片用
+    case lineOverGradient
+  }
+
+  /// 导出任意尺寸地图图片，相机按显式边距取景轨迹
+  /// - Parameters:
+  ///   - size: 图片尺寸（点，实际像素乘屏幕 scale）
+  ///   - edgePadding: 轨迹相对画面四边的边距
+  ///   - rendering: 轨迹呈现方式，默认图层（线 + 起终点标注）
+  ///   - completion: 完成回调，返回UIImage
+  func exportImage(
+    size: CGSize,
+    edgePadding: UIEdgeInsets,
+    rendering: SnapshotTrackRendering = .layers,
+    completion: @escaping (UIImage?) -> Void
+  ) {
     var allPoints = trackSegments.flatMap { $0 }.map(\.coordinate)
 
-    // 如果没有轨迹数据，使用用户当前位置作为默认点
+    // 轨迹点不足时取中心点：优先用仅有的轨迹单点，其次用户当前位置
     let useDefaultLocation = allPoints.count < 2
     if useDefaultLocation {
-      if let currentLocation = LocationManager.shared.currentLocation {
-        // 使用当前位置生成一个小范围的两点（确保可以绘制）
-        let center = currentLocation.coordinate
-        allPoints = [
-          center,
-          CLLocationCoordinate2D(
-            latitude: center.latitude + 0.0001, longitude: center.longitude + 0.0001),
-        ]
-      } else {
-        // 没有位置数据，无法导出
+      guard
+        let center = allPoints.first
+          ?? LocationManager.shared.currentLocation?.coordinate
+      else {
+        // 没有任何位置数据，无法导出
         completion(nil)
         return
       }
+      // 生成一个小范围的两点（确保相机可以取景）
+      allPoints = [
+        center,
+        CLLocationCoordinate2D(
+          latitude: center.latitude + 0.0001, longitude: center.longitude + 0.0001),
+      ]
     }
 
     // 配置Snapshotter
-    let size = CGSize(width: sideLength, height: sideLength)
     let snapshotterOptions = MapSnapshotOptions(
       size: size,
       pixelRatio: UIScreen.main.scale,
@@ -515,23 +544,28 @@ final class TrackingMapView: UIView {
     let snapshotter = Snapshotter(options: snapshotterOptions)
     snapshotter.styleURI = .streets
 
-    // 相机取景：轨迹按 exportTrackFraction 占比适配画面（占比换算为四周等宽边距）
-    let fraction = min(max(exportTrackFraction, 0.1), 1.0)
-    let inset = sideLength * (1 - fraction) / 2
-    var cameraOptions = snapshotter.camera(
-      for: allPoints,
-      padding: UIEdgeInsets(top: inset, left: inset, bottom: inset, right: inset),
-      bearing: nil,
-      pitch: nil
-    )
+    // 相机取景：轨迹按显式边距适配画面
+    var cameraOptions: CameraOptions
     if useDefaultLocation {
-      // 无轨迹数据时使用固定街道级缩放
-      cameraOptions.zoom = 15
-    } else if let zoom = cameraOptions.zoom {
-      // 钳制到 Mapbox 有效范围
-      cameraOptions.zoom = max(0, min(zoom, 22))
+      // 单点：固定街道级缩放，padding 保证点落在与轨迹相同的取景区域中心
+      cameraOptions = CameraOptions(
+        center: allPoints[0],
+        padding: edgePadding,
+        zoom: 15
+      )
+    } else {
+      cameraOptions = snapshotter.camera(
+        for: allPoints,
+        padding: edgePadding,
+        bearing: nil,
+        pitch: nil
+      )
+      if let zoom = cameraOptions.zoom {
+        // 钳制到 Mapbox 有效范围
+        cameraOptions.zoom = max(0, min(zoom, 22))
+      }
     }
-    BUDLog("Export camera — fraction: \(fraction), zoom: \(cameraOptions.zoom ?? -1)")
+    BUDLog("Export camera — padding: \(edgePadding), zoom: \(cameraOptions.zoom ?? -1)")
     snapshotter.setCamera(to: cameraOptions)
 
     // 保持对snapshotter的引用，防止被释放
@@ -544,16 +578,38 @@ final class TrackingMapView: UIView {
         return
       }
 
-      // 添加轨迹图层到snapshotter
-      if useDefaultLocation {
-        // 只添加位置标记点
-        self.addLocationMarkerToSnapshotter(snapshotter, at: allPoints[0])
-      } else {
-        self.addTrackLayersToSnapshotter(snapshotter)
+      // 添加轨迹图层到snapshotter（仅 layers 渲染）
+      if rendering == .layers {
+        if useDefaultLocation {
+          // 只添加位置标记点
+          self.addLocationMarkerToSnapshotter(snapshotter, at: allPoints[0])
+        } else {
+          self.addTrackLayersToSnapshotter(snapshotter)
+        }
+      }
+
+      // lineOverGradient：不加轨迹图层（无起终点标注），
+      // 渲染完地图后先铺渐变蒙层，再按坐标手绘轨迹线（点不足时画单点圆点）
+      var overlayHandler: ((SnapshotOverlay) -> Void)?
+      if rendering == .lineOverGradient {
+        let segments = self.trackSegments.map { $0.map(\.coordinate) }
+        let fallbackCoordinate = allPoints[0]
+        let lineColor = self.config.routeColor
+        let lineWidth = self.config.routeWidth
+        overlayHandler = { overlay in
+          Self.drawGradientAndTrack(
+            overlay: overlay,
+            size: size,
+            segments: segments,
+            fallbackCoordinate: fallbackCoordinate,
+            lineColor: lineColor,
+            lineWidth: lineWidth
+          )
+        }
       }
 
       // 生成快照
-      snapshotter.start(overlayHandler: nil) { [weak self] result in
+      snapshotter.start(overlayHandler: overlayHandler) { [weak self] result in
         guard let strongSelf = self else { return }
 
         strongSelf.currentSnapshotter = nil
@@ -571,6 +627,70 @@ final class TrackingMapView: UIView {
   /// 当前的Snapshotter实例（保持引用防止被释放）
   private var currentSnapshotter: Snapshotter?
 
+  /// 快照叠加绘制：全图渐变蒙层（透明→黑，自上而下）+ 轨迹线（无起终点标注）；
+  /// 轨迹点不足 2 个时在 fallbackCoordinate 处画单点圆点
+  private static func drawGradientAndTrack(
+    overlay: SnapshotOverlay,
+    size: CGSize,
+    segments: [[CLLocationCoordinate2D]],
+    fallbackCoordinate: CLLocationCoordinate2D,
+    lineColor: UIColor,
+    lineWidth: CGFloat
+  ) {
+    let context = overlay.context
+
+    // 渐变蒙层在轨迹线之下、地图之上
+    let colors = [
+      UIColor.black.withAlphaComponent(0).cgColor,
+      UIColor.black.cgColor,
+    ]
+    if let gradient = CGGradient(
+      colorsSpace: CGColorSpaceCreateDeviceRGB(),
+      colors: colors as CFArray,
+      locations: [0, 1]
+    ) {
+      context.saveGState()
+      context.drawLinearGradient(
+        gradient,
+        start: CGPoint(x: size.width / 2, y: 0),
+        end: CGPoint(x: size.width / 2, y: size.height),
+        options: []
+      )
+      context.restoreGState()
+    }
+
+    context.saveGState()
+    let drawableSegments = segments.filter { $0.count >= 2 }
+    if drawableSegments.isEmpty {
+      // 无可连线的轨迹：画单点圆点（取仅有的轨迹点，否则取景中心）
+      let center = overlay.pointForCoordinate(
+        segments.flatMap { $0 }.first ?? fallbackCoordinate
+      )
+      let radius = lineWidth
+      context.setFillColor(lineColor.cgColor)
+      context.fillEllipse(
+        in: CGRect(
+          x: center.x - radius, y: center.y - radius,
+          width: radius * 2, height: radius * 2
+        )
+      )
+    } else {
+      context.setStrokeColor(lineColor.cgColor)
+      context.setLineWidth(lineWidth)
+      context.setLineCap(.round)
+      context.setLineJoin(.round)
+      for segment in drawableSegments {
+        context.beginPath()
+        context.move(to: overlay.pointForCoordinate(segment[0]))
+        for coordinate in segment.dropFirst() {
+          context.addLine(to: overlay.pointForCoordinate(coordinate))
+        }
+        context.strokePath()
+      }
+    }
+    context.restoreGState()
+  }
+
   /// 向Snapshotter添加单个位置标记（无轨迹时使用）
   private func addLocationMarkerToSnapshotter(
     _ snapshotter: Snapshotter, at coordinate: CLLocationCoordinate2D
@@ -581,7 +701,8 @@ final class TrackingMapView: UIView {
     try? snapshotter.addSource(source)
 
     // 创建位置标记图片（与起点同款：强调色圆点带光环）
-    if let locationImage = createStartMarkerImage() {
+    let accentColor = UIColor(named: "AccentColor") ?? .tintColor
+    if let locationImage = createStartMarkerImage(color: accentColor) {
       try? snapshotter.addImage(locationImage, id: "snapshot-location-marker")
     }
 
@@ -619,7 +740,7 @@ final class TrackingMapView: UIView {
       startSource.data = .feature(Feature(geometry: .point(Point(startPoint))))
       try? snapshotter.addSource(startSource)
 
-      if let startImage = createStartMarkerImage() {
+      if let startImage = createStartMarkerImage(color: config.routeColor) {
         try? snapshotter.addImage(startImage, id: "snapshot-start-marker")
       }
 
