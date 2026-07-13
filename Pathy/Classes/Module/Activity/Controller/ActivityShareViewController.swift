@@ -1,0 +1,306 @@
+//
+//  ActivityShareViewController.swift
+//  Pathy
+//
+//  Created by liujie on 2026/7/13.
+//
+
+import Photos
+import SnapKit
+import UIKit
+import UniformTypeIdentifiers
+
+/// 分享弹窗（系统 sheet，自适应内容高度）：
+/// 五种样式卡片轮播 + 页码指示器 + 拷贝/保存/更多
+final class ActivityShareViewController: UIViewController {
+
+	// MARK: - Properties
+
+	private let viewModel: ActivityShareViewModel
+
+	/// 样式五地图快照的轨迹边距：底部预留 footer 与统计叠层空间
+	private static let mapSnapshotPadding = UIEdgeInsets(top: 10, left: 44, bottom: 135, right: 44)
+
+	private lazy var closeButton = UIButton(type: .system).then {
+		$0.setImage(
+			UIImage(named: "icon-nav-close")?.withRenderingMode(.alwaysOriginal), for: .normal
+		)
+		$0.addTarget(self, action: #selector(handleClose), for: .touchUpInside)
+	}
+
+	private let titleLabel = UILabel().then {
+		$0.text = "Share your record"
+		$0.font = .bud.heavy(size: 16)
+		$0.textColor = UIColor(hexString: "#212121")
+		$0.textAlignment = .center
+	}
+
+	private lazy var carouselView = ShareCardCarouselView(
+		cardViews: ActivityShareCardStyle.allCases.map {
+			ActivityShareCardView(style: $0, data: viewModel.cardData)
+		}
+	)
+
+	private lazy var pageIndicatorView = OnboardingPageIndicatorView(
+		numberOfPages: ActivityShareCardStyle.allCases.count
+	)
+
+	private let shareToLabel = UILabel().then {
+		$0.text = "Share to"
+		$0.font = .bud.heavy(size: 16)
+		$0.textColor = UIColor(hexString: "#212121")
+	}
+
+	private lazy var copyButton = ShareActionButton(
+		imageName: "activity-share-sheet-copy", caption: "Copy to Clipboard"
+	).then { button in
+		button.onTap = { [weak self] in self?.handleCopy() }
+	}
+
+	private lazy var saveButton = ShareActionButton(
+		imageName: "activity-share-sheet-save", caption: "Save"
+	).then { button in
+		button.onTap = { [weak self] in self?.handleSave() }
+	}
+
+	private lazy var moreButton = ShareActionButton(
+		imageName: "activity-share-sheet-more", caption: "More"
+	).then { button in
+		button.onTap = { [weak self] in self?.handleMore() }
+	}
+
+	/// 权限引导弹窗的包装控制器（关闭时置 nil）
+	private weak var photoAccessPopupController: UIViewController?
+
+	// MARK: - Initialization
+
+	init(viewModel: ActivityShareViewModel) {
+		self.viewModel = viewModel
+		super.init(nibName: nil, bundle: nil)
+		modalPresentationStyle = .pageSheet
+		if let sheet = sheetPresentationController {
+			sheet.prefersGrabberVisible = false
+			sheet.preferredCornerRadius = 24
+			sheet.detents = [.large()]
+		}
+	}
+
+	required init?(coder: NSCoder) {
+		fatalError("init(coder:) has not been implemented")
+	}
+
+	// MARK: - Lifecycle
+
+	override func viewDidLoad() {
+		super.viewDidLoad()
+		commonInit()
+		prepareMapSnapshot()
+	}
+
+	override func viewDidLayoutSubviews() {
+		super.viewDidLayoutSubviews()
+		updateSheetHeightIfNeeded()
+	}
+
+	// MARK: - Setup
+
+	private func commonInit() {
+		addSubviews()
+		layoutSubviews()
+		configure()
+	}
+
+	private func addSubviews() {
+		view.addSubview(closeButton)
+		view.addSubview(titleLabel)
+		view.addSubview(carouselView)
+		view.addSubview(pageIndicatorView)
+		view.addSubview(shareToLabel)
+		view.addSubview(copyButton)
+		view.addSubview(saveButton)
+		view.addSubview(moreButton)
+	}
+
+	private func layoutSubviews() {
+		closeButton.snp.makeConstraints { make in
+			make.leading.equalToSuperview().offset(14)
+			make.centerY.equalTo(titleLabel)
+			make.size.equalTo(30)
+		}
+		titleLabel.snp.makeConstraints { make in
+			make.top.equalToSuperview().offset(24)
+			make.centerX.equalToSuperview()
+		}
+		carouselView.snp.makeConstraints { make in
+			make.top.equalTo(titleLabel.snp.bottom).offset(23)
+			make.leading.trailing.equalToSuperview()
+			make.height.equalTo(ActivityShareCardView.cardSize.height)
+		}
+		pageIndicatorView.snp.makeConstraints { make in
+			make.top.equalTo(carouselView.snp.bottom).offset(43)
+			make.centerX.equalToSuperview()
+		}
+		shareToLabel.snp.makeConstraints { make in
+			make.top.equalTo(pageIndicatorView.snp.bottom).offset(37)
+			make.leading.equalToSuperview().offset(20)
+		}
+		// 三按钮圆心间距 110（设计稿 x=50/160/270）
+		saveButton.snp.makeConstraints { make in
+			make.top.equalTo(shareToLabel.snp.bottom).offset(25)
+			make.centerX.equalToSuperview()
+		}
+		copyButton.snp.makeConstraints { make in
+			make.top.equalTo(saveButton)
+			make.centerX.equalTo(saveButton).offset(-110)
+		}
+		moreButton.snp.makeConstraints { make in
+			make.top.equalTo(saveButton)
+			make.centerX.equalTo(saveButton).offset(110)
+		}
+	}
+
+	private func configure() {
+		view.backgroundColor = .white
+		carouselView.onPageChanged = { [weak self] page in
+			self?.pageIndicatorView.currentPage = page
+		}
+	}
+
+	// MARK: - Sheet Height
+
+	private var appliedSheetHeight: CGFloat = 0
+
+	/// 自适应内容高度：底部按钮下边缘 + 边距 作为 detent 高度
+	private func updateSheetHeightIfNeeded() {
+		let height = ceil(copyButton.frame.maxY + 24)
+		guard height > 100, abs(height - appliedSheetHeight) > 0.5 else { return }
+		appliedSheetHeight = height
+		sheetPresentationController?.animateChanges { [weak self] in
+			self?.sheetPresentationController?.detents = [
+				.custom { _ in height }
+			]
+		}
+	}
+
+	// MARK: - Map Snapshot
+
+	/// 打开弹窗即生成样式五地图快照，就绪后注入卡片
+	private func prepareMapSnapshot() {
+		let mapCardIndex = ActivityShareCardStyle.map.rawValue
+		viewModel.prepareMapImage(
+			size: ActivityShareCardView.cardSize,
+			edgePadding: Self.mapSnapshotPadding
+		) { [weak self] image in
+			self?.carouselView.cardView(at: mapCardIndex)?.setMapImage(image)
+		}
+	}
+
+	// MARK: - Export
+
+	/// 导出当前卡片为图片（样式 1-4 透明底，样式五含地图底；3x 分辨率）
+	private func exportCurrentCard() async -> UIImage? {
+		guard let cardView = carouselView.currentCardView else { return nil }
+		if cardView.style.needsMapImage {
+			// 快照未就绪则等待（失败也继续导出，仅缺地图底）
+			if viewModel.cachedMapImage == nil {
+				HUD.show()
+				let image = await viewModel.awaitMapImage(
+					size: ActivityShareCardView.cardSize,
+					edgePadding: Self.mapSnapshotPadding
+				)
+				await HUD.dismiss()
+				cardView.setMapImage(image)
+				cardView.layoutIfNeeded()
+			}
+		}
+		let format = UIGraphicsImageRendererFormat()
+		format.scale = 3
+		format.opaque = false
+		return UIGraphicsImageRenderer(bounds: cardView.bounds, format: format).image { context in
+			cardView.layer.render(in: context.cgContext)
+		}
+	}
+
+	/// 导出当前卡片为 PNG 数据（保留透明通道）
+	private func exportCurrentCardPNGData() async -> Data? {
+		await exportCurrentCard()?.pngData()
+	}
+
+	// MARK: - Actions
+
+	@objc private func handleClose() {
+		dismiss(animated: true)
+	}
+
+	private func handleCopy() {
+		Task { [weak self] in
+			guard let self, let data = await exportCurrentCardPNGData() else { return }
+			// 以 PNG 类型写入，保留透明背景（UIPasteboard.image 会转 JPEG 丢 alpha）
+			UIPasteboard.general.setData(data, forPasteboardType: UTType.png.identifier)
+			HUD.showMessage("Copied to clipboard")
+		}
+	}
+
+	private func handleSave() {
+		Task { [weak self] in
+			guard let self else { return }
+			let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+			guard status == .authorized || status == .limited else {
+				presentPhotoAccessPopup()
+				return
+			}
+			guard let data = await exportCurrentCardPNGData() else { return }
+			do {
+				// 以 PNG 数据入库，保留透明背景（creationRequestForAsset(from:) 会转 JPEG）
+				try await PHPhotoLibrary.shared().performChanges {
+					let request = PHAssetCreationRequest.forAsset()
+					request.addResource(with: .photo, data: data, options: nil)
+				}
+				HUD.showMessage("Saved to Photos")
+			} catch {
+				BUDLog("Failed to save share image: \(error)")
+				HUD.showError("Couldn't save. Try again.")
+			}
+		}
+	}
+
+	private func handleMore() {
+		Task { [weak self] in
+			guard let self, let data = await exportCurrentCardPNGData() else { return }
+			// 以 PNG 临时文件分享，保证目标应用收到透明背景的 PNG
+			let fileURL = FileManager.default.temporaryDirectory
+				.appendingPathComponent("Pathy Record.png")
+			do {
+				try data.write(to: fileURL)
+			} catch {
+				BUDLog("Failed to write share image: \(error)")
+				return
+			}
+			let activityController = UIActivityViewController(
+				activityItems: [fileURL], applicationActivities: nil
+			)
+			activityController.popoverPresentationController?.sourceView = moreButton
+			present(activityController, animated: true)
+		}
+	}
+
+	// MARK: - Photo Access Popup
+
+	/// 相册权限被拒时的引导弹窗（Presentation/Popup 基建）
+	private func presentPhotoAccessPopup() {
+		guard photoAccessPopupController == nil else { return }
+		let popupView = PhotoAccessPopupView()
+		let popupController = presentation.presentPopup(popupView)
+		popupView.onLater = { [weak self, weak popupController] in
+			popupController?.dismiss(animated: true)
+			self?.photoAccessPopupController = nil
+		}
+		popupView.onGoToSettings = { [weak self, weak popupController] in
+			popupController?.dismiss(animated: true)
+			self?.photoAccessPopupController = nil
+			guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+			UIApplication.shared.open(url)
+		}
+		photoAccessPopupController = popupController
+	}
+}

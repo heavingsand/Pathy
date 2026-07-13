@@ -14,6 +14,7 @@ final class ActivityDetailViewController: BUDViewController {
 	// MARK: - Properties
 
 	private let activityId: String
+	private let automaticallyPresentsShare: Bool
 	/// 详情数据页内异步加载，到达前为 nil（期间显示骨架屏）
 	private var viewModel: ActivityDetailViewModel?
 
@@ -32,13 +33,16 @@ final class ActivityDetailViewController: BUDViewController {
 	private static let minimalContentHeight: CGFloat = 124
 
 	private var hasPerformedInitialFit = false
+	private var hasAppeared = false
+	private var hasAutomaticallyPresentedShare = false
 	/// 骨架屏对滚动内容的钉底约束，数据到达后失效并交还给真实内容
 	private var skeletonBottomConstraint: Constraint?
 
 	// MARK: - Initialization
 
-	init(activityId: String) {
+	init(activityId: String, automaticallyPresentsShare: Bool = false) {
 		self.activityId = activityId
+		self.automaticallyPresentsShare = automaticallyPresentsShare
 		super.init(nibName: nil, bundle: nil)
 	}
 
@@ -58,6 +62,12 @@ final class ActivityDetailViewController: BUDViewController {
 		super.viewDidLayoutSubviews()
 		updateSheetMetrics()
 		performInitialFitIfNeeded()
+	}
+
+	override func viewDidAppear(_ animated: Bool) {
+		super.viewDidAppear(animated)
+		hasAppeared = true
+		showShareSheetIfNeeded()
 	}
 
 	/// expand 档由返回键收起面板，其余档正常返回
@@ -147,6 +157,7 @@ final class ActivityDetailViewController: BUDViewController {
 				let viewModel = try await ActivityDetailViewModel.fetch(activityId: activityId)
 				self.viewModel = viewModel
 				applyDetail(viewModel)
+				showShareSheetIfNeeded()
 			} catch {
 				BUDLog("Failed to fetch activity detail: \(error)")
 				HUD.showError("Failed to load. Please try again.")
@@ -236,8 +247,45 @@ final class ActivityDetailViewController: BUDViewController {
 		fitTrack(for: detent, animated: true)
 	}
 
+	/// 弹出分享弹窗：卡片数据来自当前 viewModel，样式五地图快照由 mapView 生成
 	private func handleShareTapped() {
-		// TODO: - 分享弹窗
+		showShareSheet()
+	}
+
+	private func showShareSheetIfNeeded() {
+		guard automaticallyPresentsShare,
+			hasAppeared,
+			viewModel != nil,
+			!hasAutomaticallyPresentedShare
+		else { return }
+
+		hasAutomaticallyPresentedShare = true
+		showShareSheet()
+	}
+
+	private func showShareSheet() {
+		guard let viewModel else { return }
+		let shareViewModel = ActivityShareViewModel(
+			cardData: ShareCardData(
+				segments: viewModel.clSegments,
+				distance: viewModel.formattedDistance,
+				duration: viewModel.formattedDuration,
+				averageSpeed: viewModel.formattedAverageSpeed
+			),
+			mapImageProvider: { [weak self] size, edgePadding, completion in
+				guard let self else {
+					completion(nil)
+					return
+				}
+				mapView.exportImage(
+					size: size,
+					edgePadding: edgePadding,
+					rendering: .lineOverGradient,
+					completion: completion
+				)
+			}
+		)
+		present(ActivityShareViewController(viewModel: shareViewModel), animated: true)
 	}
 
 	private func handleMoreTapped() {
