@@ -204,7 +204,33 @@ class TrendsViewController: BUDViewController {
 
 	/// 弹出时间范围 picker（与 Home 日期选择器同款 pageSheet）
 	private func showRangePicker() {
-		// TODO: - 单列范围 picker sheet
+		let range = viewModel.range
+		let ranges = TrendsDateRange.allRanges(period: range.period)
+		let selectedIndex = ranges.firstIndex(of: range) ?? max(0, ranges.count - 1)
+		let picker = TrendsRangePickerSheetController(
+			ranges: ranges,
+			selectedIndex: selectedIndex
+		)
+		picker.onRangeSelected = { [weak self] selected in
+			self?.viewModel.selectRange(selected)
+		}
+
+		// 呈现前按控制器自适应高度设置好 sheet detent
+		if let sheet = picker.sheetPresentationController {
+			let height = picker.view.systemLayoutSizeFitting(
+				CGSize(
+					width: view.bounds.width,
+					height: UIView.layoutFittingCompressedSize.height
+				),
+				withHorizontalFittingPriority: .required,
+				verticalFittingPriority: .fittingSizeLevel
+			).height
+			sheet.detents = [.custom { _ in height }]
+			sheet.preferredCornerRadius = 20
+			sheet.prefersGrabberVisible = false
+		}
+
+		present(picker, animated: true)
 	}
 
 	private func gotoSettings() {
