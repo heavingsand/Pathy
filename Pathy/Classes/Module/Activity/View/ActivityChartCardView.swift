@@ -134,6 +134,8 @@ final class ActivityChartCardView: UIView {
 		chartView.noDataText = "No data yet"
 		chartView.noDataFont = .bud.medium(size: 12)
 		chartView.noDataTextColor = UIColor(hexString: "#8A8A8A")
+		// 顶部留出按压气泡的空间（气泡 44pt，底部悬于绘图区顶下方 10pt）
+		chartView.extraTopOffset = ChartScrubMarker.bubbleSize.height - 10
 
 		// 按住/拖动显示对应 x 的数值气泡，松手消失
 		let press = UILongPressGestureRecognizer(
@@ -234,7 +236,7 @@ final class ActivityChartCardView: UIView {
 /// 数据点处画白底圆点；配合数据集的竖直高亮线使用
 private final class ChartScrubMarker: MarkerImage {
 
-	private static let bubbleSize = CGSize(width: 70, height: 44)
+	static let bubbleSize = CGSize(width: 70, height: 44)
 
 	private let yUnit: String
 	private let yDecimals: Int
@@ -251,20 +253,20 @@ private final class ChartScrubMarker: MarkerImage {
 
 	override func refreshContent(entry: ChartDataEntry, highlight: Highlight) {
 		valueText = String(format: "%.\(yDecimals)f %@", entry.y, yUnit)
-		distanceText = String(format: "%.0f %@", entry.x, xUnitText)
+		distanceText = String(format: "%.2f %@", entry.x, xUnitText)
 	}
 
 	override func draw(context: CGContext, point: CGPoint) {
 		guard let chartView else { return }
 		let content = chartView.contentRect
 
-		// 顶部气泡：跟随触点 x，钳制在图表内
+		// 顶部气泡：跟随触点 x 并钳制在图表内，底部悬于绘图区顶（y 轴最大值线）下方 10pt
 		let bubbleX = min(
 			max(point.x - Self.bubbleSize.width / 2, content.minX),
 			content.maxX - Self.bubbleSize.width
 		)
 		let bubbleRect = CGRect(
-			origin: CGPoint(x: bubbleX, y: content.minY),
+			origin: CGPoint(x: bubbleX, y: content.minY + 10 - Self.bubbleSize.height),
 			size: Self.bubbleSize
 		)
 
