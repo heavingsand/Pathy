@@ -122,12 +122,25 @@ final class ActivityChartCardView: UIView {
 	}
 
 	private func setupChart() {
-		chartView.isUserInteractionEnabled = false
+		// 只保留自定义按压手势的交互：禁掉 DGCharts 内建的拖移/缩放/点击高亮
+		chartView.dragEnabled = false
+		chartView.setScaleEnabled(false)
+		chartView.pinchZoomEnabled = false
+		chartView.doubleTapToZoomEnabled = false
+		chartView.highlightPerTapEnabled = false
+		chartView.highlightPerDragEnabled = false
 		chartView.legend.enabled = false
 		chartView.rightAxis.enabled = false
 		chartView.noDataText = "No data yet"
 		chartView.noDataFont = .bud.medium(size: 12)
 		chartView.noDataTextColor = UIColor(hexString: "#8A8A8A")
+
+		// 按住/拖动显示对应 x 的数值气泡，松手消失
+		let press = UILongPressGestureRecognizer(
+			target: self, action: #selector(handleChartPress(_:))
+		)
+		press.minimumPressDuration = 0
+		chartView.addGestureRecognizer(press)
 
 		let xAxis = chartView.xAxis
 		xAxis.labelPosition = .bottom
@@ -182,7 +195,111 @@ final class ActivityChartCardView: UIView {
 		dataSet.drawFilledEnabled = true
 		dataSet.fillColor = config.fillColor
 		dataSet.fillAlpha = 1
+
+		// 按压指示：竖直高亮线 + 顶部气泡（设计稿 1539-14103）
+		dataSet.highlightEnabled = true
+		dataSet.drawVerticalHighlightIndicatorEnabled = true
+		dataSet.drawHorizontalHighlightIndicatorEnabled = false
+		dataSet.highlightColor = UIColor.tintColor.withAlphaComponent(0.5)
+		dataSet.highlightLineWidth = 1
+		let marker = ChartScrubMarker(
+			yUnit: config.yUnit,
+			yDecimals: config.yDecimals,
+			xUnitText: config.xUnit == "mi" ? "miles" : "km"
+		)
+		marker.chartView = chartView
+		chartView.marker = marker
+
 		chartView.data = LineChartData(dataSet: dataSet)
+	}
+
+	// MARK: - Actions
+
+	/// 按住/拖动图表：高亮触点对应 x 的数据；松手清除
+	@objc private func handleChartPress(_ gesture: UILongPressGestureRecognizer) {
+		switch gesture.state {
+		case .began, .changed:
+			guard chartView.data != nil else { return }
+			let point = gesture.location(in: chartView)
+			chartView.highlightValue(chartView.getHighlightByTouchPoint(point))
+		default:
+			chartView.highlightValue(nil)
+		}
+	}
+}
+
+// MARK: - ChartScrubMarker
+
+/// 按压指示气泡（设计稿 1539-14103）：顶部强调色圆角气泡显示「y 值 + x 距离」，
+/// 数据点处画白底圆点；配合数据集的竖直高亮线使用
+private final class ChartScrubMarker: MarkerImage {
+
+	private static let bubbleSize = CGSize(width: 70, height: 44)
+
+	private let yUnit: String
+	private let yDecimals: Int
+	private let xUnitText: String
+	private var valueText = ""
+	private var distanceText = ""
+
+	init(yUnit: String, yDecimals: Int, xUnitText: String) {
+		self.yUnit = yUnit
+		self.yDecimals = yDecimals
+		self.xUnitText = xUnitText
+		super.init()
+	}
+
+	override func refreshContent(entry: ChartDataEntry, highlight: Highlight) {
+		valueText = String(format: "%.\(yDecimals)f %@", entry.y, yUnit)
+		distanceText = String(format: "%.0f %@", entry.x, xUnitText)
+	}
+
+	override func draw(context: CGContext, point: CGPoint) {
+		guard let chartView else { return }
+		let content = chartView.contentRect
+
+		// 顶部气泡：跟随触点 x，钳制在图表内
+		let bubbleX = min(
+			max(point.x - Self.bubbleSize.width / 2, content.minX),
+			content.maxX - Self.bubbleSize.width
+		)
+		let bubbleRect = CGRect(
+			origin: CGPoint(x: bubbleX, y: content.minY),
+			size: Self.bubbleSize
+		)
+
+		UIGraphicsPushContext(context)
+
+		let bubblePath = UIBezierPath(roundedRect: bubbleRect, cornerRadius: 8)
+		UIColor.tintColor.setFill()
+		bubblePath.fill()
+
+		(valueText as NSString).draw(
+			at: CGPoint(x: bubbleRect.minX + 8, y: bubbleRect.minY + 7),
+			withAttributes: [
+				.font: UIFont.bud.heavy(size: 12),
+				.foregroundColor: UIColor.white,
+			]
+		)
+		(distanceText as NSString).draw(
+			at: CGPoint(x: bubbleRect.minX + 8, y: bubbleRect.minY + 25),
+			withAttributes: [
+				.font: UIFont.bud.medium(size: 10),
+				.foregroundColor: UIColor.white.withAlphaComponent(0.85),
+			]
+		)
+
+		// 数据点圆点：白底 + 强调色描边 + 强调色圆心
+		let dotRect = CGRect(x: point.x - 6, y: point.y - 6, width: 12, height: 12)
+		UIColor.white.setFill()
+		context.fillEllipse(in: dotRect)
+		UIColor.tintColor.setStroke()
+		context.setLineWidth(1)
+		context.strokeEllipse(in: dotRect.insetBy(dx: 0.5, dy: 0.5))
+		UIColor.tintColor.setFill()
+		context.fillEllipse(in: CGRect(x: point.x - 2, y: point.y - 2, width: 4, height: 4))
+
+		UIGraphicsPopContext()
 	}
 }
 
