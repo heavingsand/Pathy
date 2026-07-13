@@ -32,6 +32,8 @@ final class ActivityDetailViewController: BUDViewController {
 	private static let minimalContentHeight: CGFloat = 124
 
 	private var hasPerformedInitialFit = false
+	/// 骨架屏对滚动内容的钉底约束，数据到达后失效并交还给真实内容
+	private var skeletonBottomConstraint: Constraint?
 
 	// MARK: - Initialization
 
@@ -83,8 +85,8 @@ final class ActivityDetailViewController: BUDViewController {
 		contentView.addSubview(headerView)
 		contentView.addSubview(elevationCard)
 		contentView.addSubview(speedCard)
-		// 骨架屏透明底，露出面板底色与 grabber
-		sheetView.addSubview(skeletonView)
+		// 骨架屏与真实内容同在滚动容器内（可竖直滚动），透明底露出面板底色与 grabber
+		sheetView.scrollView.addSubview(skeletonView)
 	}
 
 	private func layoutSubviews() {
@@ -95,8 +97,10 @@ final class ActivityDetailViewController: BUDViewController {
 			make.leading.trailing.bottom.equalToSuperview()
 			sheetView.heightConstraint = make.height.equalTo(0).constraint
 		}
+		// loading 期间滚动内容高度由骨架屏决定，数据到达后（applyDetail）再把
+		// 底边交还给真实内容，避免两者同时钉底冲突
 		contentView.snp.makeConstraints { make in
-			make.edges.equalTo(sheetView.scrollView.contentLayoutGuide)
+			make.top.leading.trailing.equalTo(sheetView.scrollView.contentLayoutGuide)
 			make.width.equalTo(sheetView.scrollView.frameLayoutGuide)
 		}
 		headerView.snp.makeConstraints { make in
@@ -113,7 +117,10 @@ final class ActivityDetailViewController: BUDViewController {
 			make.bottom.equalToSuperview().inset(30)
 		}
 		skeletonView.snp.makeConstraints { make in
-			make.top.leading.trailing.equalToSuperview()
+			make.top.leading.trailing.equalTo(sheetView.scrollView.contentLayoutGuide)
+			make.width.equalTo(sheetView.scrollView.frameLayoutGuide)
+			skeletonBottomConstraint =
+				make.bottom.equalTo(sheetView.scrollView.contentLayoutGuide).constraint
 		}
 	}
 
@@ -193,6 +200,12 @@ final class ActivityDetailViewController: BUDViewController {
 
 		mapView.updateTrack(segments: viewModel.clSegments, animated: false)
 		performInitialFitIfNeeded()
+
+		// 滚动内容高度从骨架切换到真实内容
+		skeletonBottomConstraint?.deactivate()
+		contentView.snp.makeConstraints { make in
+			make.bottom.equalTo(sheetView.scrollView.contentLayoutGuide)
+		}
 
 		contentView.isHidden = false
 		UIView.animate(withDuration: 0.25) {
@@ -287,7 +300,7 @@ final class ActivityDetailViewController: BUDViewController {
 	/// minimal 档相机边距：下边距以面板顶部为界（面板高度 + 100），非屏幕底部
 	private func minimalPadding() -> UIEdgeInsets {
 		UIEdgeInsets(
-			top: view.window.flatMap({ $0.safeAreaInsets.top + 20 }) ?? 100,
+			top: view.flatMap({ $0.safeAreaInsets.top + 20 }) ?? 100,
 			left: 50,
 			bottom: sheetView.metrics.minimal + 100,
 			right: 50
