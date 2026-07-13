@@ -19,6 +19,8 @@ enum ActivityAPI {
     case list(activityDate: Int)
     /// 按 activityId 拉取单条活动详情（含完整轨迹），只能读取自己的活动
     case detail(activityId: String)
+    /// 按日期范围拉取活动趋势（startDate/endDate 为用户时区当天 0 点 unix 秒，闭区间）
+    case trends(startDate: Int, endDate: Int)
 }
 
 extension ActivityAPI: Request {
@@ -28,13 +30,14 @@ extension ActivityAPI: Request {
         case .delete: return "/activity/delete"
         case .list: return "/activity/list"
         case .detail(let activityId): return "/activity/\(activityId)"
+        case .trends: return "/activity/trends"
         }
     }
 
     var method: RestAPI.Verb {
         switch self {
         case .create, .delete: return .post
-        case .list, .detail: return .get
+        case .list, .detail, .trends: return .get
         }
     }
 
@@ -44,6 +47,8 @@ extension ActivityAPI: Request {
         case .delete(let activityId): return .codable(ActivityDeleteReq(activityId: activityId))
         case .list(let activityDate): return .params(["activityDate": "\(activityDate)"])
         case .detail: return .plain
+        case .trends(let startDate, let endDate):
+            return .params(["startDate": "\(startDate)", "endDate": "\(endDate)"])
         }
     }
 }
@@ -89,4 +94,19 @@ struct ActivityDetail: Codable, Sendable {
 struct ActivityListRes: Codable, Sendable {
     /// 当天无活动时服务端可能返回 null（而非文档承诺的空数组），声明为可选做解码容错
     let activities: [Activity]?
+}
+
+/// 趋势接口返回的单条活动（同一天多条逐条返回，不做汇总；无活动的日期不补零）
+struct TrendActivity: Codable, Sendable {
+    /// 用户时区当天 0 点 unix 秒
+    let activityDate: Int
+    /// 米
+    let distance: Double
+    /// 秒
+    let duration: Double
+}
+
+struct ActivityTrendsRes: Codable, Sendable {
+    /// 与列表接口一致，声明为可选做解码容错
+    let activities: [TrendActivity]?
 }

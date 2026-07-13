@@ -103,6 +103,31 @@ enum ActivityService {
 		}
 	}
 
+	/// 按日期范围拉取活动趋势（闭区间，两端为用户时区当天 0 点 unix 秒）：
+	/// 成功写入 FileCache；网络失败降级读缓存，缓存也没有才抛错
+	static func fetchTrends(startDate: Int, endDate: Int) async throws -> [TrendActivity] {
+		do {
+			let res: ActivityTrendsRes = try await ActivityAPI.trends(
+				startDate: startDate,
+				endDate: endDate
+			).perform()
+			let activities = res.activities ?? []
+			await FileCache.default.save(
+				data: activities,
+				for: FileCacheKey.activityTrends(startDate: startDate, endDate: endDate)
+			)
+			return activities
+		} catch let error as DecodingError {
+			// 与 fetchList 相同：无记录时服务端可能返回 data 为 null，解码错误是确定性的，降级为空数组
+			BUDLog("Failed to decode activity trends: \(error)")
+			return []
+		} catch {
+			return try await FileCache.default.load(
+				for: FileCacheKey.activityTrends(startDate: startDate, endDate: endDate)
+			)
+		}
+	}
+
 	/// 解码 trackDataJSON 为轨迹分段（镜像编码端的 .secondsSince1970 策略）；
 	/// 解码失败返回空数组，由调用方做占位展示
 	static func decodeTrackDataJSON(_ json: String) -> [[TrackPoint]] {
