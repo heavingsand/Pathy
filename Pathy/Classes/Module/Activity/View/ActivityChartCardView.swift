@@ -137,11 +137,13 @@ final class ActivityChartCardView: UIView {
 		// 顶部留出按压气泡的空间（气泡 44pt，底部悬于绘图区顶下方 10pt）
 		chartView.extraTopOffset = ChartScrubMarker.bubbleHeight - 10
 
-		// 按住/拖动显示对应 x 的数值气泡，松手消失
+		// 按住/拖动显示对应 x 的数值气泡，松手消失。
+		// 0.15s 触发延时用于与滚动/面板拖拽区分：快速滑动会先触发滚动手势并让长按失败，
+		// 按住片刻后再拖动则进入取值模式（此时长按已识别，滚动被阻断）
 		let press = UILongPressGestureRecognizer(
 			target: self, action: #selector(handleChartPress(_:))
 		)
-		press.minimumPressDuration = 0
+		press.minimumPressDuration = 0.15
 		chartView.addGestureRecognizer(press)
 
 		let xAxis = chartView.xAxis
