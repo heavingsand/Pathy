@@ -14,7 +14,7 @@ nonisolated struct Route: Sendable {
 // MARK: - Static Routes
 
 nonisolated extension Route {
-//	static let main = Route(path: "main")
+	static let main = Route(path: "main")
 	static let home = Route(path: "home")
 	
 	static let landing = Route(path: "landing")

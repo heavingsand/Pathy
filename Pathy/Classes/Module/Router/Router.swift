@@ -42,7 +42,7 @@ final class Router: NSObject {
 		
     let window = router.start(
       in: windowScene,
-      url: "\(Self.appScheme)://home",
+      url: "\(Self.appScheme)://main",
       completion: completion
     )
 

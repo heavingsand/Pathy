@@ -89,24 +89,6 @@ class HomeViewController: BUDViewController {
 		 return view
 	 }()
 
-	 /// 添加按钮
-	 private lazy var addButton: UIButton = {
-		 let button = UIButton.bud.create(using: .prominentGlass().normal({ style in
-			 style.image = .homeAdd
-			 style.cornerStyle = .capsule
-		 }))
-		 button.layer.shadowColor =
-			 UIColor(red: 0, green: 0, blue: 0, alpha: 0.25).cgColor
-		 button.layer.shadowOpacity = 1
-		 button.layer.shadowRadius = 6.5
-		 button.layer.shadowOffset = CGSize(width: 0, height: 0)
-		 button.layer.shadowPath = UIBezierPath(ovalIn: CGRect(x: 0, y: 0, width: 65, height: 65)).cgPath
-		 button.bud.addAction { [weak self] _ in
-			 self?.handleAddButtonTapped()
-		 }
-		 return button
-	 }()
-
 	// MARK: - Life Cycle
 
 	override func viewDidLoad() {
@@ -184,14 +166,6 @@ class HomeViewController: BUDViewController {
 			make.leading.trailing.equalToSuperview()
 			make.bottom.equalToSuperview()
 		}
-
-		// 添加按钮
-		view.addSubview(addButton)
-		addButton.snp.makeConstraints { make in
-			make.centerX.equalToSuperview()
-			make.bottom.equalTo(view.safeAreaLayoutGuide.snp.bottom).offset(-13)
-			make.width.height.equalTo(65)
-		}
 	}
 
 	// MARK: - Subscription
@@ -232,20 +206,6 @@ class HomeViewController: BUDViewController {
 	}
 
 	// MARK: - Actions
-
-	private func handleAddButtonTapped() {
-		Task { [weak self] in
-			guard let self else { return }
-			// 非会员先过付费墙，订阅成功才继续记录
-			guard await Paywall.tryPass(from: self) else { return }
-			viewModel.addNewRecord()
-			// 跳转到地图页面
-			navigationController?.pushViewController(
-				MapViewController(),
-				animated: true
-			)
-		}
-	}
 
 	/// 处理记录点击：跳转活动详情（详情数据由路由 resolver 拉取）
 	private func handleRecordTapped(id: String) {
