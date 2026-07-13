@@ -69,6 +69,14 @@ final class ActivityShareViewController: UIViewController {
 		button.onTap = { [weak self] in self?.handleMore() }
 	}
 
+	/// 内容滚动区：高度不足（如 iPad sheet 上限）时可滚动，够高则禁止滚动
+	private let scrollView = UIScrollView().then {
+		$0.showsVerticalScrollIndicator = false
+		$0.alwaysBounceVertical = false
+	}
+
+	private let contentView = UIView()
+
 	/// 权限引导弹窗的包装控制器（关闭时置 nil）
 	private weak var photoAccessPopupController: UIViewController?
 
@@ -111,17 +119,26 @@ final class ActivityShareViewController: UIViewController {
 	}
 
 	private func addSubviews() {
-		view.addSubview(closeButton)
-		view.addSubview(titleLabel)
-		view.addSubview(carouselView)
-		view.addSubview(pageIndicatorView)
-		view.addSubview(shareToLabel)
-		view.addSubview(copyButton)
-		view.addSubview(saveButton)
-		view.addSubview(moreButton)
+		view.addSubview(scrollView)
+		scrollView.addSubview(contentView)
+		contentView.addSubview(closeButton)
+		contentView.addSubview(titleLabel)
+		contentView.addSubview(carouselView)
+		contentView.addSubview(pageIndicatorView)
+		contentView.addSubview(shareToLabel)
+		contentView.addSubview(copyButton)
+		contentView.addSubview(saveButton)
+		contentView.addSubview(moreButton)
 	}
 
 	private func layoutSubviews() {
+		scrollView.snp.makeConstraints { make in
+			make.edges.equalToSuperview()
+		}
+		contentView.snp.makeConstraints { make in
+			make.edges.equalTo(scrollView.contentLayoutGuide)
+			make.width.equalTo(scrollView.frameLayoutGuide)
+		}
 		closeButton.snp.makeConstraints { make in
 			make.leading.equalToSuperview().offset(14)
 			make.centerY.equalTo(titleLabel)
@@ -157,6 +174,10 @@ final class ActivityShareViewController: UIViewController {
 			make.top.equalTo(saveButton)
 			make.centerX.equalTo(saveButton).offset(110)
 		}
+		// 内容底边界定滚动区高度（按钮下方留边距）
+		copyButton.snp.makeConstraints { make in
+			make.bottom.equalToSuperview().inset(24)
+		}
 	}
 
 	private func configure() {
@@ -170,14 +191,16 @@ final class ActivityShareViewController: UIViewController {
 
 	private var appliedSheetHeight: CGFloat = 0
 
-	/// 自适应内容高度：底部按钮下边缘 + 边距 作为 detent 高度
+	/// 自适应内容高度：内容总高作为 detent 高度（超过系统上限时由系统钳制），
+	/// 实际可视高度装得下内容则禁止滚动，否则允许滚动（如 iPad sheet 高度受限）
 	private func updateSheetHeightIfNeeded() {
-		let height = ceil(copyButton.frame.maxY + 24)
+		let height = ceil(scrollView.contentSize.height)
+		scrollView.isScrollEnabled = height > scrollView.bounds.height + 1
 		guard height > 100, abs(height - appliedSheetHeight) > 0.5 else { return }
 		appliedSheetHeight = height
 		sheetPresentationController?.animateChanges { [weak self] in
 			self?.sheetPresentationController?.detents = [
-				.custom { _ in height }
+				.custom { context in min(height, context.maximumDetentValue) }
 			]
 		}
 	}
