@@ -80,11 +80,11 @@ final class ActivityDetailSkeletonView: UIView {
 
 // MARK: - SkeletonStatGroupView
 
-/// 统计占位：上标签条 + 下数值条
+/// 统计占位（设计稿 1539-13098）：上标签条 70×10 + 下数值条 60×16
 private final class SkeletonStatGroupView: UIView {
 
-	private let captionBar = ShimmerBlockView()
-	private let valueBar = ShimmerBlockView()
+	private let captionBar = ShimmerBlockView(cornerRadius: 2)
+	private let valueBar = ShimmerBlockView(cornerRadius: 2)
 
 	override init(frame: CGRect) {
 		super.init(frame: frame)
@@ -102,13 +102,13 @@ private final class SkeletonStatGroupView: UIView {
 
 		captionBar.snp.makeConstraints { make in
 			make.top.leading.equalToSuperview()
-			make.width.equalTo(40)
+			make.width.equalTo(70)
 			make.height.equalTo(10)
 		}
 		valueBar.snp.makeConstraints { make in
 			make.top.equalTo(captionBar.snp.bottom).offset(4)
 			make.leading.bottom.equalToSuperview()
-			make.width.equalTo(70)
+			make.width.equalTo(60)
 			make.height.equalTo(16)
 		}
 	}
@@ -176,21 +176,24 @@ private final class SkeletonChartCardView: UIView {
 
 // MARK: - ShimmerBlockView
 
-/// 骨架灰块：底色 #ECECEC + 从左到右循环扫过的高光带
+/// 骨架灰块：底色 #EDEDED + 从左到右循环扫过的高光带
 private final class ShimmerBlockView: UIView {
 
 	private static let animationKey = "skeleton-shimmer"
-	private static let baseColor = UIColor(hexString: "#ECECEC")
+	private static let baseColor = UIColor(hexString: "#EDEDED")
 	private static let highlightColor = UIColor(hexString: "#F6F6F6")
 
 	private let gradientLayer = CAGradientLayer()
+	private let cornerRadius: CGFloat
 
-	override init(frame: CGRect) {
-		super.init(frame: frame)
+	init(cornerRadius: CGFloat = 4) {
+		self.cornerRadius = cornerRadius
+		super.init(frame: .zero)
 		commonInit()
 	}
 
 	required init?(coder: NSCoder) {
+		cornerRadius = 4
 		super.init(coder: coder)
 		commonInit()
 	}
@@ -216,7 +219,7 @@ private final class ShimmerBlockView: UIView {
 	// MARK: - Private
 
 	private func commonInit() {
-		layer.cornerRadius = 4
+		layer.cornerRadius = cornerRadius
 		layer.masksToBounds = true
 
 		gradientLayer.colors = [
