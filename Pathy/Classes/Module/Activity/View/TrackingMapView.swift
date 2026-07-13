@@ -84,6 +84,20 @@ final class TrackingMapView: UIView {
     }
   }
 
+  /// 是否为轨迹起点外层光环添加扩散呼吸动画
+  internal var animatesStartPointMarker: Bool = false {
+    didSet {
+      guard animatesStartPointMarker != oldValue, isMapLoaded else { return }
+      updateStartPointLayer()
+    }
+  }
+
+  /// 轨迹起点的动态标注
+  private var startPointAnnotation: ViewAnnotation?
+
+  /// 轨迹起点的动态标注视图
+  private lazy var startPointAnnotationView = TrackStartAnnotationView(color: config.routeColor)
+
   /// 用户定位标注
   private var locationAnnotation: ViewAnnotation?
 
@@ -699,6 +713,14 @@ final class TrackingMapView: UIView {
       return
     }
 
+    if animatesStartPointMarker {
+      removeStartPointStyleLayer()
+      updateStartPointAnnotation(coordinate: startPoint.coordinate)
+      return
+    }
+
+    removeStartPointAnnotation()
+
     let feature = Feature(geometry: .point(Point(startPoint.coordinate)))
 
     if mapView.mapboxMap.sourceExists(withId: SourceID.startPoint) {
@@ -716,8 +738,36 @@ final class TrackingMapView: UIView {
   }
 
   private func removeStartPointLayer() {
+    removeStartPointAnnotation()
+    removeStartPointStyleLayer()
+  }
+
+  private func removeStartPointStyleLayer() {
     try? mapView.mapboxMap.removeLayer(withId: LayerID.startPoint)
     try? mapView.mapboxMap.removeSource(withId: SourceID.startPoint)
+  }
+
+  private func updateStartPointAnnotation(coordinate: CLLocationCoordinate2D) {
+    if let startPointAnnotation {
+      startPointAnnotation.annotatedFeature = .geometry(Point(coordinate))
+      return
+    }
+
+    let annotation = ViewAnnotation(
+      coordinate: coordinate,
+      view: startPointAnnotationView
+    )
+    annotation.allowOverlap = true
+    annotation.allowOverlapWithPuck = true
+    annotation.priority = Int.max - 1
+    annotation.variableAnchors = [ViewAnnotationAnchorConfig(anchor: .center)]
+    mapView.viewAnnotations.add(annotation)
+    startPointAnnotation = annotation
+  }
+
+  private func removeStartPointAnnotation() {
+    startPointAnnotation?.remove()
+    startPointAnnotation = nil
   }
 
   private func updateEndPointLayer() {
@@ -809,6 +859,120 @@ final class TrackingMapView: UIView {
         self.centerTo(location.coordinate, zoom: 15, animated: true)
       }
       .store(in: &cancellables)
+  }
+}
+
+// MARK: - TrackStartAnnotationView
+
+/// 轨迹起点标注：实心圆核外叠加向外扩散并渐隐的光环
+private final class TrackStartAnnotationView: UIView {
+  private enum Metrics {
+    static let size = CGSize(width: 56, height: 56)
+    static let pulseSize: CGFloat = 28
+    static let coreSize: CGFloat = 18
+    static let pulseScale: CGFloat = 2
+    static let pulseDuration: TimeInterval = 1.6
+  }
+
+  private static let pulseAnimationKey = "track-start-pulse"
+
+  private let color: UIColor
+  private let pulseLayer = CALayer()
+  private let coreLayer = CALayer()
+
+  init(color: UIColor) {
+    self.color = color
+    super.init(frame: .zero)
+    commonInit()
+  }
+
+  required init?(coder: NSCoder) {
+    color = .tintColor
+    super.init(coder: coder)
+    commonInit()
+  }
+
+  deinit {
+    NotificationCenter.default.removeObserver(self)
+  }
+
+  override var intrinsicContentSize: CGSize {
+    Metrics.size
+  }
+
+  override func didMoveToWindow() {
+    super.didMoveToWindow()
+    updatePulseAnimation()
+  }
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+
+    let center = CGPoint(x: bounds.midX, y: bounds.midY)
+    pulseLayer.frame = circleFrame(size: Metrics.pulseSize, center: center)
+    pulseLayer.cornerRadius = Metrics.pulseSize / 2
+    coreLayer.frame = circleFrame(size: Metrics.coreSize, center: center)
+    coreLayer.cornerRadius = Metrics.coreSize / 2
+  }
+
+  // MARK: - Private
+
+  private func commonInit() {
+    isUserInteractionEnabled = false
+    layer.masksToBounds = false
+
+    snp.makeConstraints { make in
+      make.size.equalTo(Metrics.size)
+    }
+
+    pulseLayer.backgroundColor = color.withAlphaComponent(0.25).cgColor
+    pulseLayer.opacity = 0
+    layer.addSublayer(pulseLayer)
+
+    coreLayer.backgroundColor = color.cgColor
+    layer.addSublayer(coreLayer)
+
+    NotificationCenter.default.addObserver(
+      self,
+      selector: #selector(updatePulseAnimation),
+      name: UIApplication.willEnterForegroundNotification,
+      object: nil
+    )
+    NotificationCenter.default.addObserver(
+      self,
+      selector: #selector(updatePulseAnimation),
+      name: UIAccessibility.reduceMotionStatusDidChangeNotification,
+      object: nil
+    )
+  }
+
+  private func circleFrame(size: CGFloat, center: CGPoint) -> CGRect {
+    CGRect(
+      x: center.x - size / 2,
+      y: center.y - size / 2,
+      width: size,
+      height: size
+    )
+  }
+
+  @objc private func updatePulseAnimation() {
+    pulseLayer.removeAnimation(forKey: Self.pulseAnimationKey)
+    guard window != nil, !UIAccessibility.isReduceMotionEnabled else { return }
+
+    let scale = CABasicAnimation(keyPath: "transform.scale")
+    scale.fromValue = 1
+    scale.toValue = Metrics.pulseScale
+
+    let fade = CABasicAnimation(keyPath: "opacity")
+    fade.fromValue = 1
+    fade.toValue = 0
+
+    let animation = CAAnimationGroup()
+    animation.animations = [scale, fade]
+    animation.duration = Metrics.pulseDuration
+    animation.repeatCount = .infinity
+    animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
+    pulseLayer.add(animation, forKey: Self.pulseAnimationKey)
   }
 }
 

@@ -128,6 +128,7 @@ final class ActivityDetailViewController: BUDViewController {
 		setupNavBarItems()
 
 		mapView.showsUserLocation = false
+		mapView.animatesStartPointMarker = true
 		// 数据到达前隐藏真实内容，只显示骨架屏
 		contentView.isHidden = true
 
