@@ -83,6 +83,9 @@ class TrendsViewController: BUDViewController {
 	/// Driving Status 卡片
 	private lazy var statusCardView = TrendsDrivingStatusCardView()
 
+	/// Total Miles 汇总卡片
+	private lazy var totalStatsCardView = TrendsTotalStatsCardView()
+
 	/// 空状态
 	private lazy var emptyView = HomeEmptyView().then {
 		$0.isHidden = true
@@ -152,6 +155,8 @@ class TrendsViewController: BUDViewController {
 		}
 
 		contentStackView.addArrangedSubview(statusCardView)
+		contentStackView.setCustomSpacing(25, after: statusCardView)
+		contentStackView.addArrangedSubview(totalStatsCardView)
 
 		view.addSubview(emptyView)
 		emptyView.snp.makeConstraints { make in
@@ -204,6 +209,12 @@ class TrendsViewController: BUDViewController {
 			)
 			return
 		}
+
+		totalStatsCardView.configure(stats: [
+			.init(label: "Distance", value: viewModel.formattedTotalDistance),
+			.init(label: "Time", value: viewModel.formattedTotalDuration),
+			.init(label: "Average Speed", value: viewModel.formattedAverageSpeed),
+		])
 
 		let range = viewModel.range
 		switch range.period {
