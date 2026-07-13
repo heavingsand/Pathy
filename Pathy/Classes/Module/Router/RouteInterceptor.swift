@@ -22,7 +22,9 @@ class RouteInterceptor: BUDRouteInterceptor {
 		}
 
 		let host = url.host() ?? ""
-		guard host == Router.appScheme else { return route }
+		guard url.scheme == Router.appScheme else {
+			return route
+		}
 		let path = "\(host)\(url.path())"
 		switch host {
 		/// `system/**`/ `paywall`不拦截
