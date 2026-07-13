@@ -135,7 +135,7 @@ final class ActivityChartCardView: UIView {
 		chartView.noDataFont = .bud.medium(size: 12)
 		chartView.noDataTextColor = UIColor(hexString: "#8A8A8A")
 		// 顶部留出按压气泡的空间（气泡 44pt，底部悬于绘图区顶下方 10pt）
-		chartView.extraTopOffset = ChartScrubMarker.bubbleSize.height - 10
+		chartView.extraTopOffset = ChartScrubMarker.bubbleHeight - 10
 
 		// 按住/拖动显示对应 x 的数值气泡，松手消失
 		let press = UILongPressGestureRecognizer(
@@ -236,7 +236,17 @@ final class ActivityChartCardView: UIView {
 /// 数据点处画白底圆点；配合数据集的竖直高亮线使用
 private final class ChartScrubMarker: MarkerImage {
 
-	static let bubbleSize = CGSize(width: 70, height: 44)
+	static let bubbleHeight: CGFloat = 44
+	private static let textPadding: CGFloat = 8
+
+	private static let valueAttributes: [NSAttributedString.Key: Any] = [
+		.font: UIFont.bud.heavy(size: 12),
+		.foregroundColor: UIColor.white,
+	]
+	private static let distanceAttributes: [NSAttributedString.Key: Any] = [
+		.font: UIFont.bud.medium(size: 10),
+		.foregroundColor: UIColor.white.withAlphaComponent(0.85),
+	]
 
 	private let yUnit: String
 	private let yDecimals: Int
@@ -260,14 +270,17 @@ private final class ChartScrubMarker: MarkerImage {
 		guard let chartView else { return }
 		let content = chartView.contentRect
 
-		// 顶部气泡：跟随触点 x 并钳制在图表内，底部悬于绘图区顶（y 轴最大值线）下方 10pt
-		let bubbleX = min(
-			max(point.x - Self.bubbleSize.width / 2, content.minX),
-			content.maxX - Self.bubbleSize.width
-		)
+		// 顶部气泡：宽度随文本自适应，中心 x 与触点一致，
+		// 底部悬于绘图区顶（y 轴最大值线）下方 10pt
+		let valueWidth = (valueText as NSString).size(withAttributes: Self.valueAttributes).width
+		let distanceWidth = (distanceText as NSString)
+			.size(withAttributes: Self.distanceAttributes).width
+		let bubbleWidth = max(valueWidth, distanceWidth) + Self.textPadding * 2
 		let bubbleRect = CGRect(
-			origin: CGPoint(x: bubbleX, y: content.minY + 10 - Self.bubbleSize.height),
-			size: Self.bubbleSize
+			x: point.x - bubbleWidth / 2,
+			y: content.minY + 10 - Self.bubbleHeight,
+			width: bubbleWidth,
+			height: Self.bubbleHeight
 		)
 
 		UIGraphicsPushContext(context)
@@ -277,18 +290,12 @@ private final class ChartScrubMarker: MarkerImage {
 		bubblePath.fill()
 
 		(valueText as NSString).draw(
-			at: CGPoint(x: bubbleRect.minX + 8, y: bubbleRect.minY + 7),
-			withAttributes: [
-				.font: UIFont.bud.heavy(size: 12),
-				.foregroundColor: UIColor.white,
-			]
+			at: CGPoint(x: bubbleRect.minX + Self.textPadding, y: bubbleRect.minY + 7),
+			withAttributes: Self.valueAttributes
 		)
 		(distanceText as NSString).draw(
-			at: CGPoint(x: bubbleRect.minX + 8, y: bubbleRect.minY + 25),
-			withAttributes: [
-				.font: UIFont.bud.medium(size: 10),
-				.foregroundColor: UIColor.white.withAlphaComponent(0.85),
-			]
+			at: CGPoint(x: bubbleRect.minX + Self.textPadding, y: bubbleRect.minY + 25),
+			withAttributes: Self.distanceAttributes
 		)
 
 		// 数据点圆点：白底 + 强调色描边 + 强调色圆心
