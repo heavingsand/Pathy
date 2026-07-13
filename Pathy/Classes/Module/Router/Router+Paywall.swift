@@ -11,6 +11,10 @@ import UIKit
 extension Router {
 	func registerPaywallRoutes() {
 		register(path: "paywall") { route, ctx in
+			guard !SubscriptionManager.isExpert else {
+				(ctx as? (() -> Void))?()
+				return nil
+			}
 			class PaywallVC: NavigationController{}
 			let closable = route.parameters.bud.boolValue(for: "closable") ?? true
 			let paywallVC = PaywallViewController(closable: closable)

@@ -15,7 +15,7 @@ import SnapKit
 /// 新手引导容器：Pageboy 8 步分页 + 固定覆盖层（Continue 按钮与分页圆点）。
 /// 前进只能点 Continue（数据源只报到当前页，前方页面不存在，前滑无效）；
 /// 允许回滑，回滑后前方页面重新锁定。step7 需授权定位后 Continue 才放行；
-/// step8 登录成功后置 hasCompletedOnboarding 并沿 ctx 链进入 TryForFree
+/// step8 登录成功后置 hasCompletedOnboarding；达人包直接完成，普通包沿 ctx 链进入 TryForFree
 class OnboardingViewController: BUDViewController {
 
 	// MARK: - Properties
@@ -233,7 +233,7 @@ class OnboardingViewController: BUDViewController {
 
 	// MARK: - Finish (step8)
 
-	/// 登录（携带引导所选配置），成功后标记引导完成并沿 ctx 链进入 TryForFree
+	/// 登录（携带引导所选配置），成功后标记引导完成并继续后续流程
 	private func handleFinish() {
 		guard !isLoggingIn else { return }
 		isLoggingIn = true
@@ -248,6 +248,10 @@ class OnboardingViewController: BUDViewController {
 				)
 				Defaults[.hasCompletedOnboarding] = true
 				await HUD.dismiss()
+				if SubscriptionManager.isExpert {
+					onContinue?()
+					return
+				}
 				let router = view.window?.bud.router
 				await router?.open(route: .tryForFree, ctx: onContinue)
 			} catch {
