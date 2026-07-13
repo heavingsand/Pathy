@@ -270,14 +270,19 @@ private final class ChartScrubMarker: MarkerImage {
 		guard let chartView else { return }
 		let content = chartView.contentRect
 
-		// 顶部气泡：宽度随文本自适应，中心 x 与触点一致，
+		// 顶部气泡：宽度随文本自适应，中心 x 跟随触点，
+		// 靠近两端时钳制在图表视图内避免被裁切；
 		// 底部悬于绘图区顶（y 轴最大值线）下方 10pt
 		let valueWidth = (valueText as NSString).size(withAttributes: Self.valueAttributes).width
 		let distanceWidth = (distanceText as NSString)
 			.size(withAttributes: Self.distanceAttributes).width
 		let bubbleWidth = max(valueWidth, distanceWidth) + Self.textPadding * 2
+		let bubbleX = min(
+			max(point.x - bubbleWidth / 2, 0),
+			chartView.bounds.width - bubbleWidth
+		)
 		let bubbleRect = CGRect(
-			x: point.x - bubbleWidth / 2,
+			x: bubbleX,
 			y: content.minY + 10 - Self.bubbleHeight,
 			width: bubbleWidth,
 			height: Self.bubbleHeight
