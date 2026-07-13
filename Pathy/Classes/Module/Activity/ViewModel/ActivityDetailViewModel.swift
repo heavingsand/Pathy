@@ -64,8 +64,51 @@ final class ActivityDetailViewModel {
 
 	/// 拉取详情并构建视图模型（网络请求收敛在 VM 层，控制器只消费结果）
 	static func fetch(activityId: String) async throws -> ActivityDetailViewModel {
-		let detail = try await ActivityService.fetchActivity(activityId: activityId)
-		return ActivityDetailViewModel(activity: detail)
+		// TODO: - 当前后端轨迹点稀疏，暂用 mock 数据联调 UI（1.5s 延时观察骨架屏），联调后恢复真实请求
+//		try? await Task.sleep(nanoseconds: 1_500_000_000)
+//		return ActivityDetailViewModel(activity: mockActivityDetail())
+		 let detail = try await ActivityService.fetchActivity(activityId: activityId)
+		 return ActivityDetailViewModel(activity: detail)
+	}
+
+	// TODO: - mock 数据，联调后移除
+	private static func mockActivityDetail() -> ActivityDetail {
+		let startTime = Date().addingTimeInterval(-6000)
+		var points: [TrackPoint] = []
+		var distance = 0.0
+		var previous: CLLocation?
+		for index in 0..<400 {
+			let t = Double(index)
+			let latitude = 37.7749 + 0.0008 * sin(t / 40) + t * 0.00005
+			let longitude = -122.4194 + 0.0009 * cos(t / 60) + t * 0.00003
+			let speed = max(0.5, 12 + 6 * sin(t / 30) + 3 * sin(t / 7))
+			let altitude = 20 + 12 * sin(t / 50) + 4 * sin(t / 13)
+			let location = CLLocation(
+				coordinate: .init(latitude: latitude, longitude: longitude),
+				altitude: altitude,
+				horizontalAccuracy: 5,
+				verticalAccuracy: 5,
+				course: 0,
+				speed: speed,
+				timestamp: startTime.addingTimeInterval(t * 15)
+			)
+			if let previous { distance += location.distance(from: previous) }
+			previous = location
+			points.append(TrackPoint(location: location, speed: speed))
+		}
+		let segments = [Array(points[0..<200]), Array(points[200...])]
+		let encoder = JSONEncoder()
+		encoder.dateEncodingStrategy = .secondsSince1970
+		let data = (try? encoder.encode(segments)) ?? Data()
+		return ActivityDetail(
+			activityId: "mock",
+			title: "Lunch Drive",
+			notes: "",
+			duration: 6000,
+			distance: distance,
+			trackImageURL: "",
+			trackDataJSON: String(decoding: data, as: UTF8.self)
+		)
 	}
 
 	// MARK: - Initialization
