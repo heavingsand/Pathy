@@ -363,6 +363,9 @@ private final class TrendsUnitAtZeroAxisFormatter: AxisValueFormatter {
 
 	func stringForValue(_ value: Double, axis: AxisBase?) -> String {
 		guard value > 0 else { return unit }
-		return String(format: "%.0f", value)
+		// 小数值保留一位小数，避免多个刻度四舍五入后重复（如 0/0/1/1）
+		return value < 10
+			? String(format: "%.1f", value)
+			: String(format: "%.0f", value)
 	}
 }

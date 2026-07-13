@@ -104,6 +104,13 @@ class TrendsViewController: BUDViewController {
 		viewModel.fetch()
 	}
 
+	override func viewWillAppear(_ animated: Bool) {
+		super.viewWillAppear(animated)
+
+		// 回到页面时刷新当前范围（覆盖在其他 tab 新增/删除记录后的场景）
+		viewModel.fetch()
+	}
+
 	// MARK: - Setup UI
 
 	private func setupUI() {
@@ -190,7 +197,7 @@ class TrendsViewController: BUDViewController {
 			.store(in: &cancellables)
 	}
 
-	/// 范围变化：同步分段选中、日期标题与箭头状态
+	/// 范围变化：同步分段选中、日期标题与箭头状态，并回到列表顶部
 	private func applyRange(_ range: TrendsDateRange) {
 		periodSegmentView.selectedPeriod = range.period
 		dateRangeSelectorView.configure(
@@ -198,6 +205,7 @@ class TrendsViewController: BUDViewController {
 			canGoPrev: !range.isAtMin,
 			canGoNext: !range.containsToday
 		)
+		scrollView.setContentOffset(.zero, animated: false)
 	}
 
 	/// 数据变化：切换空状态并刷新卡片
