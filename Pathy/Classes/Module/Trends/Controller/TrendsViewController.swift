@@ -86,6 +86,9 @@ class TrendsViewController: BUDViewController {
 	/// Total Miles 汇总卡片
 	private lazy var totalStatsCardView = TrendsTotalStatsCardView()
 
+	/// Trip Overview 卡片
+	private lazy var tripOverviewCardView = TrendsTripOverviewCardView()
+
 	/// 空状态
 	private lazy var emptyView = HomeEmptyView().then {
 		$0.isHidden = true
@@ -157,6 +160,8 @@ class TrendsViewController: BUDViewController {
 		contentStackView.addArrangedSubview(statusCardView)
 		contentStackView.setCustomSpacing(25, after: statusCardView)
 		contentStackView.addArrangedSubview(totalStatsCardView)
+		contentStackView.setCustomSpacing(20, after: totalStatsCardView)
+		contentStackView.addArrangedSubview(tripOverviewCardView)
 
 		view.addSubview(emptyView)
 		emptyView.snp.makeConstraints { make in
@@ -217,24 +222,38 @@ class TrendsViewController: BUDViewController {
 		])
 
 		let range = viewModel.range
+		let chartMode: TrendsTripOverviewCardView.ChartMode
 		switch range.period {
 		case .week:
 			statusCardView.configure(
 				title: range.period.statusTitle,
 				mode: .week(viewModel.weekDayStatuses)
 			)
+			chartMode = .week
 		case .month:
 			let month = viewModel.monthDayStatuses
 			statusCardView.configure(
 				title: range.period.statusTitle,
 				mode: .month(leadingBlanks: month.leadingBlanks, days: month.days)
 			)
+			chartMode = .month(dayCount: month.days.count)
 		case .year:
 			statusCardView.configure(
 				title: range.period.statusTitle,
 				mode: .year(activeDayCounts: viewModel.yearActiveDayCounts)
 			)
+			chartMode = .year
 		}
+
+		tripOverviewCardView.configure(
+			mode: chartMode,
+			values: viewModel.overviewBarValues,
+			unit: viewModel.distanceUnit,
+			stats: [
+				.init(value: viewModel.formattedOverviewDistance, label: "Distance"),
+				.init(value: viewModel.formattedTotalDuration, label: "Time Spent"),
+			]
+		)
 	}
 
 	// MARK: - Actions

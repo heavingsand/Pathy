@@ -1,0 +1,368 @@
+//
+//  TrendsTripOverviewCardView.swift
+//  Pathy
+//
+//  Created by liujie on 2026/7/13.
+//
+
+import DGCharts
+import QuickLayout
+import Then
+import UIKit
+
+// MARK: - TrendsTripOverviewCardView
+
+/// Trip Overview 卡片：柱状趋势图（点击柱子弹数据气泡）+ 图下汇总（Distance / Time Spent）
+@QuickLayout
+final class TrendsTripOverviewCardView: UIView {
+
+	// MARK: - Types
+
+	enum ChartMode {
+		/// X 轴 Mon–Sun
+		case week
+		/// X 轴 1–N 天，刻度 1/5/10/15/20/25
+		case month(dayCount: Int)
+		/// X 轴 1–12 月
+		case year
+	}
+
+	struct Stat {
+		let value: String
+		let label: String
+	}
+
+	// MARK: - Subviews
+
+	private let titleLabel = UILabel().then {
+		$0.text = "Trip Overview"
+		$0.font = .bud.heavy(size: 18)
+		$0.textColor = .black
+	}
+
+	private let chartView = BarChartView()
+
+	private var statItems: [TrendsOverviewStatItemView] = []
+
+	// MARK: - Properties
+
+	private lazy var monthXAxisRenderer = TrendsMonthXAxisRenderer(
+		viewPortHandler: chartView.viewPortHandler,
+		axis: chartView.xAxis,
+		transformer: chartView.getTransformer(forAxis: .left)
+	)
+
+	private lazy var defaultXAxisRenderer = chartView.xAxisRenderer
+
+	// MARK: - Layout
+
+	var body: Layout {
+		VStack(alignment: .leading, spacing: 0) {
+			titleLabel
+				.padding(.top, 25)
+				.padding(.leading, 17)
+			chartView
+				.resizable()
+				.frame(height: 240)
+				.padding(.top, 13)
+				.padding(.horizontal, 12)
+			HStack(alignment: .top, spacing: 0) {
+				for item in statItems {
+					item.frame(maxWidth: .infinity, alignment: .leading)
+				}
+			}
+			.padding(.top, 16)
+			.padding(.leading, 50)
+			.padding(.trailing, 17)
+			.padding(.bottom, 25)
+		}
+	}
+
+	override var intrinsicContentSize: CGSize {
+		let size = sizeThatFits(UIView.layoutFittingExpandedSize)
+		return CGSize(width: UIView.noIntrinsicMetric, height: size.height)
+	}
+
+	// MARK: - Initialization
+
+	override init(frame: CGRect) {
+		super.init(frame: frame)
+		commonInit()
+	}
+
+	required init?(coder: NSCoder) {
+		super.init(coder: coder)
+		commonInit()
+	}
+
+	private func commonInit() {
+		setupAppearance()
+		setupChart()
+	}
+
+	// MARK: - Public
+
+	/// - Parameters:
+	///   - mode: 周期模式（决定 X 轴刻度）
+	///   - values: 每根柱子的值（已换算为 mi/km，缺失桶补零）
+	///   - unit: 距离单位（"mi" / "km"），用于气泡与 Y 轴 0 刻度
+	///   - stats: 图下汇总
+	func configure(mode: ChartMode, values: [Double], unit: String, stats: [Stat]) {
+		statItems = stats.map { stat in
+			TrendsOverviewStatItemView().then {
+				$0.configure(value: stat.value, label: stat.label)
+			}
+		}
+		applyChartData(mode: mode, values: values, unit: unit)
+		setNeedsLayout()
+		invalidateIntrinsicContentSize()
+	}
+
+	// MARK: - Private
+
+	private func setupAppearance() {
+		backgroundColor = .white
+		layer.cornerRadius = 8
+		layer.shadowColor = UIColor.black.cgColor
+		layer.shadowOpacity = 0.05
+		layer.shadowOffset = .zero
+		layer.shadowRadius = 2
+	}
+
+	private func setupChart() {
+		chartView.dragEnabled = false
+		chartView.setScaleEnabled(false)
+		chartView.pinchZoomEnabled = false
+		chartView.doubleTapToZoomEnabled = false
+		chartView.highlightPerTapEnabled = true
+		chartView.highlightPerDragEnabled = false
+		chartView.legend.enabled = false
+		chartView.rightAxis.enabled = false
+		// 图表区四周描边，形成设计稿中的网格盒
+		chartView.drawBordersEnabled = true
+		chartView.borderColor = UIColor(hexString: "#E6E6E6")
+		chartView.borderLineWidth = 1
+		// 顶部留出点击气泡的空间
+		chartView.extraTopOffset = TrendsBarMarker.bubbleHeight + 8
+		chartView.renderer = TrendsRoundedBarRenderer(
+			dataProvider: chartView,
+			animator: chartView.chartAnimator,
+			viewPortHandler: chartView.viewPortHandler
+		)
+
+		let xAxis = chartView.xAxis
+		xAxis.labelPosition = .bottom
+		xAxis.labelFont = .bud.roman(size: 10)
+		xAxis.labelTextColor = UIColor(hexString: "#8A8A8A")
+		xAxis.gridColor = UIColor(hexString: "#E6E6E6")
+		xAxis.drawAxisLineEnabled = false
+		xAxis.granularity = 1
+
+		let leftAxis = chartView.leftAxis
+		leftAxis.labelFont = .bud.roman(size: 10)
+		leftAxis.labelTextColor = UIColor(hexString: "#8A8A8A")
+		leftAxis.gridColor = UIColor(hexString: "#E6E6E6")
+		leftAxis.drawAxisLineEnabled = false
+		leftAxis.axisMinimum = 0
+		leftAxis.drawTopYLabelEntryEnabled = false
+	}
+
+	private func applyChartData(mode: ChartMode, values: [Double], unit: String) {
+		let xAxis = chartView.xAxis
+		xAxis.axisMinimum = -0.5
+		xAxis.axisMaximum = Double(values.count) - 0.5
+
+		switch mode {
+		case .week:
+			chartView.xAxisRenderer = defaultXAxisRenderer
+			xAxis.setLabelCount(7, force: false)
+			xAxis.valueFormatter = IndexAxisValueFormatter(
+				values: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+			)
+		case .month:
+			// 自定义刻度位置：1/5/10/15/20/25
+			chartView.xAxisRenderer = monthXAxisRenderer
+			xAxis.valueFormatter = TrendsMonthDayAxisFormatter()
+		case .year:
+			chartView.xAxisRenderer = defaultXAxisRenderer
+			xAxis.setLabelCount(12, force: false)
+			xAxis.valueFormatter = IndexAxisValueFormatter(
+				values: (1...12).map(String.init)
+			)
+		}
+
+		let maxY = values.max() ?? 0
+		let leftAxis = chartView.leftAxis
+		leftAxis.axisMaximum = maxY > 0 ? maxY * 1.15 : 1
+		leftAxis.valueFormatter = TrendsUnitAtZeroAxisFormatter(
+			unit: unit == "mi" ? "mile" : "km"
+		)
+
+		let entries = values.enumerated().map { index, value in
+			BarChartDataEntry(x: Double(index), y: value)
+		}
+		let dataSet = BarChartDataSet(entries: entries, label: "").then {
+			$0.setColor(UIColor(hexString: "#778EFE"))
+			$0.drawValuesEnabled = false
+			$0.highlightEnabled = true
+			// 不绘制高亮覆盖层，只显示 marker 气泡
+			$0.highlightAlpha = 0
+		}
+		let data = BarChartData(dataSet: dataSet)
+		data.barWidth = 0.55
+		chartView.data = data
+
+		let marker = TrendsBarMarker(unit: unit)
+		marker.chartView = chartView
+		chartView.marker = marker
+		chartView.highlightValue(nil)
+	}
+}
+
+// MARK: - TrendsBarMarker
+
+/// 柱子点击气泡：圆角紫底 + 底部小三角，显示 "xx.x mi / km"
+private final class TrendsBarMarker: MarkerImage {
+
+	static let bubbleHeight: CGFloat = 24
+	private static let arrowSize = CGSize(width: 10, height: 5)
+	private static let textPadding: CGFloat = 8
+
+	private static let textAttributes: [NSAttributedString.Key: Any] = [
+		.font: UIFont.bud.heavy(size: 11),
+		.foregroundColor: UIColor.white,
+	]
+
+	private let unit: String
+	private var text = ""
+
+	init(unit: String) {
+		self.unit = unit
+		super.init()
+	}
+
+	override func refreshContent(entry: ChartDataEntry, highlight: Highlight) {
+		text = String(format: "%.1f %@", entry.y, unit)
+	}
+
+	override func draw(context: CGContext, point: CGPoint) {
+		guard let chartView else { return }
+
+		let textWidth = (text as NSString).size(withAttributes: Self.textAttributes).width
+		let bubbleWidth = textWidth + Self.textPadding * 2
+		// 气泡悬于柱顶上方，靠近两端时钳制在图表内避免裁切
+		let bubbleX = min(
+			max(point.x - bubbleWidth / 2, 0),
+			chartView.bounds.width - bubbleWidth
+		)
+		let arrowBottomY = point.y - 4
+		let bubbleRect = CGRect(
+			x: bubbleX,
+			y: arrowBottomY - Self.arrowSize.height - Self.bubbleHeight,
+			width: bubbleWidth,
+			height: Self.bubbleHeight
+		)
+
+		UIGraphicsPushContext(context)
+
+		let fillColor = UIColor(hexString: "#6F6EF4")
+		let bubblePath = UIBezierPath(roundedRect: bubbleRect, cornerRadius: 6)
+		fillColor.setFill()
+		bubblePath.fill()
+
+		// 底部小三角（跟随柱子中心，钳制在气泡圆角内）
+		let arrowCenterX = min(
+			max(point.x, bubbleRect.minX + 8),
+			bubbleRect.maxX - 8
+		)
+		let arrowPath = UIBezierPath()
+		arrowPath.move(to: CGPoint(
+			x: arrowCenterX - Self.arrowSize.width / 2, y: bubbleRect.maxY
+		))
+		arrowPath.addLine(to: CGPoint(
+			x: arrowCenterX + Self.arrowSize.width / 2, y: bubbleRect.maxY
+		))
+		arrowPath.addLine(to: CGPoint(x: arrowCenterX, y: arrowBottomY))
+		arrowPath.close()
+		arrowPath.fill()
+
+		(text as NSString).draw(
+			at: CGPoint(
+				x: bubbleRect.minX + Self.textPadding,
+				y: bubbleRect.minY + (Self.bubbleHeight - 13) / 2
+			),
+			withAttributes: Self.textAttributes
+		)
+
+		UIGraphicsPopContext()
+	}
+}
+
+// MARK: - TrendsOverviewStatItemView
+
+/// 图下汇总项：值（上，黑粗）+ 说明（下，灰）
+@QuickLayout
+private final class TrendsOverviewStatItemView: UIView {
+
+	private let valueLabel = UILabel().then {
+		$0.font = .bud.heavy(size: 20)
+		$0.textColor = UIColor(hexString: "#212121")
+	}
+
+	private let captionLabel = UILabel().then {
+		$0.font = .bud.medium(size: 12)
+		$0.textColor = UIColor(hexString: "#8A8A8A")
+	}
+
+	var body: Layout {
+		VStack(alignment: .leading, spacing: 4) {
+			valueLabel
+			captionLabel
+		}
+	}
+
+	func configure(value: String, label: String) {
+		valueLabel.text = value
+		captionLabel.text = label
+		setNeedsLayout()
+	}
+}
+
+// MARK: - TrendsMonthDayAxisFormatter
+
+/// 月视图 X 轴：x 为 0 基的天序号，显示为日期数字
+private final class TrendsMonthDayAxisFormatter: AxisValueFormatter {
+
+	func stringForValue(_ value: Double, axis: AxisBase?) -> String {
+		"\(Int(value.rounded()) + 1)"
+	}
+}
+
+// MARK: - TrendsMonthXAxisRenderer
+
+/// 月视图 X 轴渲染器：刻度固定在 1/5/10/15/20/25 日（0 基坐标 0/4/9/14/19/24）
+private final class TrendsMonthXAxisRenderer: XAxisRenderer {
+
+	override func computeAxisValues(min: Double, max: Double) {
+		let tickDays: [Double] = [0, 4, 9, 14, 19, 24]
+		axis.entries = tickDays.filter { $0 >= min && $0 <= max }
+		computeSize()
+	}
+}
+
+// MARK: - TrendsUnitAtZeroAxisFormatter
+
+/// Y 轴：0 刻度显示单位（"mile" / "km"），其余显示整数值
+private final class TrendsUnitAtZeroAxisFormatter: AxisValueFormatter {
+
+	private let unit: String
+
+	init(unit: String) {
+		self.unit = unit
+	}
+
+	func stringForValue(_ value: Double, axis: AxisBase?) -> String {
+		guard value > 0 else { return unit }
+		return String(format: "%.0f", value)
+	}
+}

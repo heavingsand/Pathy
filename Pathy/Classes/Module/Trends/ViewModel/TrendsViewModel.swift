@@ -235,6 +235,15 @@ final class TrendsViewModel {
 		return String(format: "%.1f %@", speed, speedUnit)
 	}
 
+	/// Trip Overview 图下的总里程文案，如 "12.1 miles"
+	var formattedOverviewDistance: String {
+		String(
+			format: "%.1f %@",
+			totalDistanceMeters * distanceFactor,
+			useMiles ? "miles" : "km"
+		)
+	}
+
 	/// 柱状图气泡里的距离文案（barValue 已是 mi/km）
 	func formattedBarDistance(_ barValue: Double) -> String {
 		String(format: "%.1f %@", barValue, distanceUnit)
