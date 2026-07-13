@@ -121,18 +121,18 @@ private final class SkeletonChartCardView: UIView {
 
 	private let titleBar = ShimmerBlockView()
 	private let chartBlock = ShimmerBlockView()
-	private let statBars: [[ShimmerBlockView]]
+	private let statBars: [[SkeletonChartStatView]]
 
 	init(statRowCount: Int) {
 		statBars = (0..<statRowCount).map { _ in
-			[ShimmerBlockView(), ShimmerBlockView()]
+			[SkeletonChartStatView(), SkeletonChartStatView()]
 		}
 		super.init(frame: .zero)
 		commonInit()
 	}
 
 	required init?(coder: NSCoder) {
-		statBars = [[ShimmerBlockView(), ShimmerBlockView()]]
+		statBars = [[SkeletonChartStatView(), SkeletonChartStatView()]]
 		super.init(coder: coder)
 		commonInit()
 	}
@@ -170,6 +170,41 @@ private final class SkeletonChartCardView: UIView {
 					make.height.equalTo(36)
 				}
 			}
+		}
+	}
+}
+
+// MARK: - SkeletonChartStatView
+
+/// 图表卡片统计占位（设计稿 1539-13039）：上数值条 83×20 + 下标签条 92×12，总框 94×36
+private final class SkeletonChartStatView: UIView {
+
+	private let valueBar = ShimmerBlockView(cornerRadius: 0)
+	private let captionBar = ShimmerBlockView(cornerRadius: 0)
+
+	override init(frame: CGRect) {
+		super.init(frame: frame)
+		commonInit()
+	}
+
+	required init?(coder: NSCoder) {
+		super.init(coder: coder)
+		commonInit()
+	}
+
+	private func commonInit() {
+		addSubview(valueBar)
+		addSubview(captionBar)
+
+		valueBar.snp.makeConstraints { make in
+			make.top.leading.equalToSuperview()
+			make.width.equalTo(83)
+			make.height.equalTo(20)
+		}
+		captionBar.snp.makeConstraints { make in
+			make.leading.bottom.equalToSuperview()
+			make.width.equalTo(92)
+			make.height.equalTo(12)
 		}
 	}
 }
