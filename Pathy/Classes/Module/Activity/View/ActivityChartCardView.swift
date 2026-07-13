@@ -32,7 +32,6 @@ final class ActivityChartCardView: UIView {
 		let yDecimals: Int
 		/// Y 轴刻度数（含 0 处单位刻度与隐藏的顶部刻度）：海拔 4、速度 5
 		let yLabelCount: Int
-		let lineColor: UIColor
 		let fillColor: UIColor
 	}
 
@@ -134,14 +133,14 @@ final class ActivityChartCardView: UIView {
 		xAxis.labelPosition = .bottom
 		xAxis.labelFont = .bud.roman(size: 8)
 		xAxis.labelTextColor = .black
-		xAxis.gridColor = UIColor(hexString: "#EFEFEF")
+		xAxis.gridColor = UIColor(hexString: "#E6E6E6")
 		xAxis.axisLineColor = UIColor(hexString: "#E6E6E6")
 		xAxis.avoidFirstLastClippingEnabled = true
 
 		let leftAxis = chartView.leftAxis
 		leftAxis.labelFont = .bud.roman(size: 8)
 		leftAxis.labelTextColor = .black
-		leftAxis.gridColor = UIColor(hexString: "#EFEFEF")
+		leftAxis.gridColor = UIColor(hexString: "#E6E6E6")
 		leftAxis.axisLineColor = UIColor(hexString: "#E6E6E6")
 		leftAxis.drawTopYLabelEntryEnabled = false
 	}
@@ -177,8 +176,9 @@ final class ActivityChartCardView: UIView {
 		dataSet.mode = .cubicBezier
 		dataSet.drawCirclesEnabled = false
 		dataSet.drawValuesEnabled = false
-		dataSet.lineWidth = 1.5
-		dataSet.setColor(config.lineColor)
+		// 不描边，只显示填充面积（lineWidth 0 在 CG 里是发丝线，需同时透明化）
+		dataSet.lineWidth = 0
+		dataSet.setColor(.clear)
 		dataSet.drawFilledEnabled = true
 		dataSet.fillColor = config.fillColor
 		dataSet.fillAlpha = 1

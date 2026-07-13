@@ -94,7 +94,7 @@ final class ActivityDetailViewController: BUDViewController {
 			make.width.equalTo(sheetView.scrollView.frameLayoutGuide)
 		}
 		headerView.snp.makeConstraints { make in
-			make.top.equalToSuperview().offset(25)
+			make.top.equalToSuperview()
 			make.leading.trailing.equalToSuperview()
 		}
 		elevationCard.snp.makeConstraints { make in
@@ -124,8 +124,7 @@ final class ActivityDetailViewController: BUDViewController {
 				yUnit: viewModel.elevationUnit,
 				yDecimals: 0,
 				yLabelCount: 4,
-				lineColor: UIColor(hexString: "#B9BCF3"),
-				fillColor: UIColor(hexString: "#D8D9F8")
+				fillColor: UIColor(red: 0.46, green: 0.55, blue: 0.99, alpha: 0.3)
 			),
 			statRows: [
 				[
@@ -143,8 +142,7 @@ final class ActivityDetailViewController: BUDViewController {
 				yUnit: viewModel.speedUnit,
 				yDecimals: 1,
 				yLabelCount: 5,
-				lineColor: UIColor(hexString: "#8B8EEC"),
-				fillColor: UIColor(hexString: "#A5A6F6")
+				fillColor: UIColor(red: 0.42, green: 0.44, blue: 0.96, alpha: 0.6)
 			),
 			statRows: [
 				[
@@ -219,7 +217,7 @@ final class ActivityDetailViewController: BUDViewController {
 			expand: view.bounds.height
 		)
 		// expand 档内容让出状态栏高度
-		sheetView.expandContentTopInset = view.safeAreaInsets.top
+		sheetView.expandContentTopInset = view.safeAreaInsets.top + 10
 	}
 
 	/// compact 档相机边距：轨迹限定在「顶部安全区 → 屏高一半减 35」区域内、占比 0.6，
