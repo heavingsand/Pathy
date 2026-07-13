@@ -42,6 +42,10 @@ final class HomeRecordCalendarView: UIView {
         collectionView.onBoundsReady = { [weak self] in
             self?.scrollToCurrentWeek(animated: false)
         }
+        // 尺寸变化（iPad 旋转/分屏）后按新页宽恢复到当前周
+        collectionView.onBoundsChanged = { [weak self] in
+            self?.scrollToCurrentWeek(animated: false)
+        }
         return collectionView
     }()
 
@@ -367,6 +371,9 @@ final class PagingCollectionView: UICollectionView {
     /// bounds 首次有效时回调，用于完成初始定位
     var onBoundsReady: (() -> Void)?
 
+    /// bounds 尺寸变化时回调（如 iPad 旋转/分屏），用于把 contentOffset 重新对齐到当前页
+    var onBoundsChanged: (() -> Void)?
+
     private var didReportBounds = false
 
     init() {
@@ -395,6 +402,10 @@ final class PagingCollectionView: UICollectionView {
            layout.itemSize != bounds.size {
             layout.itemSize = bounds.size
             layout.invalidateLayout()
+            // 首次上报走 onBoundsReady；后续尺寸变化（旋转/分屏）通知外部重新对齐页偏移
+            if didReportBounds {
+                onBoundsChanged?()
+            }
         }
 
         if !didReportBounds {

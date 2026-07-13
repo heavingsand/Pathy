@@ -56,6 +56,10 @@ final class HomeActivitiesPagerView: UIView {
         collectionView.onBoundsReady = { [weak self] in
             self?.scrollToCurrentDay(animated: false)
         }
+        // 尺寸变化（iPad 旋转/分屏）后按新页宽恢复到当前天
+        collectionView.onBoundsChanged = { [weak self] in
+            self?.scrollToCurrentDay(animated: false)
+        }
         return collectionView
     }()
 
