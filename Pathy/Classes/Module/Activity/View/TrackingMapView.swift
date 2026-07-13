@@ -15,26 +15,17 @@ import SnapKit
 
 /// 地图样式配置
 struct TrackingMapConfig {
-  /// 路线渐变起始颜色
-  let routeStartColor: UIColor
-  /// 路线渐变结束颜色
-  let routeEndColor: UIColor
+  /// 路线颜色
+  let routeColor: UIColor
   /// 路线宽度
   let routeWidth: CGFloat
-  /// 阴影颜色
-  let shadowColor: UIColor
-  /// 阴影偏移
-  let shadowOffset: CGFloat
   /// 地图内边距（用于缩放到轨迹时的边距）
   let mapPadding: UIEdgeInsets
 
   /// 默认配置
   static let `default` = TrackingMapConfig(
-    routeStartColor: UIColor(hexString: "#FF680A"),  // 橙色
-    routeEndColor: UIColor(hexString: "#FE9E19"),  // 金黄色
-    routeWidth: 3.0,
-    shadowColor: UIColor(hexString: "#FF680A", alpha: 0.3),
-    shadowOffset: 1.0,
+    routeColor: .tintColor,  // App 强调色 #6A6FF4
+    routeWidth: 5.0,
     mapPadding: UIEdgeInsets(top: 80, left: 40, bottom: 300, right: 40)
   )
 }
@@ -47,25 +38,24 @@ final class TrackingMapView: UIView {
   // MARK: - Constants
 
   private enum LayerID {
-    static let routeShadow = "route-shadow-layer"
     static let routeLine = "route-line-layer"
     static let startPoint = "start-point-layer"
     static let endPoint = "end-point-layer"
-    static let pausePoints = "pause-points-layer"
   }
 
   private enum SourceID {
     static let route = "route-source"
     static let startPoint = "start-point-source"
     static let endPoint = "end-point-source"
-    static let pausePoints = "pause-points-source"
   }
 
   private enum ImageID {
     static let startMarker = "start-marker"
     static let endMarker = "end-marker"
-    static let pauseMarker = "pause-marker"
   }
+
+  /// 终点棋盘旗图标资源名
+  private static let endMarkerAssetName = "activity-track-end"
 
   // MARK: - Properties
 
@@ -77,9 +67,6 @@ final class TrackingMapView: UIView {
 
   /// 当前轨迹段
   private var trackSegments: [[CLLocation]] = []
-
-  /// 暂停点
-  private var pausePoints: [CLLocation] = []
 
   /// 地图是否已加载完成
   private(set) var isMapLoaded: Bool = false
@@ -188,39 +175,32 @@ final class TrackingMapView: UIView {
   }
 
   private func addMarkerImages() {
-    // 创建起点标记图片（绿色圆点）
-    if let startImage = createMarkerImage(color: UIColor(hexString: "#22C55E"), size: 24) {
+    // 起点：强调色圆点带半透明光环（自绘）
+    if let startImage = createStartMarkerImage() {
       try? mapView.mapboxMap.addImage(startImage, id: ImageID.startMarker)
     }
 
-    // 创建终点标记图片（红色圆点）
-    if let endImage = createMarkerImage(color: UIColor(hexString: "#EF4444"), size: 24) {
+    // 终点：棋盘旗图标资源
+    if let endImage = UIImage(named: Self.endMarkerAssetName) {
       try? mapView.mapboxMap.addImage(endImage, id: ImageID.endMarker)
-    }
-
-    // 创建暂停点标记图片（橙色圆点）
-    if let pauseImage = createMarkerImage(color: UIColor(hexString: "#F97316"), size: 16) {
-      try? mapView.mapboxMap.addImage(pauseImage, id: ImageID.pauseMarker)
     }
   }
 
-  /// 创建圆形标记图片
-  private func createMarkerImage(color: UIColor, size: CGFloat) -> UIImage? {
+  /// 创建起点标记图片：28pt 半透明光环 + 18pt 实心圆核（设计稿规格）
+  private func createStartMarkerImage(size: CGFloat = 28) -> UIImage? {
+    let coreSize = size * 18 / 28
     let renderer = UIGraphicsImageRenderer(size: CGSize(width: size, height: size))
     return renderer.image { context in
-      // 外圈白边
-      let borderWidth: CGFloat = 3
-      UIColor.white.setFill()
+      config.routeColor.withAlphaComponent(0.25).setFill()
       context.cgContext.fillEllipse(in: CGRect(x: 0, y: 0, width: size, height: size))
 
-      // 内圈填充色
-      color.setFill()
+      config.routeColor.setFill()
       context.cgContext.fillEllipse(
         in: CGRect(
-          x: borderWidth,
-          y: borderWidth,
-          width: size - borderWidth * 2,
-          height: size - borderWidth * 2
+          x: (size - coreSize) / 2,
+          y: (size - coreSize) / 2,
+          width: coreSize,
+          height: coreSize
         ))
     }
   }
@@ -233,14 +213,6 @@ final class TrackingMapView: UIView {
   ///   - animated: 是否动画
   func updateTrack(segments: [[CLLocation]], animated: Bool = true) {
     self.trackSegments = segments
-
-    // 收集暂停点（每段的结束点，除了最后一段）
-    pausePoints = []
-    for (index, segment) in segments.enumerated() {
-      if index < segments.count - 1, let lastPoint = segment.last {
-        pausePoints.append(lastPoint)
-      }
-    }
 
     // 更新地图图层
     updateRouteLayers()
@@ -297,19 +269,12 @@ final class TrackingMapView: UIView {
       return
     }
 
-    // 记录暂停点
-    if let lastSegment = trackSegments.last, let lastPoint = lastSegment.last {
-      pausePoints.append(lastPoint)
-    }
-
     trackSegments.append([])
-    updatePausePointsLayer()
   }
 
   /// 清除轨迹
   func clearTrack() {
     trackSegments = []
-    pausePoints = []
     removeAllLayers()
   }
 
@@ -601,8 +566,8 @@ final class TrackingMapView: UIView {
     source.data = .feature(Feature(geometry: .point(Point(coordinate))))
     try? snapshotter.addSource(source)
 
-    // 创建位置标记图片
-    if let locationImage = createMarkerImage(color: config.routeEndColor, size: 28) {
+    // 创建位置标记图片（与起点同款：强调色圆点带光环）
+    if let locationImage = createStartMarkerImage() {
       try? snapshotter.addImage(locationImage, id: "snapshot-location-marker")
     }
 
@@ -624,69 +589,47 @@ final class TrackingMapView: UIView {
     // 添加路线源
     var source = GeoJSONSource(id: "snapshot-route-source")
     source.data = .feature(geoJSON)
-    source.lineMetrics = true
     try? snapshotter.addSource(source)
 
-    // 添加阴影图层
-    var shadowLayer = LineLayer(id: "snapshot-route-shadow", source: "snapshot-route-source")
-    shadowLayer.lineColor = .constant(StyleColor(config.shadowColor))
-    shadowLayer.lineWidth = .constant(config.routeWidth + config.shadowOffset)
-    shadowLayer.lineCap = .constant(.round)
-    shadowLayer.lineJoin = .constant(.round)
-    shadowLayer.lineBlur = .constant(4.0)
-    shadowLayer.lineTranslate = .constant([0, config.shadowOffset])
-    try? snapshotter.addLayer(shadowLayer)
-
-    // 添加路线图层
+    // 添加路线图层（与实时地图同款：强调色实线）
     var routeLayer = LineLayer(id: "snapshot-route-line", source: "snapshot-route-source")
-    let routeStartColor = config.routeStartColor
-    let routeEndColor = config.routeEndColor
-    routeLayer.lineGradient = .expression(
-      Exp(.interpolate) {
-        Exp(.linear)
-        Exp(.lineProgress)
-        0.0
-        routeStartColor
-        1.0
-        routeEndColor
-      }
-    )
+    routeLayer.lineColor = .constant(StyleColor(config.routeColor))
     routeLayer.lineWidth = .constant(config.routeWidth)
     routeLayer.lineCap = .constant(.round)
     routeLayer.lineJoin = .constant(.round)
     try? snapshotter.addLayer(routeLayer)
 
-    // 添加起点标记
-    //        if let startPoint = allPoints.first {
-    //            var startSource = GeoJSONSource(id: "snapshot-start-source")
-    //            startSource.data = .feature(Feature(geometry: .point(Point(startPoint))))
-    //            try? snapshotter.addSource(startSource)
-    //
-    //            if let startImage = createMarkerImage(color: UIColor(hexString: "#22C55E"), size: 24) {
-    //                try? snapshotter.addImage(startImage, id: "snapshot-start-marker")
-    //            }
-    //
-    //            var startLayer = SymbolLayer(id: "snapshot-start-layer", source: "snapshot-start-source")
-    //            startLayer.iconImage = .constant(.name("snapshot-start-marker"))
-    //            startLayer.iconAllowOverlap = .constant(true)
-    //            try? snapshotter.addLayer(startLayer)
-    //        }
-    //
-    //        // 添加终点标记
-    //        if let endPoint = allPoints.last, allPoints.count > 1 {
-    //            var endSource = GeoJSONSource(id: "snapshot-end-source")
-    //            endSource.data = .feature(Feature(geometry: .point(Point(endPoint))))
-    //            try? snapshotter.addSource(endSource)
-    //
-    //            if let endImage = createMarkerImage(color: UIColor(hexString: "#EF4444"), size: 24) {
-    //                try? snapshotter.addImage(endImage, id: "snapshot-end-marker")
-    //            }
-    //
-    //            var endLayer = SymbolLayer(id: "snapshot-end-layer", source: "snapshot-end-source")
-    //            endLayer.iconImage = .constant(.name("snapshot-end-marker"))
-    //            endLayer.iconAllowOverlap = .constant(true)
-    //            try? snapshotter.addLayer(endLayer)
-    //        }
+    // 添加起点标记（自绘圆点带光环）
+    if let startPoint = allPoints.first {
+      var startSource = GeoJSONSource(id: "snapshot-start-source")
+      startSource.data = .feature(Feature(geometry: .point(Point(startPoint))))
+      try? snapshotter.addSource(startSource)
+
+      if let startImage = createStartMarkerImage() {
+        try? snapshotter.addImage(startImage, id: "snapshot-start-marker")
+      }
+
+      var startLayer = SymbolLayer(id: "snapshot-start-layer", source: "snapshot-start-source")
+      startLayer.iconImage = .constant(.name("snapshot-start-marker"))
+      startLayer.iconAllowOverlap = .constant(true)
+      try? snapshotter.addLayer(startLayer)
+    }
+
+    // 添加终点标记（棋盘旗图标）
+    if let endPoint = allPoints.last, allPoints.count > 1 {
+      var endSource = GeoJSONSource(id: "snapshot-end-source")
+      endSource.data = .feature(Feature(geometry: .point(Point(endPoint))))
+      try? snapshotter.addSource(endSource)
+
+      if let endImage = UIImage(named: Self.endMarkerAssetName) {
+        try? snapshotter.addImage(endImage, id: "snapshot-end-marker")
+      }
+
+      var endLayer = SymbolLayer(id: "snapshot-end-layer", source: "snapshot-end-source")
+      endLayer.iconImage = .constant(.name("snapshot-end-marker"))
+      endLayer.iconAllowOverlap = .constant(true)
+      try? snapshotter.addLayer(endLayer)
+    }
   }
 
   // MARK: - Private Methods - 图层更新
@@ -722,45 +665,17 @@ final class TrackingMapView: UIView {
       // 创建新源
       var source = GeoJSONSource(id: SourceID.route)
       source.data = .feature(geoJSON)
-      source.lineMetrics = true
 
       try? mapView.mapboxMap.addSource(source)
-
-      // 添加阴影图层
-      addShadowLayer()
 
       // 添加路线图层
       addRouteLayer()
     }
   }
 
-  private func addShadowLayer() {
-    var shadowLayer = LineLayer(id: LayerID.routeShadow, source: SourceID.route)
-    shadowLayer.lineColor = .constant(StyleColor(config.shadowColor))
-    shadowLayer.lineWidth = .constant(config.routeWidth + config.shadowOffset)
-    shadowLayer.lineCap = .constant(.round)
-    shadowLayer.lineJoin = .constant(.round)
-    shadowLayer.lineBlur = .constant(4.0)
-    shadowLayer.lineTranslate = .constant([0, config.shadowOffset])
-
-    try? mapView.mapboxMap.addLayer(shadowLayer)
-  }
-
   private func addRouteLayer() {
     var routeLayer = LineLayer(id: LayerID.routeLine, source: SourceID.route)
-
-    // 渐变色 - 橙色到金黄色
-    routeLayer.lineGradient = .expression(
-      Exp(.interpolate) {
-        Exp(.linear)
-        Exp(.lineProgress)
-        0.0
-        UIColor(hexString: "#FF680A")  // 起始颜色 - 橙色
-        1.0
-        UIColor(hexString: "#FE9E19")  // 结束颜色 - 金黄色
-      }
-    )
-
+    routeLayer.lineColor = .constant(StyleColor(config.routeColor))
     routeLayer.lineWidth = .constant(config.routeWidth)
     routeLayer.lineCap = .constant(.round)
     routeLayer.lineJoin = .constant(.round)
@@ -770,14 +685,12 @@ final class TrackingMapView: UIView {
 
   private func removeRouteLayers() {
     try? mapView.mapboxMap.removeLayer(withId: LayerID.routeLine)
-    try? mapView.mapboxMap.removeLayer(withId: LayerID.routeShadow)
     try? mapView.mapboxMap.removeSource(withId: SourceID.route)
   }
 
   private func updateMarkerLayers() {
     updateStartPointLayer()
     updateEndPointLayer()
-    updatePausePointsLayer()
   }
 
   private func updateStartPointLayer() {
@@ -835,40 +748,10 @@ final class TrackingMapView: UIView {
     try? mapView.mapboxMap.removeSource(withId: SourceID.endPoint)
   }
 
-  private func updatePausePointsLayer() {
-    guard !pausePoints.isEmpty else {
-      removePausePointsLayer()
-      return
-    }
-
-    let features = pausePoints.map { Feature(geometry: .point(Point($0.coordinate))) }
-    let featureCollection = FeatureCollection(features: features)
-
-    if mapView.mapboxMap.sourceExists(withId: SourceID.pausePoints) {
-      mapView.mapboxMap.updateGeoJSONSource(
-        withId: SourceID.pausePoints, geoJSON: .featureCollection(featureCollection))
-    } else {
-      var source = GeoJSONSource(id: SourceID.pausePoints)
-      source.data = .featureCollection(featureCollection)
-      try? mapView.mapboxMap.addSource(source)
-
-      var layer = SymbolLayer(id: LayerID.pausePoints, source: SourceID.pausePoints)
-      layer.iconImage = .constant(.name(ImageID.pauseMarker))
-      layer.iconAllowOverlap = .constant(true)
-      try? mapView.mapboxMap.addLayer(layer)
-    }
-  }
-
-  private func removePausePointsLayer() {
-    try? mapView.mapboxMap.removeLayer(withId: LayerID.pausePoints)
-    try? mapView.mapboxMap.removeSource(withId: SourceID.pausePoints)
-  }
-
   private func removeAllLayers() {
     removeRouteLayers()
     removeStartPointLayer()
     removeEndPointLayer()
-    removePausePointsLayer()
   }
 
   // MARK: - Private Methods - 用户位置
