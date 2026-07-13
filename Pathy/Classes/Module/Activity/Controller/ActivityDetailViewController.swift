@@ -243,7 +243,7 @@ final class ActivityDetailViewController: BUDViewController {
 	/// minimal 档相机边距：下边距以面板顶部为界（面板高度 + 100），非屏幕底部
 	private func minimalPadding() -> UIEdgeInsets {
 		UIEdgeInsets(
-			top: 100,
+			top: view.window.flatMap({ $0.safeAreaInsets.top + 20 }) ?? 100,
 			left: 50,
 			bottom: sheetView.metrics.minimal + 100,
 			right: 50
