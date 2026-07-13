@@ -44,8 +44,17 @@ nonisolated extension Route {
 	}
 
 	/// 活动详情，id 为服务端 activityId
-	static func activityDetail(id: String) -> Route {
-		Route(path: "activity/detail", parameters: ["id": id])
+	static func activityDetail(
+		id: String,
+		automaticallyPresentsShare: Bool = false
+	) -> Route {
+		Route(
+			path: "activity/detail",
+			parameters: [
+				"id": id,
+				"automaticallyPresentsShare": automaticallyPresentsShare ? "true" : "false",
+			]
+		)
 	}
 
 	static let systemSetting = Route(path: "system/setting")
