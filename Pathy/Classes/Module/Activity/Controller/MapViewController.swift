@@ -423,9 +423,8 @@ final class MapViewController: BUDViewController {
 			viewModel.stopTracking()
 			viewModel.resetTracking()
 
-			let router = view.window?.bud.router
-			navigationController?.popToRootViewController(animated: false)
-			await router?.open(
+			// 地图路由已包在 NavigationController 里，详情直接 push 到当前栈
+			await view.window?.bud.router?.open(
 				route: .activityDetail(
 					id: activity.activityId,
 					automaticallyPresentsShare: true

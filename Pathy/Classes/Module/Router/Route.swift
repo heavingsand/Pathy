@@ -43,6 +43,9 @@ nonisolated extension Route {
 		return Route(path: "paywall", parameters: parameters)
 	}
 
+	/// 记录轨迹的地图页（全屏 present）
+	static let map = Route(path: "activity/map")
+
 	/// 活动详情，id 为服务端 activityId
 	static func activityDetail(
 		id: String,
