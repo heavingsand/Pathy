@@ -10,13 +10,10 @@ import UIKit
 
 extension Router {
 	func registerActivityRoutes() {
-		// 详情数据由 resolver 异步拉取，loading / 失败 toast 由 Router 统一承接
-		register(path: "activity/detail") { context in
-			try await ActivityService.fetchActivity(
-				activityId: context.requiredParameter("id")
-			)
-		} builder: { (activity: ActivityDetail, _) in
-			let vc = ActivityDetailViewController(activity: activity)
+		// 详情数据在控制器内加载（骨架屏过渡），路由只负责构建与转场
+		register(path: "activity/detail") { route, _ in
+			guard let id = route.parameters["id"], !id.isEmpty else { return nil }
+			let vc = ActivityDetailViewController(activityId: id)
 			vc.BUD.setTransitionStyle(.push)
 			return vc
 		}

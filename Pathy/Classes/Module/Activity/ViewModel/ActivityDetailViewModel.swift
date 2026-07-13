@@ -60,6 +60,14 @@ final class ActivityDetailViewModel {
 	/// 移动阈值 3 km/h（换算 m/s），低于视为停车/怠速
 	private static let movingSpeedThreshold: Double = 3.0 / 3.6
 
+	// MARK: - Fetch
+
+	/// 拉取详情并构建视图模型（网络请求收敛在 VM 层，控制器只消费结果）
+	static func fetch(activityId: String) async throws -> ActivityDetailViewModel {
+		let detail = try await ActivityService.fetchActivity(activityId: activityId)
+		return ActivityDetailViewModel(activity: detail)
+	}
+
 	// MARK: - Initialization
 
 	init(activity: ActivityDetail) {

@@ -13,13 +13,16 @@ final class ActivityDetailViewController: BUDViewController {
 
 	// MARK: - Properties
 
-	private let viewModel: ActivityDetailViewModel
+	private let activityId: String
+	/// 详情数据页内异步加载，到达前为 nil（期间显示骨架屏）
+	private var viewModel: ActivityDetailViewModel?
 
 	private lazy var mapView = TrackingMapView()
 	private lazy var sheetView = ActivityDetailSheetView()
 	private lazy var headerView = ActivityDetailHeaderView()
 	private lazy var elevationCard = ActivityChartCardView()
 	private lazy var speedCard = ActivityChartCardView()
+	private lazy var skeletonView = ActivityDetailSkeletonView()
 	/// 滚动内容容器（承载 header 与两张图表卡片）
 	private let contentView = UIView()
 
@@ -32,8 +35,8 @@ final class ActivityDetailViewController: BUDViewController {
 
 	// MARK: - Initialization
 
-	init(activity: ActivityDetail) {
-		viewModel = ActivityDetailViewModel(activity: activity)
+	init(activityId: String) {
+		self.activityId = activityId
 		super.init(nibName: nil, bundle: nil)
 	}
 
@@ -46,6 +49,7 @@ final class ActivityDetailViewController: BUDViewController {
 	override func viewDidLoad() {
 		super.viewDidLoad()
 		commonInit()
+		fetchDetail()
 	}
 
 	override func viewDidLayoutSubviews() {
@@ -79,6 +83,8 @@ final class ActivityDetailViewController: BUDViewController {
 		contentView.addSubview(headerView)
 		contentView.addSubview(elevationCard)
 		contentView.addSubview(speedCard)
+		// 骨架屏透明底，露出面板底色与 grabber
+		sheetView.addSubview(skeletonView)
 	}
 
 	private func layoutSubviews() {
@@ -94,7 +100,7 @@ final class ActivityDetailViewController: BUDViewController {
 			make.width.equalTo(sheetView.scrollView.frameLayoutGuide)
 		}
 		headerView.snp.makeConstraints { make in
-			make.top.equalToSuperview()
+			make.top.equalToSuperview().offset(25)
 			make.leading.trailing.equalToSuperview()
 		}
 		elevationCard.snp.makeConstraints { make in
@@ -106,14 +112,43 @@ final class ActivityDetailViewController: BUDViewController {
 			make.leading.trailing.equalToSuperview().inset(18)
 			make.bottom.equalToSuperview().inset(30)
 		}
+		skeletonView.snp.makeConstraints { make in
+			make.top.leading.trailing.equalToSuperview()
+		}
 	}
 
 	private func configure() {
 		setupNavBarItems()
 
 		mapView.showsUserLocation = false
-		mapView.updateTrack(segments: viewModel.clSegments, animated: false)
+		// 数据到达前隐藏真实内容，只显示骨架屏
+		contentView.isHidden = true
 
+		sheetView.onDetentChanged = { [weak self] detent in
+			self?.handleDetentChanged(detent)
+		}
+	}
+
+	// MARK: - Data
+
+	/// 页内加载详情：期间显示骨架屏，成功后切换真实内容，失败提示并返回
+	private func fetchDetail() {
+		Task { [weak self] in
+			guard let self else { return }
+			do {
+				let viewModel = try await ActivityDetailViewModel.fetch(activityId: activityId)
+				self.viewModel = viewModel
+				applyDetail(viewModel)
+			} catch {
+				BUDLog("Failed to fetch activity detail: \(error)")
+				HUD.showError("Failed to load. Please try again.")
+				navigationController?.popViewController(animated: true)
+			}
+		}
+	}
+
+	/// 数据到达：配置真实内容并渐隐移除骨架屏，绘制轨迹并适配相机
+	private func applyDetail(_ viewModel: ActivityDetailViewModel) {
 		headerView.configure(viewModel: viewModel)
 		elevationCard.configure(
 			title: "Elevation",
@@ -156,8 +191,14 @@ final class ActivityDetailViewController: BUDViewController {
 			]
 		)
 
-		sheetView.onDetentChanged = { [weak self] detent in
-			self?.handleDetentChanged(detent)
+		mapView.updateTrack(segments: viewModel.clSegments, animated: false)
+		performInitialFitIfNeeded()
+
+		contentView.isHidden = false
+		UIView.animate(withDuration: 0.25) {
+			self.skeletonView.alpha = 0
+		} completion: { _ in
+			self.skeletonView.removeFromSuperview()
 		}
 	}
 
@@ -199,7 +240,7 @@ final class ActivityDetailViewController: BUDViewController {
 		Task { [weak self] in
 			guard let self else { return }
 			do {
-				try await ActivityService.delete(activityId: viewModel.activity.activityId)
+				try await ActivityService.delete(activityId: activityId)
 				navigationController?.popViewController(animated: true)
 			} catch {
 				BUDLog("Failed to delete activity: \(error)")
@@ -217,7 +258,12 @@ final class ActivityDetailViewController: BUDViewController {
 			expand: view.bounds.height
 		)
 		// expand 档内容让出状态栏高度
-		sheetView.expandContentTopInset = view.safeAreaInsets.top + 10
+		if #available(iOS 26.0, *) {
+			sheetView.expandContentTopInset = (navigationController?.navigationBar.bounds.height ?? 44) + 10
+		} else {
+			sheetView.expandContentTopInset = 44
+		}
+		
 	}
 
 	/// compact 档相机边距：轨迹限定在「顶部安全区 → 屏高一半减 35」区域内、占比 0.6，
@@ -262,8 +308,9 @@ final class ActivityDetailViewController: BUDViewController {
 		mapView.zoomToFitTrack(padding: padding, maxZoom: 16, animated: animated)
 	}
 
+	/// 首次相机适配：需布局就绪、数据到达、地图加载完成三条件齐备
 	private func performInitialFitIfNeeded() {
-		guard !hasPerformedInitialFit, view.bounds.height > 0 else { return }
+		guard !hasPerformedInitialFit, view.bounds.height > 0, viewModel != nil else { return }
 		hasPerformedInitialFit = true
 		if mapView.isMapLoaded {
 			fitTrack(for: sheetView.detent, animated: false)
