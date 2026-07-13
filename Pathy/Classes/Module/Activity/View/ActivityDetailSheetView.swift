@@ -56,6 +56,7 @@ final class ActivityDetailSheetView: UIView {
 		$0.showsVerticalScrollIndicator = false
 		$0.isScrollEnabled = false
 		$0.alwaysBounceVertical = true
+		$0.contentInset.bottom = 30
 	}
 
 	/// 高度约束，由控制器 makeConstraints 后注入
