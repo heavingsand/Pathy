@@ -30,6 +30,9 @@ final class MapViewController: BUDViewController {
 	/// 统计视图是否处于全屏模式（用户点击驱动，结束录制时强制复位）
 	private var isStatsExpanded = false
 
+	/// 是否正在导图并保存活动
+	private var isSavingActivity = false
+
 	// MARK: - Life Cycle
 
 	override func viewDidLoad() {
@@ -334,13 +337,25 @@ final class MapViewController: BUDViewController {
 	}
 
 	private func handleStop() {
-		viewModel.stopTracking()
+		guard !isSavingActivity else { return }
+		isSavingActivity = true
 
 		// 缩放到完整轨迹
 		mapView.zoomToFitTrack()
 
-		// 导出轨迹图片并跳转到保存页面
-		navigateToSaveActivity()
+		HUD.show()
+		mapView.exportSquareImage(sideLength: UIScreen.main.bounds.width) { [weak self] image in
+			Task { @MainActor [weak self] in
+				guard let self else { return }
+				guard let image else {
+					isSavingActivity = false
+					await HUD.dismiss()
+					HUD.showError("Unable to export map image. Please try again.")
+					return
+				}
+				await saveActivity(trackImage: image)
+			}
+		}
 	}
 
 	// MARK: - Private Methods
@@ -391,33 +406,37 @@ final class MapViewController: BUDViewController {
 		#endif
 	}
 
-	// MARK: - Navigation
+	@MainActor
+	private func saveActivity(trackImage: UIImage) async {
+		do {
+			let activity = try await ActivityService.create(
+				title: viewModel.tripName,
+				notes: "",
+				duration: viewModel.duration,
+				distance: viewModel.distance,
+				trackImage: trackImage,
+				trackSegments: viewModel.trackSegments
+			)
+			BUDLog("Activity saved successfully: \(activity.activityId)")
 
-	/// 跳转到保存活动页面
-	private func navigateToSaveActivity() {
-		// 创建活动数据
-		let activityData = ActivityData(
-			duration: viewModel.duration,
-			distance: viewModel.distance,
-			averageSpeed: viewModel.averageSpeed,
-			trackSegments: viewModel.trackSegments,
-			useMiles: viewModel.useMiles,
-			tripName: viewModel.tripName
-		)
+			await HUD.dismiss()
+			viewModel.stopTracking()
+			viewModel.resetTracking()
 
-		// 跳转到保存页面，传入图片导出闭包
-		let saveVC = SaveActivityViewController(activityData: activityData) { [weak self] completion in
-			self?.mapView
-				.exportSquareImage(
-					sideLength: UIScreen.main.bounds.width,
-					completion: completion
+			let router = view.window?.bud.router
+			navigationController?.popToRootViewController(animated: false)
+			await router?.open(
+				route: .activityDetail(
+					id: activity.activityId,
+					automaticallyPresentsShare: true
 				)
+			)
+		} catch {
+			isSavingActivity = false
+			await HUD.dismiss()
+			BUDLog("Failed to save activity: \(error)")
+			HUD.showError("Unable to save your activity. Please try again.")
 		}
-		saveVC.onSaveSuccess = { [weak self] in
-			self?.viewModel.resetTracking()
-		}
-
-		navigationController?.pushViewController(saveVC, animated: true)
 	}
 
 	// MARK: - Lazyload
