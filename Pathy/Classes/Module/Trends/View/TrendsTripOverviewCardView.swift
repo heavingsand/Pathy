@@ -254,7 +254,7 @@ extension TrendsTripOverviewCardView: ChartViewDelegate {
 private final class TrendsBarMarker: MarkerImage {
 
 	static let bubbleHeight: CGFloat = 24
-	private static let arrowSize = CGSize(width: 10, height: 5)
+	private static let arrowSize = CGSize(width: 10, height: 7)
 	private static let textPadding: CGFloat = 8
 
 	private static let textAttributes: [NSAttributedString.Key: Any] = [
@@ -284,7 +284,7 @@ private final class TrendsBarMarker: MarkerImage {
 			max(point.x - bubbleWidth / 2, 0),
 			chartView.bounds.width - bubbleWidth
 		)
-		let arrowBottomY = point.y - 4
+		let arrowBottomY = point.y - 10
 		let bubbleRect = CGRect(
 			x: bubbleX,
 			y: arrowBottomY - Self.arrowSize.height - Self.bubbleHeight,
@@ -318,7 +318,7 @@ private final class TrendsBarMarker: MarkerImage {
 		(text as NSString).draw(
 			at: CGPoint(
 				x: bubbleRect.minX + Self.textPadding,
-				y: bubbleRect.minY + (Self.bubbleHeight - 13) / 2
+				y: bubbleRect.minY + (Self.bubbleHeight - 10) / 2
 			),
 			withAttributes: Self.textAttributes
 		)
@@ -373,7 +373,7 @@ private final class TrendsMonthDayAxisFormatter: AxisValueFormatter {
 private final class TrendsMonthXAxisRenderer: XAxisRenderer {
 
 	override func computeAxisValues(min: Double, max: Double) {
-		let tickDays: [Double] = [0, 4, 9, 14, 19, 24]
+		let tickDays: [Double] = [0, 4, 9, 14, 19, 24, 29]
 		axis.entries = tickDays.filter { $0 >= min && $0 <= max }
 		computeSize()
 	}
