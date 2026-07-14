@@ -37,6 +37,9 @@ final class TrendsDrivingStatusCardView: UIView {
 	/// 气泡自动消失计时
 	private var bubbleDismissTask: Task<Void, Never>?
 
+	/// 年视图柱子气泡自动消失计时（点击 5 秒后清除高亮）
+	private var markerDismissTask: Task<Void, Never>?
+
 	private static let weekdaySymbols = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
 	// MARK: - Subviews
@@ -169,13 +172,14 @@ final class TrendsDrivingStatusCardView: UIView {
 		layer.shadowRadius = 2
 	}
 
-	/// 年视图柱状图：无交互，横向虚线网格，顶部刻度显示 "Days"
+	/// 年视图柱状图：横向虚线网格，顶部 "Days" 标签；点击柱子弹出当月驾驶天数气泡
 	private func setupChart() {
+		chartView.delegate = self
 		chartView.dragEnabled = false
 		chartView.setScaleEnabled(false)
 		chartView.pinchZoomEnabled = false
 		chartView.doubleTapToZoomEnabled = false
-		chartView.highlightPerTapEnabled = false
+		chartView.highlightPerTapEnabled = true
 		chartView.highlightPerDragEnabled = false
 		chartView.legend.enabled = false
 		chartView.rightAxis.enabled = false
@@ -223,11 +227,23 @@ final class TrendsDrivingStatusCardView: UIView {
 		let dataSet = BarChartDataSet(entries: entries, label: "").then {
 			$0.setColor(UIColor(hexString: "#778EFE"))
 			$0.drawValuesEnabled = false
-			$0.highlightEnabled = false
+			$0.highlightEnabled = true
+			// 不绘制高亮覆盖层，只显示 marker 气泡
+			$0.highlightAlpha = 0
 		}
 		let data = BarChartData(dataSet: dataSet)
 		data.barWidth = 0.55
 		chartView.data = data
+
+		// 气泡显示当月驾驶天数，注意单复数
+		let marker = TrendsChartMarker { value in
+			let days = Int(value.rounded())
+			return days == 1 ? "1 day" : "\(days) days"
+		}
+		marker.chartView = chartView
+		chartView.marker = marker
+		markerDismissTask?.cancel()
+		chartView.highlightValue(nil)
 	}
 
 	private func makeDayCell(_ status: TrendsViewModel.DayStatus) -> UIView {
@@ -274,6 +290,30 @@ final class TrendsDrivingStatusCardView: UIView {
 		bubbleDismissTask = nil
 		bubbledCell?.setBubbleVisible(false)
 		bubbledCell = nil
+	}
+}
+
+// MARK: - ChartViewDelegate
+
+extension TrendsDrivingStatusCardView: ChartViewDelegate {
+
+	/// 年视图点击柱子弹出气泡后 5 秒自动清除高亮（期间再点其他柱子重新计时）
+	func chartValueSelected(
+		_ chartView: ChartViewBase,
+		entry: ChartDataEntry,
+		highlight: Highlight
+	) {
+		markerDismissTask?.cancel()
+		markerDismissTask = Task { [weak self] in
+			try? await Task.sleep(for: .seconds(5))
+			guard !Task.isCancelled else { return }
+			self?.chartView.highlightValue(nil)
+		}
+	}
+
+	func chartValueNothingSelected(_ chartView: ChartViewBase) {
+		markerDismissTask?.cancel()
+		markerDismissTask = nil
 	}
 }
 

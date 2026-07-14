@@ -159,7 +159,7 @@ final class TrendsTripOverviewCardView: UIView {
 		chartView.borderColor = UIColor(hexString: "#E6E6E6")
 		chartView.borderLineWidth = 1
 		// 顶部留出点击气泡的空间
-		chartView.extraTopOffset = TrendsBarMarker.bubbleHeight + 8
+		chartView.extraTopOffset = TrendsChartMarker.bubbleHeight + 8
 		chartView.renderer = TrendsRoundedBarRenderer(
 			dataProvider: chartView,
 			animator: chartView.chartAnimator,
@@ -232,7 +232,9 @@ final class TrendsTripOverviewCardView: UIView {
 		data.barWidth = 0.55
 		chartView.data = data
 
-		let marker = TrendsBarMarker(unit: unit)
+		let marker = TrendsChartMarker { value in
+			String(format: "%.1f %@", value, unit)
+		}
 		marker.chartView = chartView
 		chartView.marker = marker
 		markerDismissTask?.cancel()
@@ -277,85 +279,6 @@ extension TrendsTripOverviewCardView: ChartViewDelegate {
 	func chartValueNothingSelected(_ chartView: ChartViewBase) {
 		markerDismissTask?.cancel()
 		markerDismissTask = nil
-	}
-}
-
-// MARK: - TrendsBarMarker
-
-/// 柱子点击气泡：圆角紫底 + 底部小三角，显示 "xx.x mi / km"
-private final class TrendsBarMarker: MarkerImage {
-
-	static let bubbleHeight: CGFloat = 24
-	private static let arrowSize = CGSize(width: 10, height: 7)
-	private static let textPadding: CGFloat = 8
-
-	private static let textAttributes: [NSAttributedString.Key: Any] = [
-		.font: UIFont.bud.heavy(size: 8),
-		.foregroundColor: UIColor.white,
-	]
-
-	private let unit: String
-	private var text = ""
-
-	init(unit: String) {
-		self.unit = unit
-		super.init()
-	}
-
-	override func refreshContent(entry: ChartDataEntry, highlight: Highlight) {
-		text = String(format: "%.1f %@", entry.y, unit)
-	}
-
-	override func draw(context: CGContext, point: CGPoint) {
-		guard let chartView else { return }
-
-		let textWidth = (text as NSString).size(withAttributes: Self.textAttributes).width
-		let bubbleWidth = textWidth + Self.textPadding * 2
-		// 气泡悬于柱顶上方，靠近两端时钳制在图表内避免裁切
-		let bubbleX = min(
-			max(point.x - bubbleWidth / 2, 0),
-			chartView.bounds.width - bubbleWidth
-		)
-		let arrowBottomY = point.y - 10
-		let bubbleRect = CGRect(
-			x: bubbleX,
-			y: arrowBottomY - Self.arrowSize.height - Self.bubbleHeight,
-			width: bubbleWidth,
-			height: Self.bubbleHeight
-		)
-
-		UIGraphicsPushContext(context)
-
-		let fillColor = UIColor(red: 0.4, green: 0.4, blue: 0.95, alpha: 0.8)
-		let bubblePath = UIBezierPath(roundedRect: bubbleRect, cornerRadius: 6)
-		fillColor.setFill()
-		bubblePath.fill()
-
-		// 底部小三角（跟随柱子中心，钳制在气泡圆角内）
-		let arrowCenterX = min(
-			max(point.x, bubbleRect.minX + 8),
-			bubbleRect.maxX - 8
-		)
-		let arrowPath = UIBezierPath()
-		arrowPath.move(to: CGPoint(
-			x: arrowCenterX - Self.arrowSize.width / 2, y: bubbleRect.maxY
-		))
-		arrowPath.addLine(to: CGPoint(
-			x: arrowCenterX + Self.arrowSize.width / 2, y: bubbleRect.maxY
-		))
-		arrowPath.addLine(to: CGPoint(x: arrowCenterX, y: arrowBottomY))
-		arrowPath.close()
-		arrowPath.fill()
-
-		(text as NSString).draw(
-			at: CGPoint(
-				x: bubbleRect.minX + Self.textPadding,
-				y: bubbleRect.minY + (Self.bubbleHeight - 10) / 2
-			),
-			withAttributes: Self.textAttributes
-		)
-
-		UIGraphicsPopContext()
 	}
 }
 
