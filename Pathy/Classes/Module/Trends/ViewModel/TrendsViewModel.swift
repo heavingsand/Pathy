@@ -9,17 +9,11 @@ import Combine
 import Foundation
 import Defaults
 
-/// 趋势页的ViewModel
+/// 趋势页的ViewModel：维护当前周期的范围分页窗口与按范围的数据缓存
 @MainActor
 final class TrendsViewModel {
 
 	// MARK: - Types
-
-	enum FetchState {
-		case fetching
-		case fetched
-		case failed
-	}
 
 	/// Driving Status 卡片中一天的状态
 	struct DayStatus: Equatable {
@@ -29,35 +23,75 @@ final class TrendsViewModel {
 		let hasRecords: Bool
 	}
 
+	/// Driving Status 卡片的渲染模式
+	enum StatusMode {
+		case week([DayStatus])
+		case month(leadingBlanks: Int, days: [DayStatus])
+		case year(activeDayCounts: [Int])
+	}
+
+	/// 一页（一个时间范围）的全部卡片数据；nil 表示尚未加载（页面显示骨架屏）
+	struct PageData {
+		let statusTitle: String
+		let statusMode: StatusMode
+		/// Total Miles 卡片：总里程 / 总时长 / 均速文案
+		let totalDistance: String
+		let totalDuration: String
+		let averageSpeed: String
+		/// Trip Overview 柱值（已换算 mi/km，缺失桶补零）
+		let overviewValues: [Double]
+		/// Trip Overview 图下总里程文案，如 "12.1 miles"
+		let overviewDistance: String
+		/// 距离单位（"mi" / "km"）
+		let distanceUnit: String
+		/// 该范围无任何记录
+		let isEmpty: Bool
+		let emptyTitle: String
+		let emptySubtitle: String
+	}
+
 	// MARK: - Properties
 
-	/// 当前选中的时间范围（驱动全部 UI）
+	/// 当前周期下的全部可选范围（升序，最后一页为当前周期）
+	@Published private(set) var ranges: [TrendsDateRange]
+
+	/// 当前页下标
+	@Published private(set) var currentIndex: Int
+
+	/// 当前选中的时间范围（驱动标题/箭头/分段选中）
 	@Published private(set) var range: TrendsDateRange
-	/// 当前范围数据的加载状态
-	@Published private(set) var fetchState: FetchState = .fetching
-	/// 当前范围内的活动（同一天可能多条，未补零）
-	@Published private(set) var activities: [TrendActivity] = []
+
+	/// 数据版本号：任一范围的数据到达或缓存失效时自增，驱动可见页刷新
+	@Published private(set) var dataVersion = 0
 
 	/// 是否使用英里
 	let useMiles = Defaults[.user]?.speedUnit != .kmh
 
+	/// 按范围的活动缓存（key 为范围起始日 unix 秒；切周期时清空）
+	private var activitiesCache: [Int: [TrendActivity]] = [:]
+
+	/// 请求中的范围 key，防止同一范围重复发起请求
+	private var loadingKeys: Set<Int> = []
+
 	/// 周期切换"就近"锚点：切周期时以它计算新范围
 	private var anchorDate = Date()
 
-	private lazy var fetchToken = AsyncToken()
-
-	/// 活动记录远端变更监听（创建/删除成功后刷新当前范围）
+	/// 活动记录远端变更监听（创建/删除成功后清缓存重拉）
 	private var changeObserver: NSObjectProtocol?
 
 	// MARK: - Initialization
 
 	init() {
-		range = TrendsDateRange.range(containing: Date(), period: .week)
+		let initialRanges = TrendsDateRange.allRanges(period: .week)
+		ranges = initialRanges
+		currentIndex = max(0, initialRanges.count - 1)
+		range = initialRanges.last
+			?? TrendsDateRange.range(containing: Date(), period: .week)
 		changeObserver = NotificationCenter.default.addObserver(
 			forName: .activityRecordsDidChange, object: nil, queue: .main
 		) { [weak self] _ in
 			MainActor.assumeIsolated {
-				self?.fetch()
+				self?.invalidateAllPages()
 			}
 		}
 	}
@@ -70,128 +104,208 @@ final class TrendsViewModel {
 
 	// MARK: - Inputs
 
-	/// 切换周期，时间范围保持就近（如 Week 切 Month 落在该周所在月）
+	/// 切换周期：重建范围窗口，时间范围保持就近（如 Week 切 Month 落在该周所在月）
 	func selectPeriod(_ period: TrendsPeriod) {
 		guard period != range.period else { return }
-		apply(TrendsDateRange.range(containing: anchorDate, period: period))
+		let newRanges = TrendsDateRange.allRanges(period: period)
+		let target = TrendsDateRange.range(containing: anchorDate, period: period)
+		activitiesCache.removeAll()
+		loadingKeys.removeAll()
+		ranges = newRanges
+		applyIndex(
+			newRanges.firstIndex(of: target) ?? max(0, newRanges.count - 1)
+		)
 	}
 
 	/// 切到上一周/月/年
 	func goToPreviousRange() {
-		guard let previous = range.previous() else { return }
-		apply(previous)
+		applyIndex(currentIndex - 1)
 	}
 
 	/// 切到下一周/月/年
 	func goToNextRange() {
-		guard let next = range.next() else { return }
-		apply(next)
+		applyIndex(currentIndex + 1)
 	}
 
 	/// 从 picker 选中一个范围
 	func selectRange(_ newRange: TrendsDateRange) {
-		guard newRange != range else { return }
-		apply(newRange)
+		guard let index = ranges.firstIndex(of: newRange) else { return }
+		applyIndex(index)
 	}
 
-	/// 拉取当前范围的趋势数据
-	func fetch() {
-		let current = range
-		fetchState = .fetching
-		fetchToken.performOnMain { [weak self] in
-			guard let self else { return }
+	/// 用户左右滑动分页落定后同步页码
+	func scrollToRange(at index: Int) {
+		applyIndex(index)
+	}
+
+	/// 失效当前页缓存并重拉（回到页面时调用，覆盖在其他页面新增/删除记录的场景）
+	func refreshCurrentRange() {
+		guard ranges.indices.contains(currentIndex) else { return }
+		activitiesCache.removeValue(forKey: ranges[currentIndex].startUnix)
+		dataVersion += 1
+		loadPageIfNeeded(for: ranges[currentIndex])
+	}
+
+	// MARK: - Page Data
+
+	/// 某范围的页面数据快照；nil 表示尚未加载完成（页面显示骨架屏）
+	func pageData(for range: TrendsDateRange) -> PageData? {
+		guard let activities = activitiesCache[range.startUnix] else { return nil }
+		return makePageData(range: range, activities: activities)
+	}
+
+	/// 该范围数据缺失时才发起请求；完成后 dataVersion 自增驱动可见页刷新
+	func loadPageIfNeeded(for range: TrendsDateRange) {
+		let key = range.startUnix
+		guard activitiesCache[key] == nil, !loadingKeys.contains(key) else { return }
+		loadingKeys.insert(key)
+		Task {
+			defer { loadingKeys.remove(key) }
 			do {
 				let activities = try await ActivityService.fetchTrends(
-					startDate: current.startUnix,
-					endDate: current.endUnix
+					startDate: range.startUnix,
+					endDate: range.endUnix
 				)
-				guard self.range == current else { return }
-				self.activities = activities
-				self.fetchState = .fetched
+				activitiesCache[key] = activities
+				dataVersion += 1
 			} catch {
 				if error is CancellationError { return }
+				// 失败保持未加载态（骨架屏），页面重新可见/刷新时重试
 				BUDLog("Failed to fetch activity trends: \(error)")
-				guard self.range == current else { return }
-				self.activities = []
-				self.fetchState = .failed
 			}
 		}
 	}
 
-	// MARK: - Derived Outputs
+	// MARK: - Private
 
-	/// 当前范围无任何记录（加载完成后才成立，避免加载中闪空状态）
-	var isEmpty: Bool {
-		activities.isEmpty && fetchState == .fetched
+	/// 更新页码与锚点并预取当前页及左右邻页
+	private func applyIndex(_ index: Int) {
+		guard ranges.indices.contains(index) else { return }
+		if index != currentIndex {
+			currentIndex = index
+		}
+		let newRange = ranges[index]
+		if newRange != range {
+			range = newRange
+		}
+		anchorDate = newRange.containsToday ? Date() : newRange.start
+		loadPageIfNeeded(for: newRange)
+		if ranges.indices.contains(index - 1) {
+			loadPageIfNeeded(for: ranges[index - 1])
+		}
+		if ranges.indices.contains(index + 1) {
+			loadPageIfNeeded(for: ranges[index + 1])
+		}
 	}
 
-	/// 空状态文案
-	var emptyStateText: (title: String, subtitle: String) {
+	/// 清空全部缓存并重拉当前页（远端记录变更后数据不可信）
+	private func invalidateAllPages() {
+		activitiesCache.removeAll()
+		dataVersion += 1
+		guard ranges.indices.contains(currentIndex) else { return }
+		loadPageIfNeeded(for: ranges[currentIndex])
+	}
+
+	// MARK: - Derivations
+
+	private func makePageData(
+		range: TrendsDateRange,
+		activities: [TrendActivity]
+	) -> PageData {
+		let totalDistanceMeters = activities.reduce(0) { $0 + $1.distance }
+		let totalDurationSeconds = activities.reduce(0) { $0 + $1.duration }
+		let distanceFactor = useMiles ? 1 / 1609.34 : 1 / 1000.0
+		let distanceUnit = useMiles ? "mi" : "km"
+		let speedUnit = useMiles ? "mph" : "km/h"
+
+		let averageSpeed: String
+		if totalDurationSeconds > 0 {
+			let speedFactor = useMiles ? 2.237 : 3.6
+			let speed = totalDistanceMeters / totalDurationSeconds * speedFactor
+			averageSpeed = String(format: "%.1f %@", speed, speedUnit)
+		} else {
+			averageSpeed = "-.- \(speedUnit)"
+		}
+
 		let noun = range.period.noun
-		return (
-			"You didn't record any drives this \(noun).",
-			"Swipe to another \(noun) or tap + to start one."
+		return PageData(
+			statusTitle: range.period.statusTitle,
+			statusMode: statusMode(for: range, activities: activities),
+			totalDistance: String(
+				format: "%.1f %@", totalDistanceMeters * distanceFactor, distanceUnit
+			),
+			totalDuration: Self.formattedDuration(totalDurationSeconds),
+			averageSpeed: averageSpeed,
+			overviewValues: overviewValues(for: range, activities: activities),
+			overviewDistance: String(
+				format: "%.1f %@",
+				totalDistanceMeters * distanceFactor,
+				useMiles ? "miles" : "km"
+			),
+			distanceUnit: distanceUnit,
+			isEmpty: activities.isEmpty,
+			emptyTitle: "You didn't record any drives this \(noun).",
+			emptySubtitle: "Swipe to another \(noun) or tap + to start one."
 		)
 	}
 
-	/// Week：周一到周日 7 天的状态
-	var weekDayStatuses: [DayStatus] {
+	/// Driving Status 卡片数据：week 7 天 / month 前导空位 + N 天 / year 12 个月活跃天数
+	private func statusMode(
+		for range: TrendsDateRange,
+		activities: [TrendActivity]
+	) -> StatusMode {
 		let cal = TrendsDateRange.calendar
-		let activeDays = activeDayKeys
-		return (0..<7).compactMap { offset in
-			guard let day = cal.date(byAdding: .day, value: offset, to: range.start) else {
-				return nil
+		let activeDays = Set(activities.map(\.activityDate))
+		switch range.period {
+		case .week:
+			let days = (0..<7).compactMap { offset -> DayStatus? in
+				guard let day = cal.date(byAdding: .day, value: offset, to: range.start) else {
+					return nil
+				}
+				return DayStatus(
+					dayNumber: cal.component(.day, from: day),
+					hasRecords: activeDays.contains(day.activityDayUnixSeconds)
+				)
 			}
-			return DayStatus(
-				dayNumber: cal.component(.day, from: day),
-				hasRecords: activeDays.contains(day.activityDayUnixSeconds)
-			)
-		}
-	}
-
-	/// Month：网格前导空位数（当月 1 日相对周一的偏移）+ 每天状态
-	var monthDayStatuses: (leadingBlanks: Int, days: [DayStatus]) {
-		let cal = TrendsDateRange.calendar
-		let activeDays = activeDayKeys
-		// weekday: 1=周日…7=周六 → 转为相对周一的偏移 0…6
-		let weekday = cal.component(.weekday, from: range.start)
-		let leadingBlanks = (weekday + 5) % 7
-		let dayCount = (cal.dateComponents([.day], from: range.start, to: range.end).day ?? 0) + 1
-		let days = (0..<dayCount).compactMap { offset -> DayStatus? in
-			guard let day = cal.date(byAdding: .day, value: offset, to: range.start) else {
-				return nil
+			return .week(days)
+		case .month:
+			// weekday: 1=周日…7=周六 → 转为相对周一的偏移 0…6
+			let weekday = cal.component(.weekday, from: range.start)
+			let leadingBlanks = (weekday + 5) % 7
+			let dayCount = Self.dayCount(of: range)
+			let days = (0..<dayCount).compactMap { offset -> DayStatus? in
+				guard let day = cal.date(byAdding: .day, value: offset, to: range.start) else {
+					return nil
+				}
+				return DayStatus(
+					dayNumber: offset + 1,
+					hasRecords: activeDays.contains(day.activityDayUnixSeconds)
+				)
 			}
-			return DayStatus(
-				dayNumber: offset + 1,
-				hasRecords: activeDays.contains(day.activityDayUnixSeconds)
-			)
+			return .month(leadingBlanks: leadingBlanks, days: days)
+		case .year:
+			var counts = [Int](repeating: 0, count: 12)
+			for dayKey in activeDays {
+				let date = Date(timeIntervalSince1970: TimeInterval(dayKey))
+				counts[cal.component(.month, from: date) - 1] += 1
+			}
+			return .year(activeDayCounts: counts)
 		}
-		return (leadingBlanks, days)
 	}
 
-	/// Year：1–12 月每月有记录的天数
-	var yearActiveDayCounts: [Int] {
+	/// Trip Overview 柱值：week 7 根 / month N 根（按天）/ year 12 根（按月），缺失桶补零
+	private func overviewValues(
+		for range: TrendsDateRange,
+		activities: [TrendActivity]
+	) -> [Double] {
 		let cal = TrendsDateRange.calendar
-		var counts = [Int](repeating: 0, count: 12)
-		for dayKey in activeDayKeys {
-			let date = Date(timeIntervalSince1970: TimeInterval(dayKey))
-			let month = cal.component(.month, from: date)
-			counts[month - 1] += 1
-		}
-		return counts
-	}
-
-	/// Trip Overview 柱状图每根柱子的值（已换算为 mi/km）：
-	/// week 7 根（按天）/ month N 根（按天）/ year 12 根（按月），缺失桶补零
-	var overviewBarValues: [Double] {
-		let cal = TrendsDateRange.calendar
-		let factor = distanceFactor
+		let factor = useMiles ? 1 / 1609.34 : 1 / 1000.0
 		switch range.period {
 		case .week, .month:
-			let dayCount = range.period == .week
-				? 7
-				: (cal.dateComponents([.day], from: range.start, to: range.end).day ?? 0) + 1
-			let totals = dailyDistanceTotals
+			let dayCount = range.period == .week ? 7 : Self.dayCount(of: range)
+			let totals: [Int: Double] = activities.reduce(into: [:]) { result, activity in
+				result[activity.activityDate, default: 0] += activity.distance
+			}
 			return (0..<dayCount).map { offset in
 				guard let day = cal.date(byAdding: .day, value: offset, to: range.start) else {
 					return 0
@@ -202,84 +316,16 @@ final class TrendsViewModel {
 			var totals = [Double](repeating: 0, count: 12)
 			for activity in activities {
 				let date = Date(timeIntervalSince1970: TimeInterval(activity.activityDate))
-				let month = cal.component(.month, from: date)
-				totals[month - 1] += activity.distance
+				totals[cal.component(.month, from: date) - 1] += activity.distance
 			}
 			return totals.map { $0 * factor }
 		}
 	}
 
-	// MARK: - Totals
-
-	/// 距离单位
-	var distanceUnit: String { useMiles ? "mi" : "km" }
-
-	/// 速度单位
-	var speedUnit: String { useMiles ? "mph" : "km/h" }
-
-	/// 总里程文案，如 "12.4 mi"
-	var formattedTotalDistance: String {
-		String(format: "%.1f %@", totalDistanceMeters * distanceFactor, distanceUnit)
-	}
-
-	/// 总时长文案，如 "1h 37m" / "5m 30s"
-	var formattedTotalDuration: String {
-		Self.formattedDuration(totalDurationSeconds)
-	}
-
-	/// 平均速度文案（总距离/总时长），无数据时 "-.- mph"
-	var formattedAverageSpeed: String {
-		guard totalDurationSeconds > 0 else { return "-.- \(speedUnit)" }
-		let speedFactor = useMiles ? 2.237 : 3.6
-		let speed = totalDistanceMeters / totalDurationSeconds * speedFactor
-		return String(format: "%.1f %@", speed, speedUnit)
-	}
-
-	/// Trip Overview 图下的总里程文案，如 "12.1 miles"
-	var formattedOverviewDistance: String {
-		String(
-			format: "%.1f %@",
-			totalDistanceMeters * distanceFactor,
-			useMiles ? "miles" : "km"
-		)
-	}
-
-	/// 柱状图气泡里的距离文案（barValue 已是 mi/km）
-	func formattedBarDistance(_ barValue: Double) -> String {
-		String(format: "%.1f %@", barValue, distanceUnit)
-	}
-
-	// MARK: - Private
-
-	private var totalDistanceMeters: Double {
-		activities.reduce(0) { $0 + $1.distance }
-	}
-
-	private var totalDurationSeconds: Double {
-		activities.reduce(0) { $0 + $1.duration }
-	}
-
-	private var distanceFactor: Double {
-		useMiles ? 1 / 1609.34 : 1 / 1000.0
-	}
-
-	/// 有记录的天（用户时区 0 点 unix 秒）集合
-	private var activeDayKeys: Set<Int> {
-		Set(activities.map(\.activityDate))
-	}
-
-	/// 每天的距离合计（米），key 为该天 0 点 unix 秒
-	private var dailyDistanceTotals: [Int: Double] {
-		activities.reduce(into: [:]) { totals, activity in
-			totals[activity.activityDate, default: 0] += activity.distance
-		}
-	}
-
-	/// 更新范围与锚点并重新拉取
-	private func apply(_ newRange: TrendsDateRange) {
-		anchorDate = newRange.containsToday ? Date() : newRange.start
-		range = newRange
-		fetch()
+	/// 范围覆盖的天数（含两端）
+	private static func dayCount(of range: TrendsDateRange) -> Int {
+		let cal = TrendsDateRange.calendar
+		return (cal.dateComponents([.day], from: range.start, to: range.end).day ?? 0) + 1
 	}
 
 	/// 与详情页一致："Xh Ym" / "Ym Zs"
