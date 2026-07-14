@@ -55,15 +55,8 @@ final class TrendsTripOverviewCardView: UIView {
 		transformer: chartView.getTransformer(forAxis: .left)
 	)
 
-	/// week：竖直网格线画在槽位边界（等分绘图区），标签居中于槽位
-	private lazy var slotXAxisRenderer = TrendsSlotXAxisRenderer(
-		viewPortHandler: chartView.viewPortHandler,
-		axis: chartView.xAxis,
-		transformer: chartView.getTransformer(forAxis: .left)
-	)
-
-	/// year：装饰性 7 等分网格竖线 + 1–12 标签在各月柱位下
-	private lazy var yearXAxisRenderer = TrendsYearXAxisRenderer(
+	/// week/year：装饰性 7 等分网格竖线 + 标签画在各柱位下（Mon–Sun / 1–12）
+	private lazy var gridBoxXAxisRenderer = TrendsGridBoxXAxisRenderer(
 		viewPortHandler: chartView.viewPortHandler,
 		axis: chartView.xAxis,
 		transformer: chartView.getTransformer(forAxis: .left)
@@ -79,7 +72,6 @@ final class TrendsTripOverviewCardView: UIView {
 			chartView
 				.resizable()
 				.frame(height: 240)
-				.padding(.top, 13)
 				.padding(.horizontal, 12)
 			HStack(alignment: .top, spacing: 0) {
 				for item in statItems {
@@ -156,7 +148,7 @@ final class TrendsTripOverviewCardView: UIView {
 		chartView.rightAxis.enabled = false
 		// 图表区四周描边，形成设计稿中的网格盒
 		chartView.drawBordersEnabled = true
-		chartView.borderColor = UIColor(hexString: "#E6E6E6")
+		chartView.borderColor = UIColor(red: 0.9, green: 0.9, blue: 0.9, alpha: 0)
 		chartView.borderLineWidth = 1
 		// 顶部留出点击气泡的空间
 		chartView.extraTopOffset = TrendsChartMarker.bubbleHeight + 8
@@ -169,15 +161,16 @@ final class TrendsTripOverviewCardView: UIView {
 		let xAxis = chartView.xAxis
 		xAxis.labelPosition = .bottom
 		xAxis.labelFont = .bud.roman(size: 10)
-		xAxis.labelTextColor = UIColor(hexString: "#8A8A8A")
-		xAxis.gridColor = UIColor(hexString: "#E6E6E6")
+		xAxis.labelTextColor = UIColor(red: 0.36, green: 0.36, blue: 0.36, alpha: 1)
+		xAxis.gridColor = UIColor(red: 0.9, green: 0.9, blue: 0.9, alpha: 1)
 		xAxis.drawAxisLineEnabled = false
 		xAxis.granularity = 1
 
 		let leftAxis = chartView.leftAxis
 		leftAxis.labelFont = .bud.roman(size: 10)
-		leftAxis.labelTextColor = UIColor(hexString: "#8A8A8A")
-		leftAxis.gridColor = UIColor(hexString: "#E6E6E6")
+		leftAxis.labelTextColor = UIColor(red: 0, green: 0, blue: 0, alpha: 1)
+//		leftAxis.gridColor = UIColor(hexString: "#E6E6E6")
+		leftAxis.gridColor = UIColor(red: 0.9, green: 0.9, blue: 0.9, alpha: 1)
 		leftAxis.drawAxisLineEnabled = false
 		leftAxis.axisMinimum = 0
 		leftAxis.drawTopYLabelEntryEnabled = false
@@ -190,19 +183,18 @@ final class TrendsTripOverviewCardView: UIView {
 
 		switch mode {
 		case .week:
-			chartView.xAxisRenderer = slotXAxisRenderer
-			xAxis.centerAxisLabelsEnabled = true
+			gridBoxXAxisRenderer.labelSlots = 7
+			chartView.xAxisRenderer = gridBoxXAxisRenderer
 			xAxis.valueFormatter = IndexAxisValueFormatter(
 				values: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 			)
 		case .month(let dayCount):
 			// 设计稿：横向 7 等分，边界标 1/5/10/15/20/25/30（不足 30 天末档为当月最大天）
 			chartView.xAxisRenderer = monthXAxisRenderer
-			xAxis.centerAxisLabelsEnabled = false
 			xAxis.valueFormatter = TrendsMonthDayAxisFormatter(dayCount: dayCount)
 		case .year:
-			chartView.xAxisRenderer = yearXAxisRenderer
-			xAxis.centerAxisLabelsEnabled = false
+			gridBoxXAxisRenderer.labelSlots = 12
+			chartView.xAxisRenderer = gridBoxXAxisRenderer
 			xAxis.valueFormatter = IndexAxisValueFormatter(
 				values: (1...12).map(String.init)
 			)
@@ -335,14 +327,17 @@ private final class TrendsMonthDayAxisFormatter: AxisValueFormatter {
 	}
 }
 
-// MARK: - TrendsYearXAxisRenderer
+// MARK: - TrendsGridBoxXAxisRenderer
 
-/// 年视图 X 轴渲染器：标签固定在 12 个月的柱位下方；
-/// 竖直网格线与月/周视图同款——绘图区 7 等分的装饰性边界线（首尾与边框重合）
-private final class TrendsYearXAxisRenderer: XAxisRenderer {
+/// week/year X 轴渲染器：标签固定画在各柱位正下方（week 7 个 / year 12 个）；
+/// 竖直网格线为绘图区 7 等分的装饰性边界线（首尾与边框重合，与月视图同款网格盒）
+private final class TrendsGridBoxXAxisRenderer: XAxisRenderer {
+
+	/// 标签个数（标签画在 0..<labelSlots 的整数柱位上）
+	var labelSlots = 7
 
 	override func computeAxisValues(min: Double, max: Double) {
-		axis.entries = (0..<12).map(Double.init)
+		axis.entries = (0..<labelSlots).map(Double.init)
 		computeSize()
 	}
 
@@ -364,26 +359,6 @@ private final class TrendsYearXAxisRenderer: XAxisRenderer {
 			context.addLine(to: CGPoint(x: x, y: viewPortHandler.contentBottom))
 			context.strokePath()
 		}
-	}
-}
-
-// MARK: - TrendsSlotXAxisRenderer
-
-/// 槽位边界 X 轴渲染器（week/year）：竖直网格线画在每个槽位的边界上，
-/// 等分整个绘图区（首尾与边框重合）；标签经 centeredEntries 居中在槽位内
-private final class TrendsSlotXAxisRenderer: XAxisRenderer {
-
-	override func computeAxisValues(min: Double, max: Double) {
-		let slotCount = Int((max - min).rounded())
-		guard slotCount > 0 else {
-			super.computeAxisValues(min: min, max: max)
-			return
-		}
-		// 边界线 slotCount+1 条；centeredEntries 需与 entries 等长，
-		// 末位落在范围外（不会被绘制，formatter 越界也返回空串）
-		axis.entries = (0...slotCount).map { min + Double($0) }
-		axis.centeredEntries = (0...slotCount).map { min + Double($0) + 0.5 }
-		computeSize()
 	}
 }
 

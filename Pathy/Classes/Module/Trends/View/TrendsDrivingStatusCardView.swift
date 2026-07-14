@@ -192,7 +192,7 @@ final class TrendsDrivingStatusCardView: UIView {
 		let xAxis = chartView.xAxis
 		xAxis.labelPosition = .bottom
 		xAxis.labelFont = .bud.roman(size: 10)
-		xAxis.labelTextColor = UIColor(hexString: "#8A8A8A")
+		xAxis.labelTextColor = UIColor(red: 0.36, green: 0.36, blue: 0.36, alpha: 1)
 		xAxis.drawGridLinesEnabled = false
 		xAxis.drawAxisLineEnabled = false
 		xAxis.granularity = 1
