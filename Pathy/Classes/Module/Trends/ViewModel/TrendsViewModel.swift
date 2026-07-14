@@ -155,7 +155,8 @@ final class TrendsViewModel {
 	}
 
 	/// 该范围数据缺失或已标脏时才发起请求；完成后 dataVersion 自增驱动可见页刷新。
-	/// 标脏的范围在请求期间继续展示旧数据（不退骨架屏），新数据到达后替换
+	/// 标脏的范围在请求期间继续展示旧数据（不退骨架屏），新数据到达后替换。
+	/// 失败时按指数退避自动重试（2s 起、上限 30s），期间未加载的页保持骨架屏（loading）
 	func loadPageIfNeeded(for range: TrendsDateRange) {
 		let key = range.startUnix
 		guard activitiesCache[key] == nil || staleKeys.contains(key),
@@ -164,18 +165,29 @@ final class TrendsViewModel {
 		loadingKeys.insert(key)
 		Task {
 			defer { loadingKeys.remove(key) }
-			do {
-				let activities = try await ActivityService.fetchTrends(
-					startDate: range.startUnix,
-					endDate: range.endUnix
-				)
-				activitiesCache[key] = activities
-				staleKeys.remove(key)
-				dataVersion += 1
-			} catch {
-				if error is CancellationError { return }
-				// 失败保持原状态（未加载→骨架屏 / 标脏→旧数据），页面重新可见时重试
-				BUDLog("Failed to fetch activity trends: \(error)")
+			var retryDelay: Duration = .seconds(2)
+			while true {
+				do {
+					let activities = try await ActivityService.fetchTrends(
+						startDate: range.startUnix,
+						endDate: range.endUnix
+					)
+					// 周期已切换（范围窗口重建）时丢弃过期响应，避免污染新周期同 key 的缓存
+					guard ranges.contains(range) else { return }
+					activitiesCache[key] = activities
+					staleKeys.remove(key)
+					dataVersion += 1
+					return
+				} catch {
+					if error is CancellationError { return }
+					BUDLog("Failed to fetch activity trends, will retry: \(error)")
+					try? await Task.sleep(for: retryDelay)
+					retryDelay = min(retryDelay * 2, .seconds(30))
+					// 重试前确认该范围仍需要：周期未切换，且数据仍缺失/标脏
+					guard ranges.contains(range),
+						activitiesCache[key] == nil || staleKeys.contains(key)
+					else { return }
+				}
 			}
 		}
 	}
