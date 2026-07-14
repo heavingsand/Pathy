@@ -365,18 +365,19 @@ private final class TrendsDayCellView: UIView {
 
 // MARK: - TrendsDayBubbleView
 
-/// 日期距离气泡（设计稿 2118-2714）：紫底圆角 + 底部下三角，白字距离文案
+/// 日期距离气泡（设计稿 2118-2714）：紫底圆角 + 底部下三角，白字距离文案；
+/// 样式与 Trip Overview 的 TrendsBarMarker 保持一致
 private final class TrendsDayBubbleView: UIView {
 
-	private static let bubbleHeight: CGFloat = 26
-	private static let arrowSize = CGSize(width: 10, height: 5)
+	private static let bubbleHeight: CGFloat = 24
+	private static let arrowSize = CGSize(width: 10, height: 7)
 	private static let textPadding: CGFloat = 8
 
 	/// 气泡总高（含箭头），供外部定位
 	static var totalHeight: CGFloat { bubbleHeight + arrowSize.height }
 
 	private static let textAttributes: [NSAttributedString.Key: Any] = [
-		.font: UIFont.bud.heavy(size: 11),
+		.font: UIFont.bud.heavy(size: 8),
 		.foregroundColor: UIColor.white,
 	]
 
@@ -412,7 +413,7 @@ private final class TrendsDayBubbleView: UIView {
 		let bubbleRect = CGRect(
 			x: 0, y: 0, width: bounds.width, height: Self.bubbleHeight
 		)
-		let fillColor = UIColor(hexString: "#6F6EF4")
+		let fillColor = UIColor(red: 0.4, green: 0.4, blue: 0.95, alpha: 0.8)
 		fillColor.setFill()
 		UIBezierPath(roundedRect: bubbleRect, cornerRadius: 6).fill()
 
