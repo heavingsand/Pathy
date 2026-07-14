@@ -229,7 +229,7 @@ private final class TrendsBarMarker: MarkerImage {
 	private static let textPadding: CGFloat = 8
 
 	private static let textAttributes: [NSAttributedString.Key: Any] = [
-		.font: UIFont.bud.heavy(size: 11),
+		.font: UIFont.bud.heavy(size: 8),
 		.foregroundColor: UIColor.white,
 	]
 

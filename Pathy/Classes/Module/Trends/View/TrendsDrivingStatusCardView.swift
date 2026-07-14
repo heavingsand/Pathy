@@ -31,6 +31,12 @@ final class TrendsDrivingStatusCardView: UIView {
 
 	private var isYearMode = false
 
+	/// 当前展示气泡的日期格
+	private weak var bubbledCell: TrendsDayCellView?
+
+	/// 气泡自动消失计时
+	private var bubbleDismissTask: Task<Void, Never>?
+
 	private static let weekdaySymbols = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
 	// MARK: - Subviews
@@ -117,15 +123,16 @@ final class TrendsDrivingStatusCardView: UIView {
 	// MARK: - Public
 
 	func configure(title: String, mode: Mode) {
+		dismissBubble()
 		titleLabel.text = title
 		switch mode {
 		case .week(let days):
 			isYearMode = false
-			cellRows = [days.map(Self.makeDayCell)]
+			cellRows = [days.map(makeDayCell)]
 		case .month(let leadingBlanks, let days):
 			isYearMode = false
 			var cells: [UIView] = (0..<leadingBlanks).map { _ in Self.makeBlankCell() }
-			cells.append(contentsOf: days.map(Self.makeDayCell))
+			cells.append(contentsOf: days.map(makeDayCell))
 			while cells.count % 7 != 0 {
 				cells.append(Self.makeBlankCell())
 			}
@@ -209,10 +216,18 @@ final class TrendsDrivingStatusCardView: UIView {
 		chartView.data = data
 	}
 
-	private static func makeDayCell(_ status: TrendsViewModel.DayStatus) -> UIView {
-		TrendsDayCellView().then {
+	private func makeDayCell(_ status: TrendsViewModel.DayStatus) -> UIView {
+		let cell = TrendsDayCellView().then {
 			$0.configure(status)
 		}
+		// 有记录的日期可点击弹出当天距离气泡
+		if status.hasRecords {
+			cell.onTap = { [weak self, weak cell] in
+				guard let self, let cell else { return }
+				self.showBubble(on: cell)
+			}
+		}
+		return cell
 	}
 
 	/// 透明占位（月网格首行前导空位 / 末行补齐）
@@ -221,15 +236,48 @@ final class TrendsDrivingStatusCardView: UIView {
 			$0.isHidden = true
 		}
 	}
+
+	/// 在指定日期格上方展示距离气泡（同时只显示一个），5 秒后自动消失
+	private func showBubble(on cell: TrendsDayCellView) {
+		bubbledCell?.setBubbleVisible(false)
+		cell.setBubbleVisible(true)
+		bubbledCell = cell
+
+		bubbleDismissTask?.cancel()
+		bubbleDismissTask = Task { [weak self, weak cell] in
+			try? await Task.sleep(for: .seconds(5))
+			guard !Task.isCancelled else { return }
+			cell?.setBubbleVisible(false)
+			if self?.bubbledCell === cell {
+				self?.bubbledCell = nil
+			}
+		}
+	}
+
+	/// 立即隐藏气泡并取消计时（数据刷新/复用时调用）
+	private func dismissBubble() {
+		bubbleDismissTask?.cancel()
+		bubbleDismissTask = nil
+		bubbledCell?.setBubbleVisible(false)
+		bubbledCell = nil
+	}
 }
 
 // MARK: - TrendsDayCellView
 
-/// 一天的状态点：有记录 → 渐变底 + 车图标；无记录 → 灰底 + 日期数字
+/// 一天的状态点：有记录 → 渐变底 + 车图标；无记录 → 灰底 + 日期数字。
+/// 点击（有记录时）经 onTap 回调，由卡片决定展示上方的距离气泡
 @QuickLayout
 private final class TrendsDayCellView: UIView {
 
+	/// 点击回调（仅有记录的日期由卡片赋值）
+	var onTap: (() -> Void)?
+
 	private var hasRecords = false
+	private var showsBubble = false
+	private var bubbleText: String?
+
+	private let bubbleView = TrendsDayBubbleView()
 
 	private let gradientView = GradientView(
 		colors: [UIColor(hexString: "#778EFE"), UIColor(hexString: "#6665F1")],
@@ -263,6 +311,12 @@ private final class TrendsDayCellView: UIView {
 				inactiveBackground.resizable().frame(width: 30, height: 30)
 				numberLabel.fixedSize()
 			}
+			if showsBubble {
+				// 气泡箭头尖端悬于格子顶上方 4pt（相对 30×30 格子中心上移）
+				bubbleView
+					.fixedSize()
+					.offset(y: -(15 + 4 + TrendsDayBubbleView.totalHeight / 2))
+			}
 		}
 	}
 
@@ -270,10 +324,119 @@ private final class TrendsDayCellView: UIView {
 		CGSize(width: 30, height: 30)
 	}
 
+	override init(frame: CGRect) {
+		super.init(frame: frame)
+		commonInit()
+	}
+
+	required init?(coder: NSCoder) {
+		super.init(coder: coder)
+		commonInit()
+	}
+
+	private func commonInit() {
+		let tap = UITapGestureRecognizer(target: self, action: #selector(handleTap))
+		addGestureRecognizer(tap)
+	}
+
 	func configure(_ status: TrendsViewModel.DayStatus) {
 		hasRecords = status.hasRecords
+		bubbleText = status.formattedDistance
 		numberLabel.text = "\(status.dayNumber)"
+		showsBubble = false
 		setNeedsLayout()
+	}
+
+	/// 显示/隐藏当天距离气泡
+	func setBubbleVisible(_ visible: Bool) {
+		guard showsBubble != visible else { return }
+		guard !visible || bubbleText != nil else { return }
+		showsBubble = visible
+		bubbleView.text = bubbleText ?? ""
+		setNeedsLayout()
+	}
+
+	// MARK: - Actions
+
+	@objc private func handleTap() {
+		onTap?()
+	}
+}
+
+// MARK: - TrendsDayBubbleView
+
+/// 日期距离气泡（设计稿 2118-2714）：紫底圆角 + 底部下三角，白字距离文案
+private final class TrendsDayBubbleView: UIView {
+
+	private static let bubbleHeight: CGFloat = 26
+	private static let arrowSize = CGSize(width: 10, height: 5)
+	private static let textPadding: CGFloat = 8
+
+	/// 气泡总高（含箭头），供外部定位
+	static var totalHeight: CGFloat { bubbleHeight + arrowSize.height }
+
+	private static let textAttributes: [NSAttributedString.Key: Any] = [
+		.font: UIFont.bud.heavy(size: 11),
+		.foregroundColor: UIColor.white,
+	]
+
+	var text: String = "" {
+		didSet {
+			guard text != oldValue else { return }
+			setNeedsDisplay()
+			superview?.setNeedsLayout()
+		}
+	}
+
+	override init(frame: CGRect) {
+		super.init(frame: frame)
+		backgroundColor = .clear
+		isOpaque = false
+		isUserInteractionEnabled = false
+	}
+
+	required init?(coder: NSCoder) {
+		fatalError("init(coder:) has not been implemented")
+	}
+
+	override func sizeThatFits(_ size: CGSize) -> CGSize {
+		let textWidth = (text as NSString)
+			.size(withAttributes: Self.textAttributes).width
+		return CGSize(
+			width: ceil(textWidth) + Self.textPadding * 2,
+			height: Self.totalHeight
+		)
+	}
+
+	override func draw(_ rect: CGRect) {
+		let bubbleRect = CGRect(
+			x: 0, y: 0, width: bounds.width, height: Self.bubbleHeight
+		)
+		let fillColor = UIColor(hexString: "#6F6EF4")
+		fillColor.setFill()
+		UIBezierPath(roundedRect: bubbleRect, cornerRadius: 6).fill()
+
+		let arrowPath = UIBezierPath()
+		arrowPath.move(to: CGPoint(
+			x: bounds.midX - Self.arrowSize.width / 2, y: bubbleRect.maxY
+		))
+		arrowPath.addLine(to: CGPoint(
+			x: bounds.midX + Self.arrowSize.width / 2, y: bubbleRect.maxY
+		))
+		arrowPath.addLine(to: CGPoint(
+			x: bounds.midX, y: bubbleRect.maxY + Self.arrowSize.height
+		))
+		arrowPath.close()
+		arrowPath.fill()
+
+		let textSize = (text as NSString).size(withAttributes: Self.textAttributes)
+		(text as NSString).draw(
+			at: CGPoint(
+				x: (bounds.width - textSize.width) / 2,
+				y: (Self.bubbleHeight - textSize.height) / 2
+			),
+			withAttributes: Self.textAttributes
+		)
 	}
 }
 

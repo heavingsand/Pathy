@@ -94,7 +94,12 @@ final class TrendsPeriodSegmentView: UIView {
 	// MARK: - Sizing
 
 	override var intrinsicContentSize: CGSize {
-		CGSize(width: UIView.noIntrinsicMetric, height: 34)
+		sizeThatFits(
+			CGSize(
+				width: CGFloat.greatestFiniteMagnitude,
+				height: .greatestFiniteMagnitude
+			)
+		)
 	}
 
 	override func layoutSubviews() {

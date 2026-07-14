@@ -86,6 +86,7 @@ final class TrendsDateRangeSelectorView: UIView {
 				nextButton.fixedSize()
 			}
 		}
+		.padding(.vertical, 10)
 	}
 
 	// MARK: - Initialization
@@ -107,7 +108,12 @@ final class TrendsDateRangeSelectorView: UIView {
 	// MARK: - Sizing
 
 	override var intrinsicContentSize: CGSize {
-		CGSize(width: UIView.noIntrinsicMetric, height: 28)
+		sizeThatFits(
+			CGSize(
+				width: CGFloat.greatestFiniteMagnitude,
+				height: .greatestFiniteMagnitude
+			)
+		)
 	}
 
 	// MARK: - Public Methods

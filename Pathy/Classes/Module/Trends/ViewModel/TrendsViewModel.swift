@@ -21,6 +21,8 @@ final class TrendsViewModel {
 		let dayNumber: Int
 		/// 当天是否有驾驶记录
 		let hasRecords: Bool
+		/// 当天驾驶距离文案（如 "130.0 mi"），无记录时为 nil；点击日期的气泡展示
+		let formattedDistance: String?
 	}
 
 	/// Driving Status 卡片的渲染模式
@@ -295,16 +297,30 @@ final class TrendsViewModel {
 	) -> StatusMode {
 		let cal = TrendsDateRange.calendar
 		let activeDays = Set(activities.map(\.activityDate))
+		// 每天距离合计（米），供点击日期的气泡展示
+		let dailyTotals: [Int: Double] = activities.reduce(into: [:]) { totals, activity in
+			totals[activity.activityDate, default: 0] += activity.distance
+		}
+		let factor = useMiles ? 1 / 1609.34 : 1 / 1000.0
+		let unit = useMiles ? "mi" : "km"
+		func dayStatus(dayNumber: Int, day: Date) -> DayStatus {
+			let key = day.activityDayUnixSeconds
+			let hasRecords = activeDays.contains(key)
+			return DayStatus(
+				dayNumber: dayNumber,
+				hasRecords: hasRecords,
+				formattedDistance: hasRecords
+					? String(format: "%.1f %@", (dailyTotals[key] ?? 0) * factor, unit)
+					: nil
+			)
+		}
 		switch range.period {
 		case .week:
 			let days = (0..<7).compactMap { offset -> DayStatus? in
 				guard let day = cal.date(byAdding: .day, value: offset, to: range.start) else {
 					return nil
 				}
-				return DayStatus(
-					dayNumber: cal.component(.day, from: day),
-					hasRecords: activeDays.contains(day.activityDayUnixSeconds)
-				)
+				return dayStatus(dayNumber: cal.component(.day, from: day), day: day)
 			}
 			return .week(days)
 		case .month:
@@ -316,10 +332,7 @@ final class TrendsViewModel {
 				guard let day = cal.date(byAdding: .day, value: offset, to: range.start) else {
 					return nil
 				}
-				return DayStatus(
-					dayNumber: offset + 1,
-					hasRecords: activeDays.contains(day.activityDayUnixSeconds)
-				)
+				return dayStatus(dayNumber: offset + 1, day: day)
 			}
 			return .month(leadingBlanks: leadingBlanks, days: days)
 		case .year:
