@@ -373,8 +373,14 @@ private final class TrendsMonthDayAxisFormatter: AxisValueFormatter {
 private final class TrendsMonthXAxisRenderer: XAxisRenderer {
 
 	override func computeAxisValues(min: Double, max: Double) {
-		let tickDays: [Double] = [0, 4, 9, 14, 19, 24, 29]
-		axis.entries = tickDays.filter { $0 >= min && $0 <= max }
+		var tickDays: [Double] = [0, 4, 9, 14, 19, 24, 29]
+			.filter { $0 >= min && $0 <= max }
+		// 不足 30 天的月份（二月）末档刻度显示当月最大天
+		let lastDayIndex = (max - 0.5).rounded()
+		if lastDayIndex < 29, let lastTick = tickDays.last, lastDayIndex > lastTick {
+			tickDays.append(lastDayIndex)
+		}
+		axis.entries = tickDays
 		computeSize()
 	}
 }
