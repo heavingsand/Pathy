@@ -51,6 +51,20 @@ extension ActivityAPI: Request {
             return .params(["startDate": "\(startDate)", "endDate": "\(endDate)"])
         }
     }
+
+    /// 趋势请求由页面骨架屏承担加载态，不弹全局 HUD
+    var plugins: [any RestAPIPlugin] {
+        let apiPlugin: PathyAPIPlugin
+        switch self {
+        case .trends: apiPlugin = PathyAPIPlugin(showsHUD: false)
+        default: apiPlugin = PathyAPIPlugin()
+        }
+        #if DEBUG
+        return [apiPlugin, RestAPIDebugLogger()]
+        #else
+        return [apiPlugin]
+        #endif
+    }
 }
 
 // MARK: - Models
