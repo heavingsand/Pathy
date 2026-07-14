@@ -32,12 +32,24 @@ final class TrendsDateRangeSelectorView: UIView {
 		$0.preferredSize = CGSize(width: 28, height: 28)
 		$0.setImage(UIImage(named: "trends-date-prev"), for: .normal)
 		$0.addTarget(self, action: #selector(handlePrev), for: .touchUpInside)
+		Self.applyCircleStyle(to: $0)
 	}
 
 	private lazy var nextButton = FixedSizeButton().then {
 		$0.preferredSize = CGSize(width: 28, height: 28)
 		$0.setImage(UIImage(named: "trends-date-next"), for: .normal)
 		$0.addTarget(self, action: #selector(handleNext), for: .touchUpInside)
+		Self.applyCircleStyle(to: $0)
+	}
+
+	/// 白色圆形底 + 阴影（设计稿 501-6466，资源图只含箭头本身）
+	private static func applyCircleStyle(to button: UIButton) {
+		button.backgroundColor = .white
+		button.layer.cornerRadius = 14
+		button.layer.shadowColor = UIColor.black.cgColor
+		button.layer.shadowOpacity = 0.05
+		button.layer.shadowOffset = .zero
+		button.layer.shadowRadius = 2
 	}
 
 	private let titleLabel = UILabel().then {
