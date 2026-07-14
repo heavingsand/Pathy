@@ -188,11 +188,11 @@ final class TrendsTripOverviewCardView: UIView {
 			xAxis.valueFormatter = IndexAxisValueFormatter(
 				values: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 			)
-		case .month:
-			// 自定义刻度位置：1/5/10/15/20/25/30（不足 30 天为当月最大天）
+		case .month(let dayCount):
+			// 设计稿：横向 7 等分，边界标 1/5/10/15/20/25/30（不足 30 天末档为当月最大天）
 			chartView.xAxisRenderer = monthXAxisRenderer
 			xAxis.centerAxisLabelsEnabled = false
-			xAxis.valueFormatter = TrendsMonthDayAxisFormatter()
+			xAxis.valueFormatter = TrendsMonthDayAxisFormatter(dayCount: dayCount)
 		case .year:
 			chartView.xAxisRenderer = slotXAxisRenderer
 			xAxis.centerAxisLabelsEnabled = true
@@ -201,9 +201,12 @@ final class TrendsTripOverviewCardView: UIView {
 			)
 		}
 
+		// 纵向 4 等分：步长取整洁数，顶线恰与图表区顶部边框重合（设计稿网格盒）
 		let maxY = values.max() ?? 0
+		let step = Self.niceStep(maxY > 0 ? maxY * 1.15 / 4 : 0.25)
 		let leftAxis = chartView.leftAxis
-		leftAxis.axisMaximum = maxY > 0 ? maxY * 1.15 : 1
+		leftAxis.axisMaximum = step * 4
+		leftAxis.setLabelCount(5, force: true)
 		leftAxis.valueFormatter = TrendsUnitAtZeroAxisFormatter(
 			unit: unit == "mi" ? "mile" : "km"
 		)
@@ -227,6 +230,22 @@ final class TrendsTripOverviewCardView: UIView {
 		chartView.marker = marker
 		markerDismissTask?.cancel()
 		chartView.highlightValue(nil)
+	}
+
+	/// 取不小于 raw 的整洁步长（1/2/2.5/5 × 10^n），让 Y 轴刻度值好读
+	private static func niceStep(_ raw: Double) -> Double {
+		guard raw > 0 else { return 1 }
+		let magnitude = pow(10, floor(log10(raw)))
+		let normalized = raw / magnitude
+		let nice: Double
+		switch normalized {
+		case ...1: nice = 1
+		case ...2: nice = 2
+		case ...2.5: nice = 2.5
+		case ...5: nice = 5
+		default: nice = 10
+		}
+		return nice * magnitude
 	}
 }
 
@@ -365,13 +384,24 @@ private final class TrendsOverviewStatItemView: UIView {
 
 // MARK: - TrendsMonthDayAxisFormatter
 
-/// 月视图 X 轴：x 为 0 基的天序号，显示为日期数字；
-/// 左边界刻度（负半格处）固定代表 1 日
+/// 月视图 X 轴：刻度线在绘图区的 7 等分边界上，
+/// 边界依次标 1/5/10/15/20/25/30（右边框不标；末档不超过当月最大天）
 private final class TrendsMonthDayAxisFormatter: AxisValueFormatter {
 
+	private let dayCount: Int
+
+	init(dayCount: Int) {
+		self.dayCount = dayCount
+	}
+
 	func stringForValue(_ value: Double, axis: AxisBase?) -> String {
-		guard value >= 0 else { return "1" }
-		return "\(Int(value.rounded()) + 1)"
+		guard let axis else { return "" }
+		let range = axis.axisMaximum - axis.axisMinimum
+		guard range > 0 else { return "" }
+		let index = Int(((value - axis.axisMinimum) / range * 7).rounded())
+		guard index < 7 else { return "" }
+		let day = index == 0 ? 1 : 5 * index
+		return "\(Swift.min(day, dayCount))"
 	}
 }
 
@@ -401,16 +431,13 @@ private final class TrendsSlotXAxisRenderer: XAxisRenderer {
 private final class TrendsMonthXAxisRenderer: XAxisRenderer {
 
 	override func computeAxisValues(min: Double, max: Double) {
-		// "1" 的刻度放在绘图区左边界（网格线与边框重合不可见），
-		// 避免距边框半格处出现一条贴边的多余竖线
-		var tickDays: [Double] = [min]
-		tickDays += [4, 9, 14, 19, 24, 29].filter { $0 >= min && $0 <= max }
-		// 不足 30 天的月份（二月）末档刻度显示当月最大天
-		let lastDayIndex = (max - 0.5).rounded()
-		if lastDayIndex < 29, let lastTick = tickDays.last, lastDayIndex > lastTick {
-			tickDays.append(lastDayIndex)
+		// 设计稿：绘图区横向 7 等分，刻度线画在等分边界上（首尾与边框重合）
+		let range = max - min
+		guard range > 0 else {
+			super.computeAxisValues(min: min, max: max)
+			return
 		}
-		axis.entries = tickDays
+		axis.entries = (0...7).map { min + range * Double($0) / 7 }
 		computeSize()
 	}
 }

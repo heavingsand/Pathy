@@ -60,6 +60,13 @@ final class TrendsDrivingStatusCardView: UIView {
 
 	private let chartView = BarChartView()
 
+	/// 年视图 Y 轴含义标签，悬于顶部网格线上方（设计稿 501-6156）
+	private let daysLabel = UILabel().then {
+		$0.text = "Days"
+		$0.font = .bud.roman(size: 10)
+		$0.textColor = UIColor(hexString: "#ABABAB")
+	}
+
 	// MARK: - Layout
 
 	var body: Layout {
@@ -71,6 +78,9 @@ final class TrendsDrivingStatusCardView: UIView {
 				chartView
 					.resizable()
 					.frame(height: 180)
+					.overlay(alignment: .topLeading) {
+						daysLabel.fixedSize().padding(.leading, 8)
+					}
 					.padding(.top, 13)
 					.padding(.horizontal, 12)
 					.padding(.bottom, 17)
@@ -187,21 +197,25 @@ final class TrendsDrivingStatusCardView: UIView {
 			values: (1...12).map(String.init)
 		)
 
+		// 顶部留出 "Days" 标签的空间（标签经 overlay 悬于顶线上方）
+		chartView.extraTopOffset = 16
+
 		let leftAxis = chartView.leftAxis
-		leftAxis.labelFont = .bud.roman(size: 10)
-		leftAxis.labelTextColor = UIColor(hexString: "#ABABAB")
 		leftAxis.gridColor = UIColor(hexString: "#E6E6E6")
 		leftAxis.gridLineDashLengths = [3, 3]
 		leftAxis.drawAxisLineEnabled = false
 		leftAxis.axisMinimum = 0
 		leftAxis.granularity = 1
-		leftAxis.drawTopYLabelEntryEnabled = true
-		leftAxis.valueFormatter = TrendsTopLabelAxisFormatter(text: "Days")
+		// 设计稿年视图无数字刻度，只保留横向虚线与顶部 "Days" 标签
+		leftAxis.drawLabelsEnabled = false
 	}
 
 	private func applyYearChartData(_ counts: [Int]) {
 		let maxCount = counts.max() ?? 0
-		chartView.leftAxis.axisMaximum = maxCount > 0 ? Double(maxCount) * 1.25 : 1
+		// 取整让顶部网格线恰好贴住绘图区顶（"Days" 标签悬于其上）
+		chartView.leftAxis.axisMaximum = maxCount > 0
+			? (Double(maxCount) * 1.25).rounded(.up)
+			: 1
 
 		let entries = counts.enumerated().map { index, count in
 			BarChartDataEntry(x: Double(index), y: Double(count))
