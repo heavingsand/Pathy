@@ -107,18 +107,14 @@ final class MapViewController: BUDViewController {
 	}
 
 	private func setupNavBarItems() {
-		#if DEBUG
 		navBar.setBackImage("nav_back_bordered", style: .bordered)
-		// 定位按钮（仅 DEBUG，着色表达权限状态，见 updateLocationButtonState）
+		// 定位按钮
 		navBar.setRightItem(
 			image: UIImage(systemName: "location.fill"),
 			style: .bordered
 		) { [weak self] in
 			self?.handleLocationTapped()
 		}
-		#else
-		navBar.setBackButtonHidden(true)
-		#endif
 	}
 
 	/// 按 isStatsExpanded 切换统计视图 compact/expanded 布局（0.3s 动画）
@@ -176,11 +172,9 @@ final class MapViewController: BUDViewController {
 				guard let self = self else { return }
 				// 追踪/暂停中屏蔽侧滑返回，防止误退丢失记录
 				self.isShieldGestureBack = state.isActive
-				#if DEBUG
 				// 录制中隐藏返回与定位按钮（与展开与否无关）
 				self.navBar.setBackButtonHidden(state.isActive)
 				self.navBar.setRightItemHidden(state.isActive)
-				#endif
 				// 结束/重置录制时强制回 compact
 				if !state.isActive {
 					self.isStatsExpanded = false
@@ -326,10 +320,8 @@ final class MapViewController: BUDViewController {
 	}
 
 	private func handlePause() {
+		// 分段由 LocationManager 在暂停时追加新段，经 $trackSegments 绑定驱动地图刷新
 		viewModel.pauseTracking()
-
-		// 开始新的轨迹段
-		mapView.startNewSegment()
 	}
 
 	private func handleResume() {
@@ -361,13 +353,10 @@ final class MapViewController: BUDViewController {
 	// MARK: - Private Methods
 
 	private func handleLocationUpdate(_ location: CLLocation) {
-		// 每次位置更新驱动定位标注（首次创建，之后移动）
+		// 每次位置更新驱动定位标注（首次创建，之后移动）；
+		// 轨迹绘制统一由 $trackSegments 绑定驱动（LocationManager 过滤后的权威数据，
+		// 每个新点触发一次 updateTrack），此处不再重复 appendPoint 二次刷新路线图层
 		mapView.updateUserLocation(location.coordinate)
-
-		// 如果正在追踪，添加点到地图
-		if viewModel.trackingState == .tracking {
-				mapView.appendPoint(location)
-		}
 
 		// 首次获取位置时，居中地图（只执行一次）
 		if !hasInitialLocationCentered && viewModel.trackingState == .idle {
@@ -393,7 +382,6 @@ final class MapViewController: BUDViewController {
 	}
 
 	private func updateLocationButtonState(_ state: LocationServiceState) {
-		#if DEBUG
 		// 用着色表达定位权限状态（蓝=可用、红=拒绝、灰=检查中）
 		switch state {
 		case .available:
@@ -403,7 +391,6 @@ final class MapViewController: BUDViewController {
 		case .checking:
 			navBar.setRightItemTintColor(.gray)
 		}
-		#endif
 	}
 
 	@MainActor
