@@ -55,8 +55,15 @@ final class TrendsTripOverviewCardView: UIView {
 		transformer: chartView.getTransformer(forAxis: .left)
 	)
 
-	/// week/year：竖直网格线画在槽位边界（等分绘图区），标签居中于槽位
+	/// week：竖直网格线画在槽位边界（等分绘图区），标签居中于槽位
 	private lazy var slotXAxisRenderer = TrendsSlotXAxisRenderer(
+		viewPortHandler: chartView.viewPortHandler,
+		axis: chartView.xAxis,
+		transformer: chartView.getTransformer(forAxis: .left)
+	)
+
+	/// year：装饰性 7 等分网格竖线 + 1–12 标签在各月柱位下
+	private lazy var yearXAxisRenderer = TrendsYearXAxisRenderer(
 		viewPortHandler: chartView.viewPortHandler,
 		axis: chartView.xAxis,
 		transformer: chartView.getTransformer(forAxis: .left)
@@ -194,8 +201,8 @@ final class TrendsTripOverviewCardView: UIView {
 			xAxis.centerAxisLabelsEnabled = false
 			xAxis.valueFormatter = TrendsMonthDayAxisFormatter(dayCount: dayCount)
 		case .year:
-			chartView.xAxisRenderer = slotXAxisRenderer
-			xAxis.centerAxisLabelsEnabled = true
+			chartView.xAxisRenderer = yearXAxisRenderer
+			xAxis.centerAxisLabelsEnabled = false
 			xAxis.valueFormatter = IndexAxisValueFormatter(
 				values: (1...12).map(String.init)
 			)
@@ -402,6 +409,38 @@ private final class TrendsMonthDayAxisFormatter: AxisValueFormatter {
 		guard index < 7 else { return "" }
 		let day = index == 0 ? 1 : 5 * index
 		return "\(Swift.min(day, dayCount))"
+	}
+}
+
+// MARK: - TrendsYearXAxisRenderer
+
+/// 年视图 X 轴渲染器：标签固定在 12 个月的柱位下方；
+/// 竖直网格线与月/周视图同款——绘图区 7 等分的装饰性边界线（首尾与边框重合）
+private final class TrendsYearXAxisRenderer: XAxisRenderer {
+
+	override func computeAxisValues(min: Double, max: Double) {
+		axis.entries = (0..<12).map(Double.init)
+		computeSize()
+	}
+
+	override func renderGridLines(context: CGContext) {
+		guard axis.isEnabled, axis.drawGridLinesEnabled, let transformer else { return }
+
+		context.saveGState()
+		defer { context.restoreGState() }
+		context.setStrokeColor(axis.gridColor.cgColor)
+		context.setLineWidth(axis.gridLineWidth)
+
+		let min = axis.axisMinimum
+		let range = axis.axisMaximum - min
+		guard range > 0 else { return }
+		for i in 0...7 {
+			let x = transformer.pixelForValues(x: min + range * Double(i) / 7, y: 0).x
+			context.beginPath()
+			context.move(to: CGPoint(x: x, y: viewPortHandler.contentTop))
+			context.addLine(to: CGPoint(x: x, y: viewPortHandler.contentBottom))
+			context.strokePath()
+		}
 	}
 }
 
