@@ -328,7 +328,7 @@ final class TrendsViewModel {
 		return (cal.dateComponents([.day], from: range.start, to: range.end).day ?? 0) + 1
 	}
 
-	/// 与详情页一致："Xh Ym" / "Ym Zs"
+	/// "Xh Ym" / "Ym Zs"；不足 1 分钟只显示 "Zs"
 	private static func formattedDuration(_ duration: TimeInterval) -> String {
 		let hours = Int(duration) / 3600
 		let minutes = (Int(duration) % 3600) / 60
@@ -336,6 +336,9 @@ final class TrendsViewModel {
 		if hours > 0 {
 			return String(format: "%dh %dm", hours, minutes)
 		}
-		return String(format: "%dm %ds", minutes, seconds)
+		if minutes > 0 {
+			return String(format: "%dm %ds", minutes, seconds)
+		}
+		return String(format: "%ds", seconds)
 	}
 }
