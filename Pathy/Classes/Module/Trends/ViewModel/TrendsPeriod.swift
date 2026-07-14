@@ -46,7 +46,7 @@ enum TrendsPeriod: Int, CaseIterable {
 // MARK: - TrendsDateRange
 
 /// 趋势页的一个可选时间范围（一周 / 一月 / 一年），start/end 均为当天 0 点，闭区间
-struct TrendsDateRange: Equatable {
+struct TrendsDateRange: Equatable, Hashable {
 	let period: TrendsPeriod
 	/// 范围首日 0 点（周一 / 每月 1 日 / 1 月 1 日）
 	let start: Date

@@ -69,15 +69,15 @@ final class TrendsViewModel {
 	/// 是否使用英里
 	let useMiles = Defaults[.user]?.speedUnit != .kmh
 
-	/// 按范围的活动缓存（key 为范围起始日 unix 秒；切周期时清空）
-	private var activitiesCache: [Int: [TrendActivity]] = [:]
+	/// 按范围（含周期）的活动缓存：跨周期切换保留，同一范围只在首次拉取时显示骨架屏
+	private var activitiesCache: [TrendsDateRange: [TrendActivity]] = [:]
 
-	/// 请求中的范围 key，防止同一范围重复发起请求
-	private var loadingKeys: Set<Int> = []
+	/// 请求中的范围，防止同一范围重复发起请求
+	private var loadingRanges: Set<TrendsDateRange> = []
 
-	/// 已缓存但数据可能过期的范围 key（记录删除后标脏）：
+	/// 已缓存但数据可能过期的范围（记录删除后标脏）：
 	/// 页面继续展示旧数据（不退骨架屏），滑到/可见时静默重拉替换
-	private var staleKeys: Set<Int> = []
+	private var staleRanges: Set<TrendsDateRange> = []
 
 	/// 周期切换"就近"锚点：切周期时以它计算新范围
 	private var anchorDate = Date()
@@ -111,14 +111,12 @@ final class TrendsViewModel {
 
 	// MARK: - Inputs
 
-	/// 切换周期：重建范围窗口，时间范围保持就近（如 Week 切 Month 落在该周所在月）
+	/// 切换周期：重建范围窗口，时间范围保持就近（如 Week 切 Month 落在该周所在月）；
+	/// 各周期缓存保留，已拉取过的范围切回时直接展示不闪骨架屏
 	func selectPeriod(_ period: TrendsPeriod) {
 		guard period != range.period else { return }
 		let newRanges = TrendsDateRange.allRanges(period: period)
 		let target = TrendsDateRange.range(containing: anchorDate, period: period)
-		activitiesCache.removeAll()
-		loadingKeys.removeAll()
-		staleKeys.removeAll()
 		ranges = newRanges
 		applyIndex(
 			newRanges.firstIndex(of: target) ?? max(0, newRanges.count - 1)
@@ -150,7 +148,7 @@ final class TrendsViewModel {
 
 	/// 某范围的页面数据快照；nil 表示尚未加载完成（页面显示骨架屏）
 	func pageData(for range: TrendsDateRange) -> PageData? {
-		guard let activities = activitiesCache[range.startUnix] else { return nil }
+		guard let activities = activitiesCache[range] else { return nil }
 		return makePageData(range: range, activities: activities)
 	}
 
@@ -158,13 +156,12 @@ final class TrendsViewModel {
 	/// 标脏的范围在请求期间继续展示旧数据（不退骨架屏），新数据到达后替换。
 	/// 失败时按指数退避自动重试（2s 起、上限 30s），期间未加载的页保持骨架屏（loading）
 	func loadPageIfNeeded(for range: TrendsDateRange) {
-		let key = range.startUnix
-		guard activitiesCache[key] == nil || staleKeys.contains(key),
-			!loadingKeys.contains(key)
+		guard activitiesCache[range] == nil || staleRanges.contains(range),
+			!loadingRanges.contains(range)
 		else { return }
-		loadingKeys.insert(key)
+		loadingRanges.insert(range)
 		Task {
-			defer { loadingKeys.remove(key) }
+			defer { loadingRanges.remove(range) }
 			var retryDelay: Duration = .seconds(2)
 			while true {
 				do {
@@ -172,10 +169,8 @@ final class TrendsViewModel {
 						startDate: range.startUnix,
 						endDate: range.endUnix
 					)
-					// 周期已切换（范围窗口重建）时丢弃过期响应，避免污染新周期同 key 的缓存
-					guard ranges.contains(range) else { return }
-					activitiesCache[key] = activities
-					staleKeys.remove(key)
+					activitiesCache[range] = activities
+					staleRanges.remove(range)
 					dataVersion += 1
 					return
 				} catch {
@@ -183,9 +178,10 @@ final class TrendsViewModel {
 					BUDLog("Failed to fetch activity trends, will retry: \(error)")
 					try? await Task.sleep(for: retryDelay)
 					retryDelay = min(retryDelay * 2, .seconds(30))
-					// 重试前确认该范围仍需要：周期未切换，且数据仍缺失/标脏
+					// 重试前确认该范围仍需要：仍在当前周期窗口内，且数据仍缺失/标脏
+					// （切走的周期停止重试，回来再触发）
 					guard ranges.contains(range),
-						activitiesCache[key] == nil || staleKeys.contains(key)
+						activitiesCache[range] == nil || staleRanges.contains(range)
 					else { return }
 				}
 			}
@@ -218,13 +214,10 @@ final class TrendsViewModel {
 	private func apply(_ change: ActivityChange?) {
 		switch change {
 		case .created(let activity, let activityDate):
-			// 新增记录：直接并入包含该天的已缓存范围，纯本地更新无需请求
-			for (key, activities) in activitiesCache {
-				guard let cachedRange = ranges.first(where: { $0.startUnix == key }),
-					activityDate >= cachedRange.startUnix,
-					activityDate <= cachedRange.endUnix
-				else { continue }
-				activitiesCache[key] = activities + [
+			// 新增记录：直接并入包含该天的已缓存范围（覆盖全部周期），纯本地更新无需请求
+			for (cachedRange, activities) in activitiesCache
+			where activityDate >= cachedRange.startUnix && activityDate <= cachedRange.endUnix {
+				activitiesCache[cachedRange] = activities + [
 					TrendActivity(
 						activityDate: activityDate,
 						distance: activity.distance,
@@ -241,19 +234,17 @@ final class TrendsViewModel {
 		}
 	}
 
-	/// 删除后的定向失效：只标脏包含该天的已缓存范围（日期未知则全部标脏），
+	/// 删除后的定向失效：只标脏包含该天的已缓存范围（覆盖全部周期；日期未知则全部标脏），
 	/// 保留旧数据展示不退骨架屏；当前页若被标脏立即静默重拉，其余页滑到时再刷新
 	private func markStaleAndRefreshCurrent(affectedDate: Int?) {
 		if let affectedDate {
-			let affected = activitiesCache.keys.filter { key in
-				ranges.first { $0.startUnix == key }.map {
-					affectedDate >= $0.startUnix && affectedDate <= $0.endUnix
-				} ?? false
+			let affected = activitiesCache.keys.filter {
+				affectedDate >= $0.startUnix && affectedDate <= $0.endUnix
 			}
 			guard !affected.isEmpty else { return }
-			staleKeys.formUnion(affected)
+			staleRanges.formUnion(affected)
 		} else {
-			staleKeys.formUnion(activitiesCache.keys)
+			staleRanges.formUnion(activitiesCache.keys)
 		}
 		guard ranges.indices.contains(currentIndex) else { return }
 		loadPageIfNeeded(for: ranges[currentIndex])
