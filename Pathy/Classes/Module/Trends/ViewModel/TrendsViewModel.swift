@@ -73,10 +73,14 @@ final class TrendsViewModel {
 	/// 请求中的范围 key，防止同一范围重复发起请求
 	private var loadingKeys: Set<Int> = []
 
+	/// 已缓存但数据可能过期的范围 key（记录删除后标脏）：
+	/// 页面继续展示旧数据（不退骨架屏），滑到/可见时静默重拉替换
+	private var staleKeys: Set<Int> = []
+
 	/// 周期切换"就近"锚点：切周期时以它计算新范围
 	private var anchorDate = Date()
 
-	/// 活动记录远端变更监听（创建/删除成功后清缓存重拉）
+	/// 活动记录远端变更监听（创建/删除成功后增量更新缓存）
 	private var changeObserver: NSObjectProtocol?
 
 	// MARK: - Initialization
@@ -89,9 +93,10 @@ final class TrendsViewModel {
 			?? TrendsDateRange.range(containing: Date(), period: .week)
 		changeObserver = NotificationCenter.default.addObserver(
 			forName: .activityRecordsDidChange, object: nil, queue: .main
-		) { [weak self] _ in
+		) { [weak self] notification in
+			let change = notification.userInfo?[ActivityChange.userInfoKey] as? ActivityChange
 			MainActor.assumeIsolated {
-				self?.invalidateAllPages()
+				self?.apply(change)
 			}
 		}
 	}
@@ -111,6 +116,7 @@ final class TrendsViewModel {
 		let target = TrendsDateRange.range(containing: anchorDate, period: period)
 		activitiesCache.removeAll()
 		loadingKeys.removeAll()
+		staleKeys.removeAll()
 		ranges = newRanges
 		applyIndex(
 			newRanges.firstIndex(of: target) ?? max(0, newRanges.count - 1)
@@ -138,14 +144,6 @@ final class TrendsViewModel {
 		applyIndex(index)
 	}
 
-	/// 失效当前页缓存并重拉（回到页面时调用，覆盖在其他页面新增/删除记录的场景）
-	func refreshCurrentRange() {
-		guard ranges.indices.contains(currentIndex) else { return }
-		activitiesCache.removeValue(forKey: ranges[currentIndex].startUnix)
-		dataVersion += 1
-		loadPageIfNeeded(for: ranges[currentIndex])
-	}
-
 	// MARK: - Page Data
 
 	/// 某范围的页面数据快照；nil 表示尚未加载完成（页面显示骨架屏）
@@ -154,23 +152,28 @@ final class TrendsViewModel {
 		return makePageData(range: range, activities: activities)
 	}
 
-	/// 该范围数据缺失时才发起请求；完成后 dataVersion 自增驱动可见页刷新
+	/// 该范围数据缺失或已标脏时才发起请求；完成后 dataVersion 自增驱动可见页刷新。
+	/// 标脏的范围在请求期间继续展示旧数据（不退骨架屏），新数据到达后替换
 	func loadPageIfNeeded(for range: TrendsDateRange) {
 		let key = range.startUnix
-		guard activitiesCache[key] == nil, !loadingKeys.contains(key) else { return }
+		guard activitiesCache[key] == nil || staleKeys.contains(key),
+			!loadingKeys.contains(key)
+		else { return }
 		loadingKeys.insert(key)
 		Task {
 			defer { loadingKeys.remove(key) }
 			do {
+				try await Task.sleep(for: .seconds(5.0))
 				let activities = try await ActivityService.fetchTrends(
 					startDate: range.startUnix,
 					endDate: range.endUnix
 				)
 				activitiesCache[key] = activities
+				staleKeys.remove(key)
 				dataVersion += 1
 			} catch {
 				if error is CancellationError { return }
-				// 失败保持未加载态（骨架屏），页面重新可见/刷新时重试
+				// 失败保持原状态（未加载→骨架屏 / 标脏→旧数据），页面重新可见时重试
 				BUDLog("Failed to fetch activity trends: \(error)")
 			}
 		}
@@ -198,12 +201,32 @@ final class TrendsViewModel {
 		}
 	}
 
-	/// 清空全部缓存并重拉当前页（远端记录变更后数据不可信）
-	private func invalidateAllPages() {
-		activitiesCache.removeAll()
-		dataVersion += 1
-		guard ranges.indices.contains(currentIndex) else { return }
-		loadPageIfNeeded(for: ranges[currentIndex])
+	/// 按变更内容增量更新缓存（记录变更只影响少数几天，避免全量重拉与骨架屏闪烁）
+	private func apply(_ change: ActivityChange?) {
+		switch change {
+		case .created(let activity, let activityDate):
+			// 新增记录：直接并入包含该天的已缓存范围，纯本地更新无需请求
+			for (key, activities) in activitiesCache {
+				guard let cachedRange = ranges.first(where: { $0.startUnix == key }),
+					activityDate >= cachedRange.startUnix,
+					activityDate <= cachedRange.endUnix
+				else { continue }
+				activitiesCache[key] = activities + [
+					TrendActivity(
+						activityDate: activityDate,
+						distance: activity.distance,
+						duration: activity.duration
+					)
+				]
+			}
+			dataVersion += 1
+		case .deleted, nil:
+			// 删除只携带 id 无法定位日期（载荷缺失同理）：
+			// 全部标脏但保留旧数据展示，当前页立即静默重拉，其余页滑到时再刷新
+			staleKeys.formUnion(activitiesCache.keys)
+			guard ranges.indices.contains(currentIndex) else { return }
+			loadPageIfNeeded(for: ranges[currentIndex])
+		}
 	}
 
 	// MARK: - Derivations

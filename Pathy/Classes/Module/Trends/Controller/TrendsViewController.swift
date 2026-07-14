@@ -80,13 +80,6 @@ class TrendsViewController: BUDViewController {
 		bindViewModel()
 	}
 
-	override func viewWillAppear(_ animated: Bool) {
-		super.viewWillAppear(animated)
-
-		// 回到页面时刷新当前范围（覆盖在其他 tab 新增/删除记录后的场景）
-		viewModel.refreshCurrentRange()
-	}
-
 	// MARK: - Setup UI
 
 	private func setupUI() {
