@@ -46,6 +46,9 @@ final class TrendsTripOverviewCardView: UIView {
 
 	// MARK: - Properties
 
+	/// 柱子气泡自动消失计时（点击 5 秒后清除高亮）
+	private var markerDismissTask: Task<Void, Never>?
+
 	private lazy var monthXAxisRenderer = TrendsMonthXAxisRenderer(
 		viewPortHandler: chartView.viewPortHandler,
 		axis: chartView.xAxis,
@@ -130,6 +133,7 @@ final class TrendsTripOverviewCardView: UIView {
 	}
 
 	private func setupChart() {
+		chartView.delegate = self
 		chartView.dragEnabled = false
 		chartView.setScaleEnabled(false)
 		chartView.pinchZoomEnabled = false
@@ -215,7 +219,32 @@ final class TrendsTripOverviewCardView: UIView {
 		let marker = TrendsBarMarker(unit: unit)
 		marker.chartView = chartView
 		chartView.marker = marker
+		markerDismissTask?.cancel()
 		chartView.highlightValue(nil)
+	}
+}
+
+// MARK: - ChartViewDelegate
+
+extension TrendsTripOverviewCardView: ChartViewDelegate {
+
+	/// 点击柱子弹出气泡后 5 秒自动清除高亮（期间再点其他柱子重新计时）
+	func chartValueSelected(
+		_ chartView: ChartViewBase,
+		entry: ChartDataEntry,
+		highlight: Highlight
+	) {
+		markerDismissTask?.cancel()
+		markerDismissTask = Task { [weak self] in
+			try? await Task.sleep(for: .seconds(5))
+			guard !Task.isCancelled else { return }
+			self?.chartView.highlightValue(nil)
+		}
+	}
+
+	func chartValueNothingSelected(_ chartView: ChartViewBase) {
+		markerDismissTask?.cancel()
+		markerDismissTask = nil
 	}
 }
 
@@ -265,7 +294,7 @@ private final class TrendsBarMarker: MarkerImage {
 
 		UIGraphicsPushContext(context)
 
-		let fillColor = UIColor(hexString: "#6F6EF4")
+		let fillColor = UIColor(red: 0.4, green: 0.4, blue: 0.95, alpha: 0.8)
 		let bubblePath = UIBezierPath(roundedRect: bubbleRect, cornerRadius: 6)
 		fillColor.setFill()
 		bubblePath.fill()
