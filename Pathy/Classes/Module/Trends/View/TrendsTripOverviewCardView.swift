@@ -55,7 +55,12 @@ final class TrendsTripOverviewCardView: UIView {
 		transformer: chartView.getTransformer(forAxis: .left)
 	)
 
-	private lazy var defaultXAxisRenderer = chartView.xAxisRenderer
+	/// week/year：竖直网格线画在槽位边界（等分绘图区），标签居中于槽位
+	private lazy var slotXAxisRenderer = TrendsSlotXAxisRenderer(
+		viewPortHandler: chartView.viewPortHandler,
+		axis: chartView.xAxis,
+		transformer: chartView.getTransformer(forAxis: .left)
+	)
 
 	// MARK: - Layout
 
@@ -178,18 +183,19 @@ final class TrendsTripOverviewCardView: UIView {
 
 		switch mode {
 		case .week:
-			chartView.xAxisRenderer = defaultXAxisRenderer
-			xAxis.setLabelCount(7, force: false)
+			chartView.xAxisRenderer = slotXAxisRenderer
+			xAxis.centerAxisLabelsEnabled = true
 			xAxis.valueFormatter = IndexAxisValueFormatter(
 				values: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 			)
 		case .month:
-			// 自定义刻度位置：1/5/10/15/20/25
+			// 自定义刻度位置：1/5/10/15/20/25/30（不足 30 天为当月最大天）
 			chartView.xAxisRenderer = monthXAxisRenderer
+			xAxis.centerAxisLabelsEnabled = false
 			xAxis.valueFormatter = TrendsMonthDayAxisFormatter()
 		case .year:
-			chartView.xAxisRenderer = defaultXAxisRenderer
-			xAxis.setLabelCount(12, force: false)
+			chartView.xAxisRenderer = slotXAxisRenderer
+			xAxis.centerAxisLabelsEnabled = true
 			xAxis.valueFormatter = IndexAxisValueFormatter(
 				values: (1...12).map(String.init)
 			)
@@ -359,11 +365,33 @@ private final class TrendsOverviewStatItemView: UIView {
 
 // MARK: - TrendsMonthDayAxisFormatter
 
-/// 月视图 X 轴：x 为 0 基的天序号，显示为日期数字
+/// 月视图 X 轴：x 为 0 基的天序号，显示为日期数字；
+/// 左边界刻度（负半格处）固定代表 1 日
 private final class TrendsMonthDayAxisFormatter: AxisValueFormatter {
 
 	func stringForValue(_ value: Double, axis: AxisBase?) -> String {
-		"\(Int(value.rounded()) + 1)"
+		guard value >= 0 else { return "1" }
+		return "\(Int(value.rounded()) + 1)"
+	}
+}
+
+// MARK: - TrendsSlotXAxisRenderer
+
+/// 槽位边界 X 轴渲染器（week/year）：竖直网格线画在每个槽位的边界上，
+/// 等分整个绘图区（首尾与边框重合）；标签经 centeredEntries 居中在槽位内
+private final class TrendsSlotXAxisRenderer: XAxisRenderer {
+
+	override func computeAxisValues(min: Double, max: Double) {
+		let slotCount = Int((max - min).rounded())
+		guard slotCount > 0 else {
+			super.computeAxisValues(min: min, max: max)
+			return
+		}
+		// 边界线 slotCount+1 条；centeredEntries 需与 entries 等长，
+		// 末位落在范围外（不会被绘制，formatter 越界也返回空串）
+		axis.entries = (0...slotCount).map { min + Double($0) }
+		axis.centeredEntries = (0...slotCount).map { min + Double($0) + 0.5 }
+		computeSize()
 	}
 }
 
@@ -373,8 +401,10 @@ private final class TrendsMonthDayAxisFormatter: AxisValueFormatter {
 private final class TrendsMonthXAxisRenderer: XAxisRenderer {
 
 	override func computeAxisValues(min: Double, max: Double) {
-		var tickDays: [Double] = [0, 4, 9, 14, 19, 24, 29]
-			.filter { $0 >= min && $0 <= max }
+		// "1" 的刻度放在绘图区左边界（网格线与边框重合不可见），
+		// 避免距边框半格处出现一条贴边的多余竖线
+		var tickDays: [Double] = [min]
+		tickDays += [4, 9, 14, 19, 24, 29].filter { $0 >= min && $0 <= max }
 		// 不足 30 天的月份（二月）末档刻度显示当月最大天
 		let lastDayIndex = (max - 0.5).rounded()
 		if lastDayIndex < 29, let lastTick = tickDays.last, lastDayIndex > lastTick {
