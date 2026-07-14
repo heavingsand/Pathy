@@ -63,13 +63,20 @@ enum ActivityService {
 		return activity
 	}
 
-	/// 删除一条活动记录；成功后广播 .activityRecordsDidChange（携带 activityId）供 Home 增量更新缓存
-	static func delete(activityId: String) async throws {
+	/// 删除一条活动记录；成功后广播 .activityRecordsDidChange（携带 activityId 与所在日）
+	/// 供 Home / Trends 增量更新缓存
+	/// - Parameter activityDate: 该记录所在日 0 点 unix 秒；调用方无法确定时传 nil（消费方走全量兜底）
+	static func delete(activityId: String, activityDate: Int?) async throws {
 		try await ActivityAPI.delete(activityId: activityId).perform()
 		NotificationCenter.default.post(
 			name: .activityRecordsDidChange,
 			object: nil,
-			userInfo: [ActivityChange.userInfoKey: ActivityChange.deleted(activityId: activityId)]
+			userInfo: [
+				ActivityChange.userInfoKey: ActivityChange.deleted(
+					activityId: activityId,
+					activityDate: activityDate
+				)
+			]
 		)
 	}
 
@@ -239,6 +246,6 @@ enum ActivityChange {
 
 	/// 新建成功（携带服务端返回的记录；activityDate 服务端不再回传，由创建请求本地补齐）
 	case created(Activity, activityDate: Int)
-	/// 删除成功
-	case deleted(activityId: String)
+	/// 删除成功（activityDate 为该记录所在日 0 点 unix 秒，来源无法确定时为 nil）
+	case deleted(activityId: String, activityDate: Int?)
 }

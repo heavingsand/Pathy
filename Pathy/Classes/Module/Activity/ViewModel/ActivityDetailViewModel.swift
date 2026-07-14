@@ -28,6 +28,9 @@ final class ActivityDetailViewModel {
 	/// 是否使用英制单位（沿用 MapViewModel 判定：未显式选 km/h 即英里）
 	let useMiles: Bool
 
+	/// 活动所在日 0 点 unix 秒（从首个轨迹点推导；轨迹为空时为 nil）
+	let activityDayUnixSeconds: Int?
+
 	let distanceUnit: String
 	let elevationUnit: String
 	let speedUnit: String
@@ -119,6 +122,8 @@ final class ActivityDetailViewModel {
 		let segments = ActivityService.decodeTrackDataJSON(activity.trackDataJSON)
 		let clSegments = segments.map { $0.map(\.clLocation) }
 		self.clSegments = clSegments
+		// 详情模型不含活动日期，从首个轨迹点推导（轨迹为空时未知）
+		activityDayUnixSeconds = segments.first?.first?.timestamp.activityDayUnixSeconds
 
 		let useMiles = Defaults[.user]?.speedUnit != .kmh
 		self.useMiles = useMiles

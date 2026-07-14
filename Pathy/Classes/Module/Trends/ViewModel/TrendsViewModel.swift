@@ -163,7 +163,6 @@ final class TrendsViewModel {
 		Task {
 			defer { loadingKeys.remove(key) }
 			do {
-				try await Task.sleep(for: .seconds(5.0))
 				let activities = try await ActivityService.fetchTrends(
 					startDate: range.startUnix,
 					endDate: range.endUnix
@@ -220,13 +219,30 @@ final class TrendsViewModel {
 				]
 			}
 			dataVersion += 1
-		case .deleted, nil:
-			// 删除只携带 id 无法定位日期（载荷缺失同理）：
-			// 全部标脏但保留旧数据展示，当前页立即静默重拉，其余页滑到时再刷新
-			staleKeys.formUnion(activitiesCache.keys)
-			guard ranges.indices.contains(currentIndex) else { return }
-			loadPageIfNeeded(for: ranges[currentIndex])
+		case .deleted(_, let activityDate):
+			markStaleAndRefreshCurrent(affectedDate: activityDate)
+		case nil:
+			// 载荷缺失，变更内容未知：全量兜底
+			markStaleAndRefreshCurrent(affectedDate: nil)
 		}
+	}
+
+	/// 删除后的定向失效：只标脏包含该天的已缓存范围（日期未知则全部标脏），
+	/// 保留旧数据展示不退骨架屏；当前页若被标脏立即静默重拉，其余页滑到时再刷新
+	private func markStaleAndRefreshCurrent(affectedDate: Int?) {
+		if let affectedDate {
+			let affected = activitiesCache.keys.filter { key in
+				ranges.first { $0.startUnix == key }.map {
+					affectedDate >= $0.startUnix && affectedDate <= $0.endUnix
+				} ?? false
+			}
+			guard !affected.isEmpty else { return }
+			staleKeys.formUnion(affected)
+		} else {
+			staleKeys.formUnion(activitiesCache.keys)
+		}
+		guard ranges.indices.contains(currentIndex) else { return }
+		loadPageIfNeeded(for: ranges[currentIndex])
 	}
 
 	// MARK: - Derivations

@@ -309,7 +309,10 @@ final class ActivityDetailViewController: BUDViewController {
 		Task { [weak self] in
 			guard let self else { return }
 			do {
-				try await ActivityService.delete(activityId: activityId)
+				try await ActivityService.delete(
+					activityId: activityId,
+					activityDate: viewModel?.activityDayUnixSeconds
+				)
 				navigationController?.popViewController(animated: true)
 			} catch {
 				BUDLog("Failed to delete activity: \(error)")
