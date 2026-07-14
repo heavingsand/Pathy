@@ -22,7 +22,7 @@ class TrendsViewController: BUDViewController {
 	/// 标题标签
 	private lazy var titleLabel = UILabel().then {
 		$0.text = "Driving Trends"
-		$0.font = .bud.dmSansBold(size: 24)
+		$0.font = .bud.dmSansBold(size: 18)
 		$0.textColor = .black
 	}
 
@@ -68,31 +68,8 @@ class TrendsViewController: BUDViewController {
 		}
 	}
 
-	/// 卡片滚动容器
-	private lazy var scrollView = UIScrollView().then {
-		$0.showsVerticalScrollIndicator = false
-		$0.alwaysBounceVertical = true
-	}
-
-	/// 卡片纵向容器
-	private lazy var contentStackView = UIStackView().then {
-		$0.axis = .vertical
-		$0.alignment = .fill
-	}
-
-	/// Driving Status 卡片
-	private lazy var statusCardView = TrendsDrivingStatusCardView()
-
-	/// Total Miles 汇总卡片
-	private lazy var totalStatsCardView = TrendsTotalStatsCardView()
-
-	/// Trip Overview 卡片
-	private lazy var tripOverviewCardView = TrendsTripOverviewCardView()
-
-	/// 空状态
-	private lazy var emptyView = HomeEmptyView().then {
-		$0.isHidden = true
-	}
+	/// 按时间范围横向分页的卡片容器
+	private lazy var pagerView = TrendsPagerView(viewModel: viewModel)
 
 	// MARK: - Life Cycle
 
@@ -101,20 +78,19 @@ class TrendsViewController: BUDViewController {
 
 		setupUI()
 		bindViewModel()
-		viewModel.fetch()
 	}
 
 	override func viewWillAppear(_ animated: Bool) {
 		super.viewWillAppear(animated)
 
 		// 回到页面时刷新当前范围（覆盖在其他 tab 新增/删除记录后的场景）
-		viewModel.fetch()
+		viewModel.refreshCurrentRange()
 	}
 
 	// MARK: - Setup UI
 
 	private func setupUI() {
-		view.backgroundColor = .white
+		view.backgroundColor = UIColor(red: 0.98, green: 0.98, blue: 0.98, alpha: 1)
 		navBar.setBackButtonHidden(true)
 
 		view.addSubview(titleLabel)
@@ -137,41 +113,18 @@ class TrendsViewController: BUDViewController {
 
 		view.addSubview(periodSegmentView)
 		periodSegmentView.snp.makeConstraints { make in
-			make.top.equalTo(titleLabel.snp.bottom).offset(4)
+			make.top.equalTo(view.safeAreaLayoutGuide).offset(48)
 			make.leading.trailing.equalToSuperview().inset(18)
-			make.height.equalTo(34)
 		}
 
 		view.addSubview(dateRangeSelectorView)
 		dateRangeSelectorView.snp.makeConstraints { make in
-			make.top.equalTo(periodSegmentView.snp.bottom).offset(18)
+			make.top.equalTo(periodSegmentView.snp.bottom).offset(8)
 			make.leading.trailing.equalToSuperview().inset(18)
-			make.height.equalTo(28)
 		}
 
-		view.addSubview(scrollView)
-		scrollView.snp.makeConstraints { make in
-			make.top.equalTo(dateRangeSelectorView.snp.bottom)
-			make.leading.trailing.equalToSuperview()
-			make.bottom.equalTo(view.safeAreaLayoutGuide)
-		}
-
-		scrollView.addSubview(contentStackView)
-		contentStackView.snp.makeConstraints { make in
-			make.edges.equalTo(scrollView.contentLayoutGuide).inset(
-				UIEdgeInsets(top: 18, left: 18, bottom: 30, right: 18)
-			)
-			make.width.equalTo(scrollView.frameLayoutGuide).offset(-36)
-		}
-
-		contentStackView.addArrangedSubview(statusCardView)
-		contentStackView.setCustomSpacing(25, after: statusCardView)
-		contentStackView.addArrangedSubview(totalStatsCardView)
-		contentStackView.setCustomSpacing(20, after: totalStatsCardView)
-		contentStackView.addArrangedSubview(tripOverviewCardView)
-
-		view.addSubview(emptyView)
-		emptyView.snp.makeConstraints { make in
+		view.addSubview(pagerView)
+		pagerView.snp.makeConstraints { make in
 			make.top.equalTo(dateRangeSelectorView.snp.bottom)
 			make.leading.trailing.equalToSuperview()
 			make.bottom.equalTo(view.safeAreaLayoutGuide)
@@ -187,80 +140,15 @@ class TrendsViewController: BUDViewController {
 				self?.applyRange(range)
 			}
 			.store(in: &cancellables)
-
-		viewModel.$activities
-			.combineLatest(viewModel.$fetchState)
-			.receive(on: DispatchQueue.main)
-			.sink { [weak self] _, _ in
-				self?.applyData()
-			}
-			.store(in: &cancellables)
 	}
 
-	/// 范围变化：同步分段选中、日期标题与箭头状态，并回到列表顶部
+	/// 范围变化：同步分段选中、日期标题与箭头状态
 	private func applyRange(_ range: TrendsDateRange) {
 		periodSegmentView.selectedPeriod = range.period
 		dateRangeSelectorView.configure(
 			title: range.displayTitle,
 			canGoPrev: !range.isAtMin,
 			canGoNext: !range.containsToday
-		)
-		scrollView.setContentOffset(.zero, animated: false)
-	}
-
-	/// 数据变化：切换空状态并刷新卡片
-	private func applyData() {
-		let isEmpty = viewModel.isEmpty
-		emptyView.isHidden = !isEmpty
-		scrollView.isHidden = isEmpty
-		if isEmpty {
-			let text = viewModel.emptyStateText
-			emptyView.configure(
-				imageName: "trends-empty-data",
-				title: text.title,
-				subtitle: text.subtitle
-			)
-			return
-		}
-
-		totalStatsCardView.configure(stats: [
-			.init(label: "Distance", value: viewModel.formattedTotalDistance),
-			.init(label: "Time", value: viewModel.formattedTotalDuration),
-			.init(label: "Average Speed", value: viewModel.formattedAverageSpeed),
-		])
-
-		let range = viewModel.range
-		let chartMode: TrendsTripOverviewCardView.ChartMode
-		switch range.period {
-		case .week:
-			statusCardView.configure(
-				title: range.period.statusTitle,
-				mode: .week(viewModel.weekDayStatuses)
-			)
-			chartMode = .week
-		case .month:
-			let month = viewModel.monthDayStatuses
-			statusCardView.configure(
-				title: range.period.statusTitle,
-				mode: .month(leadingBlanks: month.leadingBlanks, days: month.days)
-			)
-			chartMode = .month(dayCount: month.days.count)
-		case .year:
-			statusCardView.configure(
-				title: range.period.statusTitle,
-				mode: .year(activeDayCounts: viewModel.yearActiveDayCounts)
-			)
-			chartMode = .year
-		}
-
-		tripOverviewCardView.configure(
-			mode: chartMode,
-			values: viewModel.overviewBarValues,
-			unit: viewModel.distanceUnit,
-			stats: [
-				.init(value: viewModel.formattedOverviewDistance, label: "Distance"),
-				.init(value: viewModel.formattedTotalDuration, label: "Time Spent"),
-			]
 		)
 	}
 
