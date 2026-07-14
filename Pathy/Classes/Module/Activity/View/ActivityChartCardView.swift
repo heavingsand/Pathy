@@ -159,14 +159,14 @@ final class ActivityChartCardView: UIView {
 		let xAxis = chartView.xAxis
 		xAxis.labelPosition = .bottom
 		xAxis.labelFont = .bud.roman(size: 8)
-		xAxis.labelTextColor = .black
+		xAxis.labelTextColor = UIColor(red: 0, green: 0, blue: 0, alpha: 1)
 		xAxis.gridColor = UIColor(hexString: "#E6E6E6")
 		xAxis.axisLineColor = UIColor(hexString: "#E6E6E6")
 		xAxis.avoidFirstLastClippingEnabled = true
 
 		let leftAxis = chartView.leftAxis
 		leftAxis.labelFont = .bud.roman(size: 8)
-		leftAxis.labelTextColor = .black
+		leftAxis.labelTextColor = UIColor(red: 0, green: 0, blue: 0, alpha: 1)
 		leftAxis.gridColor = UIColor(hexString: "#E6E6E6")
 		leftAxis.axisLineColor = UIColor(hexString: "#E6E6E6")
 		leftAxis.drawTopYLabelEntryEnabled = false
