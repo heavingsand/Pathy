@@ -287,6 +287,12 @@ final class LocationManager: NSObject, ObservableObject {
         invalidLocationCount = 0
         dynamicAccuracyThreshold = activityType.accuracyThreshold
 
+        // 起点种子：当前位置若达到记录级标准（新鲜度 + 精度阈值）先入轨作为第一个点，
+        // 避免等首个有效定位回调期间丢掉行程头段、起点标记偏离用户点 Start 的位置
+        if let location = currentLocation, validateLocation(location) {
+            recordTrackPoint(location)
+        }
+
         // 仅记录期间允许后台持续定位
         locationManager.allowsBackgroundLocationUpdates = true
         startUpdatingHeadingIfAvailable()
