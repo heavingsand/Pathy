@@ -152,6 +152,25 @@ final class ActivityDetailViewController: BUDViewController {
 		sheetView.onDetentChanged = { [weak self] detent in
 			self?.handleDetentChanged(detent)
 		}
+
+		setupPopGesturePriority()
+	}
+
+	/// 让面板的滚动/拖拽手势给返回 pop 手势让路：
+	/// 边缘右滑（及 iOS 26 内容区横滑返回）优先，否则会被 scrollView 的 pan 抢先吞掉
+	private func setupPopGesturePriority() {
+		var popGestures: [UIGestureRecognizer] = []
+		if let pop = navigationController?.interactivePopGestureRecognizer {
+			popGestures.append(pop)
+		}
+		if #available(iOS 26.0, *),
+			let contentPop = navigationController?.interactiveContentPopGestureRecognizer {
+			popGestures.append(contentPop)
+		}
+		for pop in popGestures {
+			sheetView.scrollView.panGestureRecognizer.require(toFail: pop)
+			sheetView.gestureRecognizers?.forEach { $0.require(toFail: pop) }
+		}
 	}
 
 	// MARK: - Data
