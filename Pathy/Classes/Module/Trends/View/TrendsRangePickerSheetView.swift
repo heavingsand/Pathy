@@ -139,8 +139,10 @@ final class TrendsRangePickerSheetView: UIView {
 	}
 
 	@objc private func handleConfirm() {
-		guard ranges.indices.contains(selectedIndex) else { return }
-		onConfirm?(ranges[selectedIndex])
+		// didSelectRow 在滚轮停稳前不会回调，确认时直接读当前行，避免拿到旧值
+		let row = pickerView.selectedRow(inComponent: 0)
+		guard ranges.indices.contains(row) else { return }
+		onConfirm?(ranges[row])
 	}
 }
 
