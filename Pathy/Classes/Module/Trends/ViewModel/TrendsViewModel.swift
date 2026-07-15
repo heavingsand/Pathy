@@ -82,6 +82,9 @@ final class TrendsViewModel {
 	/// 周期切换"就近"锚点：切周期时以它计算新范围
 	private var anchorDate = Date()
 
+	/// 各周期最后选中的范围：切回该周期时若与当前范围有日期重叠则直接复用，不重算
+	private var lastSelectedRanges: [TrendsPeriod: TrendsDateRange] = [:]
+
 	/// 活动记录远端变更监听（创建/删除成功后增量更新缓存）
 	private var changeObserver: NSObjectProtocol?
 
@@ -111,12 +114,19 @@ final class TrendsViewModel {
 
 	// MARK: - Inputs
 
-	/// 切换周期：重建范围窗口，时间范围保持就近（如 Week 切 Month 落在该周所在月）；
+	/// 切换周期：目标周期上次选中的范围与当前范围有日期重叠时直接复用（如 Month 切回 Week，
+	/// 原选中周仍有日期落在该月则不换周）；否则时间范围保持就近（如 Week 切 Month 落在该周所在月）。
 	/// 各周期缓存保留，已拉取过的范围切回时直接展示不闪骨架屏
 	func selectPeriod(_ period: TrendsPeriod) {
 		guard period != range.period else { return }
 		let newRanges = TrendsDateRange.allRanges(period: period)
-		let target = TrendsDateRange.range(containing: anchorDate, period: period)
+		let target: TrendsDateRange
+		if let remembered = lastSelectedRanges[period],
+			remembered.start <= range.end, remembered.end >= range.start {
+			target = remembered
+		} else {
+			target = TrendsDateRange.range(containing: anchorDate, period: period)
+		}
 		ranges = newRanges
 		applyIndex(
 			newRanges.firstIndex(of: target) ?? max(0, newRanges.count - 1)
@@ -200,6 +210,7 @@ final class TrendsViewModel {
 		if newRange != range {
 			range = newRange
 		}
+		lastSelectedRanges[newRange.period] = newRange
 		anchorDate = newRange.containsToday ? Date() : newRange.start
 		loadPageIfNeeded(for: newRange)
 		if ranges.indices.contains(index - 1) {
