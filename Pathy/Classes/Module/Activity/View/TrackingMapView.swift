@@ -578,19 +578,43 @@ final class TrackingMapView: UIView {
         return
       }
 
-      // 添加轨迹图层到snapshotter（仅 layers 渲染）
+      var overlayHandler: ((SnapshotOverlay) -> Void)?
+
+      // layers 渲染：轨迹线走 snapshotter 图层；起终点标注改为 overlay 手绘
+      // （Snapshotter 的运行时 addImage + SymbolLayer 不渲染，静默失败），
+      // 样式与详情页地图一致：起点光环圆点 + 终点棋盘旗，中心对齐坐标
       if rendering == .layers {
-        if useDefaultLocation {
-          // 只添加位置标记点
-          self.addLocationMarkerToSnapshotter(snapshotter, at: allPoints[0])
-        } else {
+        if !useDefaultLocation {
           self.addTrackLayersToSnapshotter(snapshotter)
+        }
+        let startImage = self.createStartMarkerImage(color: self.config.routeColor)
+        // 单点兜底：只画起点样式标记（原「当前位置」标记同款）
+        let endImage = useDefaultLocation ? nil : UIImage(named: Self.endMarkerAssetName)
+        let startCoordinate = allPoints[0]
+        let endCoordinate = allPoints.last
+        overlayHandler = { overlay in
+          UIGraphicsPushContext(overlay.context)
+          defer { UIGraphicsPopContext() }
+          func draw(_ image: UIImage?, centeredAt coordinate: CLLocationCoordinate2D?) {
+            guard let image, let coordinate else { return }
+            let point = overlay.pointForCoordinate(coordinate)
+            image.draw(
+              in: CGRect(
+                x: point.x - image.size.width / 2,
+                y: point.y - image.size.height / 2,
+                width: image.size.width,
+                height: image.size.height
+              )
+            )
+          }
+          // 与实时地图图层顺序一致：先起点后终点（终点在上）
+          draw(startImage, centeredAt: startCoordinate)
+          draw(endImage, centeredAt: endCoordinate)
         }
       }
 
       // lineOverGradient：不加轨迹图层（无起终点标注），
       // 渲染完地图后先铺渐变蒙层，再按坐标手绘轨迹线（点不足时画单点圆点）
-      var overlayHandler: ((SnapshotOverlay) -> Void)?
       if rendering == .lineOverGradient {
         let segments = self.trackSegments.map { $0.map(\.coordinate) }
         let fallbackCoordinate = allPoints[0]
@@ -691,28 +715,8 @@ final class TrackingMapView: UIView {
     context.restoreGState()
   }
 
-  /// 向Snapshotter添加单个位置标记（无轨迹时使用）
-  private func addLocationMarkerToSnapshotter(
-    _ snapshotter: Snapshotter, at coordinate: CLLocationCoordinate2D
-  ) {
-    // 添加位置标记
-    var source = GeoJSONSource(id: "snapshot-location-source")
-    source.data = .feature(Feature(geometry: .point(Point(coordinate))))
-    try? snapshotter.addSource(source)
-
-    // 创建位置标记图片（与起点同款：强调色圆点带光环）
-    let accentColor = UIColor(named: "AccentColor") ?? .tintColor
-    if let locationImage = createStartMarkerImage(color: accentColor) {
-      try? snapshotter.addImage(locationImage, id: "snapshot-location-marker")
-    }
-
-    var layer = SymbolLayer(id: "snapshot-location-layer", source: "snapshot-location-source")
-    layer.iconImage = .constant(.name("snapshot-location-marker"))
-    layer.iconAllowOverlap = .constant(true)
-    try? snapshotter.addLayer(layer)
-  }
-
-  /// 向Snapshotter添加轨迹图层
+  /// 向Snapshotter添加轨迹线图层（起终点标注由 overlay 手绘，
+  /// Snapshotter 的运行时 addImage + SymbolLayer 不渲染）
   private func addTrackLayersToSnapshotter(_ snapshotter: Snapshotter) {
     let allPoints = trackSegments.flatMap { $0 }.map(\.coordinate)
     guard allPoints.count >= 2 else { return }
@@ -733,38 +737,6 @@ final class TrackingMapView: UIView {
     routeLayer.lineCap = .constant(.round)
     routeLayer.lineJoin = .constant(.round)
     try? snapshotter.addLayer(routeLayer)
-
-    // 添加起点标记（自绘圆点带光环）
-    if let startPoint = allPoints.first {
-      var startSource = GeoJSONSource(id: "snapshot-start-source")
-      startSource.data = .feature(Feature(geometry: .point(Point(startPoint))))
-      try? snapshotter.addSource(startSource)
-
-      if let startImage = createStartMarkerImage(color: config.routeColor) {
-        try? snapshotter.addImage(startImage, id: "snapshot-start-marker")
-      }
-
-      var startLayer = SymbolLayer(id: "snapshot-start-layer", source: "snapshot-start-source")
-      startLayer.iconImage = .constant(.name("snapshot-start-marker"))
-      startLayer.iconAllowOverlap = .constant(true)
-      try? snapshotter.addLayer(startLayer)
-    }
-
-    // 添加终点标记（棋盘旗图标）
-    if let endPoint = allPoints.last, allPoints.count > 1 {
-      var endSource = GeoJSONSource(id: "snapshot-end-source")
-      endSource.data = .feature(Feature(geometry: .point(Point(endPoint))))
-      try? snapshotter.addSource(endSource)
-
-      if let endImage = UIImage(named: Self.endMarkerAssetName) {
-        try? snapshotter.addImage(endImage, id: "snapshot-end-marker")
-      }
-
-      var endLayer = SymbolLayer(id: "snapshot-end-layer", source: "snapshot-end-source")
-      endLayer.iconImage = .constant(.name("snapshot-end-marker"))
-      endLayer.iconAllowOverlap = .constant(true)
-      try? snapshotter.addLayer(endLayer)
-    }
   }
 
   // MARK: - Private Methods - 图层更新
