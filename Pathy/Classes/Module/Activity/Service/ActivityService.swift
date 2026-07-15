@@ -12,7 +12,7 @@ import UIKit
 
 enum ActivityService {
 
-	/// 创建一条活动记录：先尝试上传轨迹图（失败不阻塞主流程，仅记日志），
+	/// 创建一条活动记录：先上传轨迹图（失败直接抛错，不提交创建请求），
 	/// 再提交创建请求；成功后广播 .activityRecordsDidChange（携带新记录）供 Home 增量更新缓存。
 	static func create(
 		title: String,
@@ -39,6 +39,7 @@ enum ActivityService {
 				)
 			} catch {
 				BUDLog("Failed to upload track image: \(error)")
+				throw error
 			}
 		}
 		// 服务端响应不再回传 activityDate，广播时用请求里的值本地补齐
