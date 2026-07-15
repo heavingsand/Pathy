@@ -117,7 +117,10 @@ final class ActivityDetailSheetView: UIView {
 		}
 		scrollView.snp.makeConstraints { make in
 			make.top.equalTo(grabber.snp.bottom)
-			make.leading.trailing.bottom.equalToSuperview()
+			make.leading.trailing.equalToSuperview()
+			// 初始 height==0（metrics 注入前）装不下 grabber 固定高度，
+			// 钉底降为 high 让引擎优雅让位，避免约束冲突告警
+			make.bottom.equalToSuperview().priority(.high)
 		}
 
 		let pan = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
