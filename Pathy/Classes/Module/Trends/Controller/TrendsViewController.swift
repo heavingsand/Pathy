@@ -78,6 +78,15 @@ class TrendsViewController: BUDViewController {
 
 		setupUI()
 		bindViewModel()
+		observeSubscriptionStatus()
+	}
+
+	override func viewWillAppear(_ animated: Bool) {
+		super.viewWillAppear(animated)
+
+		// 剩余天数随日期变化，回到页面时重算；退订发生在 App 外且无交易事件，主动刷新捕捉
+		refreshPaywallButton()
+		Task { await SubscriptionManager.shared.refreshSubscriptionInfo() }
 	}
 
 	// MARK: - Setup UI
@@ -143,6 +152,43 @@ class TrendsViewController: BUDViewController {
 			canGoPrev: !range.isAtMin,
 			canGoNext: !range.containsToday
 		)
+	}
+
+	// MARK: - Subscription
+
+	private func observeSubscriptionStatus() {
+		refreshPaywallButton()
+		NotificationCenter.default.publisher(for: .subscriptionStatusDidChange)
+			.receive(on: DispatchQueue.main)
+			.sink { [weak self] _ in
+				self?.refreshPaywallButton()
+			}
+			.store(in: &cancellables)
+	}
+
+	/// 按订阅态刷新右上角按钮：
+	/// 订阅中显示 PRO（不可点）；已取消续订显示剩余天数；未订阅显示 Upgrade（后两者点击拉起付费墙）
+	private func refreshPaywallButton() {
+		let title: String
+		var isTappable = true
+		switch SubscriptionManager.shared.subscriptionInfo {
+		case .subscribed:
+			title = "PRO"
+			isTappable = false
+		case .cancelled(let until):
+			if let until {
+				let days = max(1, Int(ceil(until.timeIntervalSinceNow / 86400)))
+				title = days == 1 ? "1 Day Left" : "\(days) Days Left"
+			} else {
+				title = "Upgrade"
+			}
+		case .notSubscribed:
+			title = "Upgrade"
+		}
+		paywallButton.bud.update { cfg in
+			cfg.updateNormal { $0.title = title }
+		}
+		paywallButton.isUserInteractionEnabled = isTappable
 	}
 
 	// MARK: - Actions
