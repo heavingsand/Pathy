@@ -9,6 +9,7 @@ import UIKit
 import SnapKit
 import Combine
 import CoreLocation
+import Defaults
 
 /// 地图追踪页面 - 显示地图、轨迹、统计数据和控制按钮
 final class MapViewController: BUDViewController {
@@ -32,6 +33,52 @@ final class MapViewController: BUDViewController {
 
 	/// 是否正在导图并保存活动
 	private var isSavingActivity = false
+
+	#if DEBUG
+	/// DEBUG：mock 轨迹（「Mock 保存轨迹」开启时 handleStop 生成，保存时替代真实轨迹）
+	private var mockTrackSegments: [[CLLocation]]?
+
+	/// DEBUG：生成一条接近真实驾驶的 mock 轨迹（沿街区直行 + 偶尔转弯，
+	/// 带时间戳与速度，约 5 分钟 / 3 公里），无法实测真实轨迹时验证保存链路用
+	private func makeMockTrackSegments() -> [[CLLocation]] {
+		let center = LocationManager.shared.currentLocation?.coordinate
+			?? CLLocationCoordinate2D(latitude: 37.3861, longitude: -122.0839)
+		var latitude = center.latitude
+		var longitude = center.longitude
+		var heading = Double.random(in: 0..<360)
+		// 直行一段再转弯，模拟街区驾驶
+		var straightRemaining = Int.random(in: 15...40)
+		let startTime = Date().addingTimeInterval(-300)
+		var points: [CLLocation] = []
+		for second in 0..<300 {
+			let speed = Double.random(in: 9...14)  // 约 32~50 km/h
+			straightRemaining -= 1
+			if straightRemaining <= 0 {
+				heading += ([90.0, -90.0, 45.0, -45.0].randomElement() ?? 90)
+					+ .random(in: -6...6)
+				straightRemaining = Int.random(in: 15...40)
+			} else {
+				// 直行时的微小方向抖动
+				heading += .random(in: -1.5...1.5)
+			}
+			let radians = heading * .pi / 180
+			latitude += speed * cos(radians) / 111_320
+			longitude += speed * sin(radians) / (111_320 * cos(latitude * .pi / 180))
+			points.append(
+				CLLocation(
+					coordinate: CLLocationCoordinate2D(latitude: latitude, longitude: longitude),
+					altitude: 30 + sin(Double(second) / 40) * 15,
+					horizontalAccuracy: 5,
+					verticalAccuracy: 5,
+					course: heading.truncatingRemainder(dividingBy: 360),
+					speed: speed,
+					timestamp: startTime.addingTimeInterval(Double(second))
+				)
+			)
+		}
+		return [points]
+	}
+	#endif
 
 	// MARK: - Life Cycle
 
@@ -332,6 +379,14 @@ final class MapViewController: BUDViewController {
 		guard !isSavingActivity else { return }
 		isSavingActivity = true
 
+		#if DEBUG
+		// DEBUG：设置页「Mock 保存轨迹」开启时，用 mock 轨迹生成图片与保存数据
+		mockTrackSegments = Defaults[.debugMockActivitySave] ? makeMockTrackSegments() : nil
+		if let mockTrackSegments {
+			mapView.updateTrack(segments: mockTrackSegments, animated: false)
+		}
+		#endif
+
 		// 缩放到完整轨迹
 		mapView.zoomToFitTrack()
 
@@ -395,14 +450,30 @@ final class MapViewController: BUDViewController {
 
 	@MainActor
 	private func saveActivity(trackImage: UIImage) async {
+		var trackSegments = viewModel.trackSegments
+		var duration = viewModel.duration
+		var distance = viewModel.distance
+		#if DEBUG
+		// DEBUG：「Mock 保存轨迹」开启时保存数据同样使用 mock 轨迹，时长/距离按 mock 轨迹重算
+		if let mockTrackSegments {
+			trackSegments = mockTrackSegments
+			let points = mockTrackSegments.flatMap { $0 }
+			if let first = points.first, let last = points.last {
+				duration = last.timestamp.timeIntervalSince(first.timestamp)
+			}
+			distance = zip(points, points.dropFirst()).reduce(0) { total, pair in
+				total + pair.1.distance(from: pair.0)
+			}
+		}
+		#endif
 		do {
 			let activity = try await ActivityService.create(
 				title: viewModel.tripName,
 				notes: "",
-				duration: viewModel.duration,
-				distance: viewModel.distance,
+				duration: duration,
+				distance: distance,
 				trackImage: trackImage,
-				trackSegments: viewModel.trackSegments
+				trackSegments: trackSegments
 			)
 			BUDLog("Activity saved successfully: \(activity.activityId)")
 

@@ -122,8 +122,15 @@ extension SettingItem {
 				type: .debugActivityType,
 				image: .settingsPrivacyPolicy,
 				title: "定位活动类型",
-				cornerRadii: .init(top: 0, bottom: 8),
+				cornerRadii: .init(top: 0, bottom: 0),
 				desc: activityTypeDesc
+			),
+			SettingItem.init(
+				type: .debugMockActivitySave,
+				image: .settingsPrivacyPolicy,
+				title: "Mock 保存轨迹",
+				cornerRadii: .init(top: 0, bottom: 8),
+				desc: Defaults[.debugMockActivitySave] ? "开" : "关"
 			),
 		]
 	}

@@ -359,6 +359,9 @@ nonisolated extension Defaults.Keys {
 
     /// DEBUG：录制活动类型覆盖（存 ActivityType.rawValue；nil = 跟随用户设置的载具类型）
     static let debugActivityTypeOverride = Key<Int?>.init("debugActivityTypeOverride")
+
+    /// DEBUG：保存 Activity 时使用 mock 轨迹（轨迹/时长/距离全部 mock，无法实测真实轨迹时用）
+    static let debugMockActivitySave = Key<Bool>("debugMockActivitySave", default: false)
 }
 
 extension ActivityType {
