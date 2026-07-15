@@ -58,7 +58,8 @@ final class TrendsPeriodSegmentView: UIView {
 				.padding(.leading, 3)
 			HStack(spacing: 0) {
 				for button in buttons {
-					button.frame(maxWidth: .infinity, maxHeight: .infinity)
+					// resizable 让按钮铺满整个槽位（.frame 只定位不改尺寸），扩大点击热区
+					button.resizable().frame(maxWidth: .infinity, maxHeight: .infinity)
 				}
 			}
 		}
