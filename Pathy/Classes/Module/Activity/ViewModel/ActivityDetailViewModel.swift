@@ -107,6 +107,7 @@ final class ActivityDetailViewModel {
 			activityId: "mock",
 			title: "Lunch Drive",
 			notes: "",
+			startTime: Int(startTime.timeIntervalSince1970),
 			duration: 6000,
 			distance: distance,
 			trackImageURL: "",

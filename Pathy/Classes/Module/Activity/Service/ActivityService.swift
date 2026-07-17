@@ -14,9 +14,11 @@ enum ActivityService {
 
 	/// 创建一条活动记录：先上传轨迹图（失败直接抛错，不提交创建请求），
 	/// 再提交创建请求；成功后广播 .activityRecordsDidChange（携带新记录）供 Home 增量更新缓存。
+	/// - Parameter startDate: 开始录制的时刻；nil 时不上传 startTime，服务端使用其当前时间
 	static func create(
 		title: String,
 		notes: String,
+		startDate: Date?,
 		duration: Double,
 		distance: Double,
 		trackImage: UIImage?,
@@ -42,18 +44,18 @@ enum ActivityService {
 				throw error
 			}
 		}
-		// 服务端响应不再回传 activityDate，广播时用请求里的值本地补齐
-		let activityDate = Date().activityDayUnixSeconds
 		let req = ActivityCreateReq(
 			title: title,
 			notes: notes,
-			activityDate: activityDate,
+			startTime: startDate.map { Int($0.timeIntervalSince1970) },
 			duration: duration,
 			distance: distance,
 			trackImageURL: trackImageURL,
 			trackDataJSON: trackDataJSON
 		)
 		let activity: Activity = try await ActivityAPI.create(req).perform()
+		// activityDate 以服务端按 startTime + timeZone 计算的值为准，异常未回传时本地兜底
+		let activityDate = activity.activityDate ?? Date().activityDayUnixSeconds
 		NotificationCenter.default.post(
 			name: .activityRecordsDidChange,
 			object: nil,
@@ -245,7 +247,7 @@ enum ActivityChange {
 	/// userInfo 中携带 ActivityChange 的 key
 	static let userInfoKey = "change"
 
-	/// 新建成功（携带服务端返回的记录；activityDate 服务端不再回传，由创建请求本地补齐）
+	/// 新建成功（携带服务端返回的记录；activityDate 以服务端计算值为准，未回传时本地兜底）
 	case created(Activity, activityDate: Int)
 	/// 删除成功（activityDate 为该记录所在日 0 点 unix 秒，来源无法确定时为 nil）
 	case deleted(activityId: String, activityDate: Int?)

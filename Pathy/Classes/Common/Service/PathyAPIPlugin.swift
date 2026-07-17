@@ -21,6 +21,7 @@ struct PathyAPIPlugin: RestAPIPlugin {
 		if request.value(forHTTPHeaderField: "platform") == nil {
 			request.setValue("ios", forHTTPHeaderField: "platform")
 		}
+		request.setValue(TimeZone.autoupdatingCurrent.identifier, forHTTPHeaderField: "timeZone")
 		if let user = Defaults[.user] {
 			if request.value(forHTTPHeaderField: "uid") == nil {
 				request.setValue(user.id, forHTTPHeaderField: "uid")

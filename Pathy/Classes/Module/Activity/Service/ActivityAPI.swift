@@ -72,7 +72,8 @@ extension ActivityAPI: Request {
 struct ActivityCreateReq: Codable, Sendable {
     let title: String
     let notes: String
-    let activityDate: Int
+    /// 活动开始时间 unix 秒；nil 时不编码该键，服务端使用其当前时间
+    let startTime: Int?
     let duration: Double
     let distance: Double
     let trackImageURL: String
@@ -83,12 +84,16 @@ struct ActivityDeleteReq: Codable, Sendable {
     let activityId: String
 }
 
-/// 创建响应与列表项共用同一结构；服务端已精简，不再下发
-/// activityDate / createTime / trackDataJSON（完整轨迹走详情接口）
+/// 创建响应与列表项共用同一结构；服务端不下发
+/// createTime / trackDataJSON（完整轨迹走详情接口）
 struct Activity: Codable, Sendable {
     let activityId: String
     let title: String
     let notes: String
+    /// 活动开始时间 unix 秒（创建/列表响应均回传）
+    let startTime: Int?
+    /// 服务端按 startTime + timeZone 计算的当天 0 点 unix 秒；仅创建响应回传，列表项为 nil
+    let activityDate: Int?
     let duration: Double
     let distance: Double
     let trackImageURL: String
@@ -99,6 +104,8 @@ struct ActivityDetail: Codable, Sendable {
     let activityId: String
     let title: String
     let notes: String
+    /// 活动开始时间 unix 秒
+    let startTime: Int?
     let duration: Double
     let distance: Double
     let trackImageURL: String

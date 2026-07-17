@@ -41,9 +41,12 @@ final class MapViewModel: ObservableObject {
     
     /// 轨迹段
     @Published private(set) var trackSegments: [[CLLocation]] = []
-    
+
     // MARK: - Properties
-    
+
+    /// 开始录制的时刻（创建活动时作为 startTime 上传）
+    private(set) var startDate: Date?
+
     /// 行程名称（根据当前时间自动生成）
     var tripName: String {
         return Self.generateTripName()
@@ -203,6 +206,7 @@ final class MapViewModel: ObservableObject {
         duration = 0
         distance = 0
         averageSpeed = 0
+        startDate = Date()
 
         // 按用户选择的载具类型调校定位参数（记录点间距/精度阈值/速度平滑）
         #if DEBUG
@@ -277,6 +281,7 @@ final class MapViewModel: ObservableObject {
         distance = 0
         averageSpeed = 0
         trackSegments = []
+        startDate = nil
         
         BUDLog("Tracking reset")
     }
