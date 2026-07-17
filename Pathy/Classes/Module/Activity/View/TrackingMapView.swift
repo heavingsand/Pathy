@@ -24,7 +24,7 @@ struct TrackingMapConfig {
 
   /// 默认配置
   static let `default` = TrackingMapConfig(
-    routeColor: .tintColor,  // App 强调色 #6A6FF4
+    routeColor: UIColor(red: 0.45, green: 0.51, blue: 0.98, alpha: 1),
     routeWidth: 5.0,
     mapPadding: UIEdgeInsets(top: 80, left: 40, bottom: 300, right: 40)
   )
@@ -54,6 +54,9 @@ final class TrackingMapView: UIView {
     static let endMarker = "end-marker"
   }
 
+  /// 起点图标资源名（详情页标注与导出图共用，24×24 渲染）
+  private static let startMarkerAssetName = "activity-track-start"
+
   /// 终点棋盘旗图标资源名
   private static let endMarkerAssetName = "activity-track-end"
 
@@ -74,6 +77,12 @@ final class TrackingMapView: UIView {
   /// 地图加载完成回调
   var onMapLoaded: (() -> Void)?
 
+  /// 用户手势打断跟随（脱离追踪态）时回调，供控制器同步按钮状态
+  var onFollowingInterrupted: (() -> Void)?
+
+  /// 地图相机 bearing 变化回调（指南针图标旋转用）
+  var onBearingChanged: ((CLLocationDirection) -> Void)?
+
   /// 待执行的居中操作（地图未加载完成时缓存）
   private var pendingCenterOperation: (() -> Void)?
 
@@ -84,7 +93,7 @@ final class TrackingMapView: UIView {
     }
   }
 
-  /// 是否为轨迹起点外层光环添加扩散呼吸动画
+  /// 起点标记用详情页样式（24pt 纯实心圆标注）替代默认的光环+圆核 SymbolLayer
   internal var animatesStartPointMarker: Bool = false {
     didSet {
       guard animatesStartPointMarker != oldValue, isMapLoaded else { return }
@@ -92,11 +101,42 @@ final class TrackingMapView: UIView {
     }
   }
 
+  /// 是否显示轨迹终点标记（录制页关闭：终点与用户定位标注重叠，终点只在导出图与详情页显示）
+  var showsEndMarker: Bool = true {
+    didSet {
+      guard showsEndMarker != oldValue, isMapLoaded else { return }
+      updateEndPointLayer()
+    }
+  }
+
+  /// 是否跟随用户（追踪态：持续居中用户位置，行驶方向朝上）
+  var isFollowingUser: Bool = false {
+    didSet {
+      guard isFollowingUser != oldValue else { return }
+      if isFollowingUser {
+        // 进入跟随：立即居中并转向最新朝向；箭头固定朝上（地图代替箭头旋转）
+        userLocationView.updateHeading(0, animated: true)
+        applyFollowCamera()
+      } else {
+        // 退出跟随：恢复箭头按真实朝向旋转；相机由调用方处理（如 zoomToFitTrack）
+        userLocationView.updateHeading(userHeading, animated: true)
+      }
+    }
+  }
+
+  /// 录制中把路线末端延伸到用户当前位置（录点有校验+最小距离两道闸，路线头部会滞后于定位标注）
+  var extendsTrackToUserLocation: Bool = false {
+    didSet {
+      guard extendsTrackToUserLocation != oldValue, isMapLoaded else { return }
+      updateRouteLayers()
+    }
+  }
+
   /// 轨迹起点的动态标注
   private var startPointAnnotation: ViewAnnotation?
 
   /// 轨迹起点的动态标注视图
-  private lazy var startPointAnnotationView = TrackStartAnnotationView(color: config.routeColor)
+  private lazy var startPointAnnotationView = TrackStartAnnotationView()
 
   /// 用户定位标注
   private var locationAnnotation: ViewAnnotation?
@@ -155,6 +195,12 @@ final class TrackingMapView: UIView {
       make.edges.equalToSuperview()
     }
 
+    // 用户手势脱离跟随 + bearing 变化驱动指南针旋转
+    mapView.gestures.delegate = self
+    mapView.mapboxMap.onCameraChanged.observe { [weak self] payload in
+      self?.onBearingChanged?(payload.cameraState.bearing)
+    }.store(in: &cancellables)
+
     mapView.mapboxMap.onMapLoaded.observeNext { [weak self] _ in
       guard let self else { return }
       isMapLoaded = true
@@ -194,8 +240,12 @@ final class TrackingMapView: UIView {
       try? mapView.mapboxMap.addImage(startImage, id: ImageID.startMarker)
     }
 
-    // 终点：棋盘旗图标资源
-    if let endImage = UIImage(named: Self.endMarkerAssetName) {
+    // 终点：棋盘旗图标资源，24×24 渲染（详情页规格；录制页不显示终点）
+    if let endAsset = UIImage(named: Self.endMarkerAssetName) {
+      let size = CGSize(width: 24, height: 24)
+      let endImage = UIGraphicsImageRenderer(size: size).image { _ in
+        endAsset.draw(in: CGRect(origin: .zero, size: size))
+      }
       try? mapView.mapboxMap.addImage(endImage, id: ImageID.endMarker)
     }
   }
@@ -306,9 +356,10 @@ final class TrackingMapView: UIView {
     guard !allPoints.isEmpty else { return }
 
     do {
+      // bearing 显式回正北：跟随模式可能已把地图转向用户朝向
       let camera = try mapView.mapboxMap.camera(
         for: allPoints,
-        camera: CameraOptions(),
+        camera: CameraOptions(bearing: 0),
         coordinatesPadding: padding ?? config.mapPadding,
         maxZoom: maxZoom,
         offset: nil
@@ -340,7 +391,7 @@ final class TrackingMapView: UIView {
     }
 
     if animated {
-      mapView.camera.ease(to: cameraOptions, duration: 0.3)
+      mapView.camera.ease(to: cameraOptions, duration: 0.5)
     } else {
       mapView.mapboxMap.setCamera(to: cameraOptions)
     }
@@ -350,6 +401,17 @@ final class TrackingMapView: UIView {
   func centerToUserLocation(animated: Bool = true) {
     guard let location = LocationManager.shared.currentLocation else { return }
     centerTo(location.coordinate, animated: animated)
+  }
+
+  /// 相机回正北（保持中心与缩放）
+  func resetBearingToNorth(animated: Bool = true) {
+    guard isMapLoaded else { return }
+    let options = CameraOptions(bearing: 0)
+    if animated {
+      mapView.camera.ease(to: options, duration: 0.5)
+    } else {
+      mapView.mapboxMap.setCamera(to: options)
+    }
   }
 
   /// 更新用户位置标注（首次调用创建，之后移动）
@@ -362,13 +424,37 @@ final class TrackingMapView: UIView {
     } else {
       restoreUserLocationAnnotationIfNeeded()
     }
+
+    if isFollowingUser {
+      applyFollowCamera()
+    }
+    // 绘制与定位标注同步刷新（线尾延伸到当前位置）
+    if extendsTrackToUserLocation {
+      updateRouteLayers()
+    }
   }
 
   /// 更新用户朝向
   func updateUserHeading(_ heading: CLLocationDirection, animated: Bool = true) {
     guard heading.isFinite, heading >= 0 else { return }
     userHeading = heading.truncatingRemainder(dividingBy: 360)
-    userLocationView.updateHeading(userHeading, animated: animated)
+    if isFollowingUser {
+      // 跟随中箭头保持朝上，由相机 bearing 代替箭头旋转
+      applyFollowCamera()
+    } else {
+      userLocationView.updateHeading(userHeading, animated: animated)
+    }
+  }
+
+  /// 跟随相机：居中最新位置 + bearing 对齐最新朝向（heading-up）
+  private func applyFollowCamera() {
+    guard isMapLoaded, let coordinate = userLocationCoordinate else { return }
+    let options = CameraOptions(
+      center: coordinate,
+      padding: cameraPadding,
+      bearing: userHeading
+    )
+    mapView.camera.ease(to: options, duration: 0.5)
   }
 
   // MARK: - Public Methods - 测试
@@ -582,13 +668,15 @@ final class TrackingMapView: UIView {
 
       // layers 渲染：轨迹线走 snapshotter 图层；起终点标注改为 overlay 手绘
       // （Snapshotter 的运行时 addImage + SymbolLayer 不渲染，静默失败），
-      // 样式与详情页地图一致：起点光环圆点 + 终点棋盘旗，中心对齐坐标
+      // 样式与详情页地图一致：起点图标 + 终点棋盘旗，中心对齐坐标
       if rendering == .layers {
         if !useDefaultLocation {
           self.addTrackLayersToSnapshotter(snapshotter)
         }
-        let startImage = self.createStartMarkerImage(color: self.config.routeColor)
-        // 单点兜底：只画起点样式标记（原「当前位置」标记同款）
+        // 导出图起终点标记统一 24×24（与详情页一致）
+        let markerSize: CGFloat = 24
+        let startImage = UIImage(named: Self.startMarkerAssetName)
+        // 单点兜底：只画起点标记
         let endImage = useDefaultLocation ? nil : UIImage(named: Self.endMarkerAssetName)
         let startCoordinate = allPoints[0]
         let endCoordinate = allPoints.last
@@ -600,10 +688,10 @@ final class TrackingMapView: UIView {
             let point = overlay.pointForCoordinate(coordinate)
             image.draw(
               in: CGRect(
-                x: point.x - image.size.width / 2,
-                y: point.y - image.size.height / 2,
-                width: image.size.width,
-                height: image.size.height
+                x: point.x - markerSize / 2,
+                y: point.y - markerSize / 2,
+                width: markerSize,
+                height: markerSize
               )
             )
           }
@@ -742,19 +830,12 @@ final class TrackingMapView: UIView {
   // MARK: - Private Methods - 图层更新
 
   private func updateRouteLayers() {
-    let allPoints = trackSegments.flatMap { $0 }.map(\.coordinate)
+    var allPoints = trackSegments.flatMap { $0 }.map(\.coordinate)
+    // 线尾延伸：路线头部实时跟到定位标注，消除录点阈值造成的滞后
+    if extendsTrackToUserLocation, let userLocationCoordinate, !allPoints.isEmpty {
+      allPoints.append(userLocationCoordinate)
+    }
     guard allPoints.count >= 2 else {
-      removeRouteLayers()
-      return
-    }
-
-    // 创建多段LineString
-    var lineStrings: [LineString] = []
-    for segment in trackSegments where segment.count >= 2 {
-      lineStrings.append(LineString(segment.map(\.coordinate)))
-    }
-
-    guard !lineStrings.isEmpty else {
       removeRouteLayers()
       return
     }
@@ -864,6 +945,11 @@ final class TrackingMapView: UIView {
   }
 
   private func updateEndPointLayer() {
+    guard showsEndMarker else {
+      removeEndPointLayer()
+      return
+    }
+
     let allPoints = trackSegments.flatMap { $0 }
     guard let endPoint = allPoints.last, allPoints.count > 1 else {
       removeEndPointLayer()
@@ -905,7 +991,7 @@ final class TrackingMapView: UIView {
       let userLocationCoordinate
     else { return }
 
-    userLocationView.updateHeading(userHeading, animated: false)
+    userLocationView.updateHeading(isFollowingUser ? 0 : userHeading, animated: false)
     let annotation = ViewAnnotation(
       coordinate: userLocationCoordinate,
       view: userLocationView
@@ -955,117 +1041,60 @@ final class TrackingMapView: UIView {
   }
 }
 
-// MARK: - TrackStartAnnotationView
+// MARK: - GestureManagerDelegate
 
-/// 轨迹起点标注：实心圆核外叠加向外扩散并渐隐的光环
-private final class TrackStartAnnotationView: UIView {
-  private enum Metrics {
-    static let size = CGSize(width: 56, height: 56)
-    static let pulseSize: CGFloat = 28
-    static let coreSize: CGFloat = 18
-    static let pulseScale: CGFloat = 2
-    static let pulseDuration: TimeInterval = 1.6
+extension TrackingMapView: GestureManagerDelegate {
+  func gestureManager(_ gestureManager: GestureManager, didBegin gestureType: GestureType) {
+    // 任意改变相机的手势（拖拽/缩放/旋转等）脱离跟随；单击不改变相机不算
+    guard gestureType != .singleTap, isFollowingUser else { return }
+    isFollowingUser = false
+    onFollowingInterrupted?()
   }
 
-  private static let pulseAnimationKey = "track-start-pulse"
+  func gestureManager(
+    _ gestureManager: GestureManager, didEnd gestureType: GestureType, willAnimate: Bool
+  ) {}
 
-  private let color: UIColor
-  private let pulseLayer = CALayer()
-  private let coreLayer = CALayer()
+  func gestureManager(_ gestureManager: GestureManager, didEndAnimatingFor gestureType: GestureType) {}
+}
 
-  init(color: UIColor) {
-    self.color = color
-    super.init(frame: .zero)
+// MARK: - TrackStartAnnotationView
+
+/// 轨迹起点标注：activity-track-start 图标 24×24（详情页样式，无动画）
+private final class TrackStartAnnotationView: UIView {
+  private enum Metrics {
+    static let size = CGSize(width: 24, height: 24)
+  }
+
+  private let imageView = UIImageView(image: UIImage(named: "activity-track-start"))
+
+  override init(frame: CGRect) {
+    super.init(frame: frame)
     commonInit()
   }
 
   required init?(coder: NSCoder) {
-    color = .tintColor
     super.init(coder: coder)
     commonInit()
-  }
-
-  deinit {
-    NotificationCenter.default.removeObserver(self)
   }
 
   override var intrinsicContentSize: CGSize {
     Metrics.size
   }
 
-  override func didMoveToWindow() {
-    super.didMoveToWindow()
-    updatePulseAnimation()
-  }
-
-  override func layoutSubviews() {
-    super.layoutSubviews()
-
-    let center = CGPoint(x: bounds.midX, y: bounds.midY)
-    pulseLayer.frame = circleFrame(size: Metrics.pulseSize, center: center)
-    pulseLayer.cornerRadius = Metrics.pulseSize / 2
-    coreLayer.frame = circleFrame(size: Metrics.coreSize, center: center)
-    coreLayer.cornerRadius = Metrics.coreSize / 2
-  }
-
   // MARK: - Private
 
   private func commonInit() {
     isUserInteractionEnabled = false
-    layer.masksToBounds = false
+    imageView.contentMode = .scaleAspectFit
+    addSubview(imageView)
 
     snp.makeConstraints { make in
       make.size.equalTo(Metrics.size)
     }
-
-    pulseLayer.backgroundColor = color.withAlphaComponent(0.25).cgColor
-    pulseLayer.opacity = 0
-    layer.addSublayer(pulseLayer)
-
-    coreLayer.backgroundColor = color.cgColor
-    layer.addSublayer(coreLayer)
-
-    NotificationCenter.default.addObserver(
-      self,
-      selector: #selector(updatePulseAnimation),
-      name: UIApplication.willEnterForegroundNotification,
-      object: nil
-    )
-    NotificationCenter.default.addObserver(
-      self,
-      selector: #selector(updatePulseAnimation),
-      name: UIAccessibility.reduceMotionStatusDidChangeNotification,
-      object: nil
-    )
-  }
-
-  private func circleFrame(size: CGFloat, center: CGPoint) -> CGRect {
-    CGRect(
-      x: center.x - size / 2,
-      y: center.y - size / 2,
-      width: size,
-      height: size
-    )
-  }
-
-  @objc private func updatePulseAnimation() {
-    pulseLayer.removeAnimation(forKey: Self.pulseAnimationKey)
-    guard window != nil, !UIAccessibility.isReduceMotionEnabled else { return }
-
-    let scale = CABasicAnimation(keyPath: "transform.scale")
-    scale.fromValue = 1
-    scale.toValue = Metrics.pulseScale
-
-    let fade = CABasicAnimation(keyPath: "opacity")
-    fade.fromValue = 1
-    fade.toValue = 0
-
-    let animation = CAAnimationGroup()
-    animation.animations = [scale, fade]
-    animation.duration = Metrics.pulseDuration
-    animation.repeatCount = .infinity
-    animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
-    pulseLayer.add(animation, forKey: Self.pulseAnimationKey)
+    imageView.snp.makeConstraints { make in
+      make.edges.equalToSuperview()
+    }
   }
 }
 
@@ -1076,11 +1105,11 @@ final class UserLocationAnnotationView: UIView {
   private enum Metrics {
     static let size = CGSize(width: 63, height: 60)
     static let locationCenter = CGPoint(x: 32, y: 48)
-    /// 光环基准尺寸（起点标记规格：28pt @ 25% 透明度）
-    static let haloSize: CGFloat = 28
+    /// 涟漪基准尺寸（起点标记规格：28pt @ 25% 透明度，初始不可见）
+    static let pulseSize: CGFloat = 28
     /// 实心核尺寸（起点标记规格：18pt）
     static let coreSize: CGFloat = 18
-    static let pulseScale: CGFloat = 2.0
+    static let pulseScale: CGFloat = 2
     static let pulseDuration: TimeInterval = 1.6
     static let headingAnimationDuration: TimeInterval = 0.2
   }
@@ -1092,7 +1121,7 @@ final class UserLocationAnnotationView: UIView {
   private let headingLayer = CALayer()
   private let directionGradientLayer = CAGradientLayer()
   private let directionMaskLayer = CAShapeLayer()
-  /// 外层光晕，向外扩散并渐隐（呼吸动画）
+  /// 扩散涟漪（与轨迹起点同款：无静态外圈，仅动画期间向外扩散渐隐）
   private let pulseLayer = CALayer()
   /// 实心核
   private let coreLayer = CALayer()
@@ -1118,11 +1147,7 @@ final class UserLocationAnnotationView: UIView {
 
   override func didMoveToWindow() {
     super.didMoveToWindow()
-    if window != nil {
-      startPulsing()
-    } else {
-      pulseLayer.removeAnimation(forKey: Self.pulseAnimationKey)
-    }
+    updatePulseAnimation()
   }
 
   override func layoutSubviews() {
@@ -1143,8 +1168,8 @@ final class UserLocationAnnotationView: UIView {
     directionPath.close()
     directionMaskLayer.path = directionPath.cgPath
 
-    pulseLayer.frame = circleFrame(size: Metrics.haloSize)
-    pulseLayer.cornerRadius = Metrics.haloSize / 2
+    pulseLayer.frame = circleFrame(size: Metrics.pulseSize)
+    pulseLayer.cornerRadius = Metrics.pulseSize / 2
     coreLayer.frame = circleFrame(size: Metrics.coreSize)
     coreLayer.cornerRadius = Metrics.coreSize / 2
   }
@@ -1201,9 +1226,10 @@ final class UserLocationAnnotationView: UIView {
     headingLayer.addSublayer(directionGradientLayer)
     layer.addSublayer(headingLayer)
 
-    // 与轨迹起点标记同款：强调色实心核 + 25% 透明度光环
-    let locationColor = UIColor.tintColor
+    // 实心核 + 扩散涟漪（无静态外圈），颜色与轨迹一致
+    let locationColor = UIColor(red: 0.45, green: 0.51, blue: 0.98, alpha: 1)
     pulseLayer.backgroundColor = locationColor.withAlphaComponent(0.25).cgColor
+    pulseLayer.opacity = 0
     layer.addSublayer(pulseLayer)
 
     coreLayer.backgroundColor = locationColor.cgColor
@@ -1211,8 +1237,14 @@ final class UserLocationAnnotationView: UIView {
 
     NotificationCenter.default.addObserver(
       self,
-      selector: #selector(startPulsing),
+      selector: #selector(updatePulseAnimation),
       name: UIApplication.willEnterForegroundNotification,
+      object: nil
+    )
+    NotificationCenter.default.addObserver(
+      self,
+      selector: #selector(updatePulseAnimation),
+      name: UIAccessibility.reduceMotionStatusDidChangeNotification,
       object: nil
     )
   }
@@ -1226,23 +1258,23 @@ final class UserLocationAnnotationView: UIView {
     )
   }
 
-  /// 启动光晕脉冲（重复调用安全：先移除旧动画）
-  @objc private func startPulsing() {
+  @objc private func updatePulseAnimation() {
     pulseLayer.removeAnimation(forKey: Self.pulseAnimationKey)
+    guard window != nil, !UIAccessibility.isReduceMotionEnabled else { return }
 
     let scale = CABasicAnimation(keyPath: "transform.scale")
-    scale.fromValue = 1.0
+    scale.fromValue = 1
     scale.toValue = Metrics.pulseScale
 
     let fade = CABasicAnimation(keyPath: "opacity")
-    fade.fromValue = 1.0
-    fade.toValue = 0.0
+    fade.fromValue = 1
+    fade.toValue = 0
 
-    let group = CAAnimationGroup()
-    group.animations = [scale, fade]
-    group.duration = Metrics.pulseDuration
-    group.repeatCount = .infinity
-    group.timingFunction = CAMediaTimingFunction(name: .easeOut)
-    pulseLayer.add(group, forKey: Self.pulseAnimationKey)
+    let animation = CAAnimationGroup()
+    animation.animations = [scale, fade]
+    animation.duration = Metrics.pulseDuration
+    animation.repeatCount = .infinity
+    animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
+    pulseLayer.add(animation, forKey: Self.pulseAnimationKey)
   }
 }
