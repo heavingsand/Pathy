@@ -34,6 +34,9 @@ final class MapViewController: BUDViewController {
 	/// 是否正在导图并保存活动
 	private var isSavingActivity = false
 
+	/// 追踪态（页面级）：相机跟随用户、行驶方向朝上；自由态相机不跟随、箭头按朝向旋转
+	private var isFocusModeEnabled = true
+
 	#if DEBUG
 	/// DEBUG：mock 轨迹（「Mock 保存轨迹」开启时 handleStop 生成，保存时替代真实轨迹）
 	private var mockTrackSegments: [[CLLocation]]?
@@ -131,6 +134,8 @@ final class MapViewController: BUDViewController {
 		// 添加底部数据视图与控制视图（数据视图在下层，控制视图在上层）
 		view.addSubview(statsView)
 		view.addSubview(controlView)
+		// 追踪/自由模式切换按钮：z 序在 statsView 之下（计时页全屏时被盖住）
+		view.insertSubview(focusModeButton, belowSubview: statsView)
 
 		controlView.snp.makeConstraints { make in
 			make.leading.trailing.bottom.equalToSuperview()
@@ -139,6 +144,11 @@ final class MapViewController: BUDViewController {
 			make.leading.equalToSuperview().offset(14)
 			make.trailing.equalToSuperview().offset(-14)
 			make.bottom.equalTo(controlView.snp.top).offset(-15)
+		}
+		focusModeButton.snp.makeConstraints { make in
+			make.trailing.equalToSuperview().offset(-14)
+			make.bottom.equalTo(statsView.snp.top).offset(-15)
+			make.width.height.equalTo(50)
 		}
 
 		// 全屏模式右上角的缩小按钮（最后添加，z 序最高，盖住全屏 statsView）
@@ -155,13 +165,6 @@ final class MapViewController: BUDViewController {
 
 	private func setupNavBarItems() {
 		navBar.setBackImage("nav_back_bordered", style: .bordered)
-		// 定位按钮
-		navBar.setRightItem(
-			image: UIImage(systemName: "location.fill"),
-			style: .bordered
-		) { [weak self] in
-			self?.handleLocationTapped()
-		}
 	}
 
 	/// 按 isStatsExpanded 切换统计视图 compact/expanded 布局（0.3s 动画）
@@ -170,6 +173,7 @@ final class MapViewController: BUDViewController {
 		UIView.animate(withDuration: 0.3) {
 			// 仅全屏模式隐藏地图，compact 录制中地图保持可见
 			self.mapView.alpha = expanded ? 0 : 1
+			self.focusModeButton.alpha = expanded ? 0 : 1
 			// alpha 归零后按钮不响应触摸，无需切 isHidden
 			self.collapseButton.alpha = expanded ? 1 : 0
 			// 数据视图：紧凑卡片 ↔ 全屏；控制视图高度由 intrinsicContentSize 自适应
@@ -198,7 +202,6 @@ final class MapViewController: BUDViewController {
 				guard let self = self else { return }
 				self.statsView.locationState = state
 				self.controlView.locationState = state
-				self.updateLocationButtonState(state)
 
 				// 检测是否从未授权变为已授权
 				if state == .available && self.previousLocationState != .available {
@@ -219,9 +222,10 @@ final class MapViewController: BUDViewController {
 				guard let self = self else { return }
 				// 追踪/暂停中屏蔽侧滑返回，防止误退丢失记录
 				self.isShieldGestureBack = state.isActive
-				// 录制中隐藏返回与定位按钮（与展开与否无关）
+				// 追踪中路线末端实时延伸到用户位置（暂停时移动不入轨，线尾收回）
+				self.mapView.extendsTrackToUserLocation = state == .tracking
+				// 录制中隐藏返回按钮（与展开与否无关）
 				self.navBar.setBackButtonHidden(state.isActive)
-				self.navBar.setRightItemHidden(state.isActive)
 				// 结束/重置录制时强制回 compact
 				if !state.isActive {
 					self.isStatsExpanded = false
@@ -339,15 +343,6 @@ final class MapViewController: BUDViewController {
 
 	// MARK: - Actions
 
-	@objc private func handleLocationTapped() {
-		if viewModel.locationState.isAvailable {
-			mapView.centerToUserLocation()
-		} else {
-			// 定位不可用时，打开设置
-			viewModel.openSettings()
-		}
-	}
-
 	@objc private func handleCollapseTapped() {
 		setStatsExpanded(false)
 	}
@@ -357,13 +352,38 @@ final class MapViewController: BUDViewController {
 		guard isStatsExpanded != expanded else { return }
 		isStatsExpanded = expanded
 		updateStatsLayout()
+		// 从计时页切回地图默认追踪态
+		if !expanded {
+			setFocusMode(true)
+		}
 	}
 
 	private func handleStart() {
 		viewModel.startTracking()
+		// 开始记录直接进入追踪态
+		setFocusMode(true)
+	}
 
-		// 居中到用户位置
-		mapView.centerToUserLocation()
+	/// 切换追踪/自由态
+	private func setFocusMode(_ enabled: Bool) {
+		guard isFocusModeEnabled != enabled else { return }
+		isFocusModeEnabled = enabled
+		// 页面级跟随，与录制状态无关；开启时 didSet 内已动画回用户位置+行驶方向朝上
+		mapView.isFollowingUser = enabled
+		if !enabled {
+			// 按钮脱离追踪：回正北、center 不变
+			mapView.resetBearingToNorth()
+		}
+		updateFocusButton()
+	}
+
+	/// 同步模式按钮外观（normal=追踪态指南针，selected=自由态定位准星）
+	private func updateFocusButton() {
+		focusModeButton.isSelected = !isFocusModeEnabled
+		if !isFocusModeEnabled {
+			// 自由态图标不随地图旋转
+			focusModeButton.transform = .identity
+		}
 	}
 
 	private func handlePause() {
@@ -373,6 +393,8 @@ final class MapViewController: BUDViewController {
 
 	private func handleResume() {
 		viewModel.resumeTracking()
+		// 恢复记录强制回追踪态
+		setFocusMode(true)
 	}
 
 	private func handleStop() {
@@ -387,9 +409,7 @@ final class MapViewController: BUDViewController {
 		}
 		#endif
 
-		// 缩放到完整轨迹
-		mapView.zoomToFitTrack()
-
+		// 不动实时地图相机：导出走独立 Snapshotter 自行取景，与当前视角无关
 		HUD.show()
 		mapView.exportSquareImage(sideLength: UIScreen.main.bounds.width) { [weak self] image in
 			Task { @MainActor [weak self] in
@@ -436,28 +456,19 @@ final class MapViewController: BUDViewController {
 		}
 	}
 
-	private func updateLocationButtonState(_ state: LocationServiceState) {
-		// 用着色表达定位权限状态（蓝=可用、红=拒绝、灰=检查中）
-		switch state {
-		case .available:
-			navBar.setRightItemTintColor(UIColor(hexString: "#6366F1"))
-		case .denied, .disabled:
-			navBar.setRightItemTintColor(UIColor(hexString: "#EF4444"))
-		case .checking:
-			navBar.setRightItemTintColor(.gray)
-		}
-	}
-
 	@MainActor
 	private func saveActivity(trackImage: UIImage) async {
 		var trackSegments = viewModel.trackSegments
+		var startDate = viewModel.startDate
 		var duration = viewModel.duration
 		var distance = viewModel.distance
 		#if DEBUG
-		// DEBUG：「Mock 保存轨迹」开启时保存数据同样使用 mock 轨迹，时长/距离按 mock 轨迹重算
+		// DEBUG：「Mock 保存轨迹」开启时保存数据同样使用 mock 轨迹，时长/距离按 mock 轨迹重算；
+		// startDate 同步取 mock 首点时间，否则真实开始时刻 + mock 时长会超过服务端当前时间被校验拒绝
 		if let mockTrackSegments {
 			trackSegments = mockTrackSegments
 			let points = mockTrackSegments.flatMap { $0 }
+			startDate = points.first?.timestamp
 			if let first = points.first, let last = points.last {
 				duration = last.timestamp.timeIntervalSince(first.timestamp)
 			}
@@ -470,6 +481,7 @@ final class MapViewController: BUDViewController {
 			let activity = try await ActivityService.create(
 				title: viewModel.tripName,
 				notes: "",
+				startDate: startDate,
 				duration: duration,
 				distance: distance,
 				trackImage: trackImage,
@@ -502,10 +514,54 @@ final class MapViewController: BUDViewController {
 	private lazy var mapView: TrackingMapView = {
 		let view = TrackingMapView()
 		view.showsUserLocation = true
+		// 录制中终点与用户定位标注重叠，终点旗帜只在导出图与详情页显示
+		view.showsEndMarker = false
+		// 进页默认追踪态（页面级，与录制状态无关）
+		view.isFollowingUser = true
 		view.onMapLoaded = { [weak self] in
 			self?.handleMapLoaded()
 		}
+		// 拖拽/缩放/旋转手势脱离追踪，相机停在手势结束处
+		view.onFollowingInterrupted = { [weak self] in
+			guard let self else { return }
+			isFocusModeEnabled = false
+			updateFocusButton()
+		}
+		// 追踪态下指南针图标反向旋转指北。旋转整个按钮（圆形底不变形）：
+		// configuration 会重设 imageView.frame，对带 transform 的视图赋 frame 会导致图片形变
+		view.onBearingChanged = { [weak self] bearing in
+			guard let self, isFocusModeEnabled else { return }
+			focusModeButton.transform = CGAffineTransform(
+				rotationAngle: CGFloat(-bearing * .pi / 180)
+			)
+		}
 		return view
+	}()
+
+	/// 追踪/自由模式切换按钮（normal=追踪态 home-map-auto 指北旋转，selected=自由态 home-map-focus）
+	private lazy var focusModeButton: UIButton = {
+		let button = UIButton.bud.create(
+			using: .plain()
+				.normal {
+					$0.image = UIImage(named: "home-map-auto")
+					$0.backgroundColor = .white
+					$0.cornerRadius = 25
+					$0.cornerStyle = .fixed
+				}
+				.selected {
+					$0.image = UIImage(named: "home-map-focus")
+				}
+		)
+		// ShadowStyle 走 cfg 需 iOS 18+，直接用 layer 投影
+		button.layer.shadowColor = UIColor.black.cgColor
+		button.layer.shadowOpacity = 0.15
+		button.layer.shadowRadius = 8
+		button.layer.shadowOffset = CGSize(width: 0, height: 2)
+		button.bud.addAction { [weak self] _ in
+			guard let self else { return }
+			setFocusMode(!isFocusModeEnabled)
+		}
+		return button
 	}()
 
 	/// 数据记录视图（顶部）
