@@ -23,15 +23,18 @@ class HomeViewController: BUDViewController {
 		}
 	}
 	private lazy var paywallButton = NavigationButton.bud.create(
-		using: .prominentGlass()
+		using: .plain()
 		.normal({ style in
 			style.title = "Upgrade"
 			style.font = .bud.medium(size: 14)
+			style.textColor = .white
 			style.cornerStyle = .capsule
 			style.contentInsets = .init(top: 4, leading: 13, bottom: 4, trailing: 13)
+			// 不用 Liquid Glass，各版本统一为原 iOS 26 以下的渐变胶囊背景
+			style.customBackgroundView = ProminentGlassGradientView.makeDefault()
 		})
 	).then {
-		$0.style = .prominentGlass
+		$0.style = .plain
 		$0.bud.addAction { [weak self] _ in
 			self?.gotoPaywall()
 		}

@@ -34,15 +34,18 @@ class TrendsViewController: BUDViewController {
 	}
 
 	private lazy var paywallButton = NavigationButton.bud.create(
-		using: .prominentGlass()
+		using: .plain()
 		.normal({ style in
 			style.title = "Upgrade"
 			style.font = .bud.medium(size: 14)
+			style.textColor = .white
 			style.cornerStyle = .capsule
 			style.contentInsets = .init(top: 4, leading: 13, bottom: 4, trailing: 13)
+			// 不用 Liquid Glass，各版本统一为原 iOS 26 以下的渐变胶囊背景
+			style.customBackgroundView = ProminentGlassGradientView.makeDefault()
 		})
 	).then {
-		$0.style = .prominentGlass
+		$0.style = .plain
 		$0.bud.addAction { [weak self] _ in
 			self?.gotoPaywall()
 		}
@@ -116,13 +119,13 @@ class TrendsViewController: BUDViewController {
 		view.addSubview(periodSegmentView)
 		periodSegmentView.snp.makeConstraints { make in
 			make.top.equalTo(view.safeAreaLayoutGuide).offset(48)
-			make.leading.trailing.equalToSuperview().inset(18)
+			make.leading.trailing.equalTo(safeAreaLayoutGuide).inset(18)
 		}
 
 		view.addSubview(dateRangeSelectorView)
 		dateRangeSelectorView.snp.makeConstraints { make in
 			make.top.equalTo(periodSegmentView.snp.bottom).offset(8)
-			make.leading.trailing.equalToSuperview().inset(18)
+			make.leading.trailing.equalTo(safeAreaLayoutGuide).inset(18)
 		}
 
 		view.addSubview(pagerView)
