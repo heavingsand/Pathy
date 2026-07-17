@@ -19,6 +19,9 @@ final class TrackPathView: UIView {
 	/// 线宽相对短边的比例（导出高分辨率时保持视觉粗细一致）
 	private let lineWidthRatio: CGFloat = 0.055
 
+	/// 轨迹颜色（与地图轨迹 TrackingMapConfig.default.routeColor 一致）
+	private let trackColor = UIColor(red: 0.45, green: 0.51, blue: 0.98, alpha: 1)
+
 	// MARK: - Initialization
 
 	override init(frame: CGRect) {
@@ -92,7 +95,7 @@ final class TrackPathView: UIView {
 			// 无可连线的轨迹：画单点圆点
 			let center = point(for: allPoints[0])
 			let radius = lineWidth
-			UIColor(hexString: "#6A6FF4").setFill()
+			trackColor.setFill()
 			UIBezierPath(
 				ovalIn: CGRect(
 					x: center.x - radius, y: center.y - radius,
@@ -112,7 +115,7 @@ final class TrackPathView: UIView {
 				path.addLine(to: point(for: coordinate))
 			}
 		}
-		UIColor(hexString: "#6A6FF4").setStroke()
+		trackColor.setStroke()
 		path.stroke()
 	}
 }
