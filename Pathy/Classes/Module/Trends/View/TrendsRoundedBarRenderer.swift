@@ -8,10 +8,14 @@
 import DGCharts
 import UIKit
 
-/// 胶囊圆角柱状图渲染器（设计稿柱子为两端圆角的胶囊形，DGCharts 默认为直角矩形）
+/// 圆角柱状图渲染器（DGCharts 默认为直角矩形）
 ///
+/// 默认画成两端圆角的胶囊形，可通过 `roundedCorners` 指定只圆顶部等位置。
 /// 仅支持单数据集、非堆叠柱；高亮覆盖层不重绘（配合 `highlightAlpha = 0` 只显示 marker 气泡）
 final class TrendsRoundedBarRenderer: BarChartRenderer {
+
+	/// 需要圆角的角位置，默认四角全圆（胶囊）
+	var roundedCorners: UIRectCorner = .allCorners
 
 	override func drawDataSet(context: CGContext, dataSet: BarChartDataSetProtocol, index: Int) {
 		guard let dataProvider, let barData = dataProvider.barData else { return }
@@ -41,7 +45,11 @@ final class TrendsRoundedBarRenderer: BarChartRenderer {
 			guard viewPortHandler.isInBoundsRight(barRect.minX) else { break }
 
 			let radius = min(barRect.width / 2, barRect.height / 2)
-			let path = UIBezierPath(roundedRect: barRect, cornerRadius: radius)
+			let path = UIBezierPath(
+				roundedRect: barRect,
+				byRoundingCorners: roundedCorners,
+				cornerRadii: CGSize(width: radius, height: radius)
+			)
 			context.setFillColor(dataSet.color(atIndex: i).cgColor)
 			context.addPath(path.cgPath)
 			context.fillPath()

@@ -187,7 +187,9 @@ final class TrendsDrivingStatusCardView: UIView {
 			dataProvider: chartView,
 			animator: chartView.chartAnimator,
 			viewPortHandler: chartView.viewPortHandler
-		)
+		).then {
+			$0.roundedCorners = [.topLeft, .topRight]
+		}
 
 		let xAxis = chartView.xAxis
 		xAxis.labelPosition = .bottom
