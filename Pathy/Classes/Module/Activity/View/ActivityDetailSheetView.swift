@@ -94,17 +94,7 @@ final class ActivityDetailSheetView: UIView {
 		layer.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
 		clipsToBounds = true
 
-		// iOS 26+ 用玻璃背景垫底（scrollView/grabber 作兄弟视图叠在上面），低版本保持纯色
-		if #available(iOS 26.0, *) {
-			backgroundColor = .clear
-			let effectView = UIVisualEffectView(effect: UIGlassEffect())
-			addSubview(effectView)
-			effectView.snp.makeConstraints { make in
-				make.edges.equalToSuperview()
-			}
-		} else {
-			backgroundColor = UIColor(hexString: "#F9F9F9")
-		}
+		backgroundColor = UIColor(hexString: "#F9F9F9")
 
 		addSubview(scrollView)
 		addSubview(grabber)
