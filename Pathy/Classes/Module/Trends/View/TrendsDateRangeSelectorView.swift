@@ -71,20 +71,20 @@ final class TrendsDateRangeSelectorView: UIView {
 	// MARK: - Layout
 
 	var body: Layout {
-		ZStack {
-			titleContainer
-				.overlay {
-					HStack(spacing: 12) {
-						titleLabel.fixedSize()
-						downIconView.fixedSize()
-					}
-				}
-				.frame(maxWidth: .infinity, maxHeight: .infinity)
-			HStack {
-				prevButton.fixedSize()
-				Spacer()
-				nextButton.fixedSize()
+		HStack {
+			prevButton.fixedSize()
+			Spacer()
+			HStack(spacing: 12) {
+					titleLabel.fixedSize()
+					downIconView.fixedSize()
 			}
+			.fixedSize()
+			.overlay {
+					titleContainer
+			}
+			.frame(maxWidth: .infinity)
+			Spacer()
+			nextButton.fixedSize()
 		}
 		.padding(.vertical, 10)
 	}
