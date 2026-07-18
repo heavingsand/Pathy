@@ -29,8 +29,8 @@ final class ActivityDetailViewController: BUDViewController {
 
 	/// 轨迹占可视区域的比例（与保存图片的 exportTrackFraction 一致）
 	private static let trackFraction: CGFloat = 0.6
-	/// minimal 档面板内容高度（标题 + 数据行，来自设计稿）
-	private static let minimalContentHeight: CGFloat = 124
+	/// minimal 档面板内容高度下限（数据到达前 header 为空时的兜底）
+	private static let minimalContentFloor: CGFloat = 124
 
 	private var hasPerformedInitialFit = false
 	private var hasAppeared = false
@@ -100,8 +100,8 @@ final class ActivityDetailViewController: BUDViewController {
 		view.insertSubview(sheetView, aboveSubview: mapView)
 		sheetView.scrollView.addSubview(contentView)
 		contentView.addSubview(headerView)
-		contentView.addSubview(elevationCard)
 		contentView.addSubview(speedCard)
+		contentView.addSubview(elevationCard)
 		// 骨架屏与真实内容同在滚动容器内（可竖直滚动），透明底露出面板底色与 grabber
 		sheetView.scrollView.addSubview(skeletonView)
 	}
@@ -124,12 +124,12 @@ final class ActivityDetailViewController: BUDViewController {
 			make.top.equalToSuperview().offset(25)
 			make.leading.trailing.equalToSuperview()
 		}
-		elevationCard.snp.makeConstraints { make in
+		speedCard.snp.makeConstraints { make in
 			make.top.equalTo(headerView.snp.bottom).offset(35)
 			make.leading.trailing.equalToSuperview().inset(18)
 		}
-		speedCard.snp.makeConstraints { make in
-			make.top.equalTo(elevationCard.snp.bottom).offset(15)
+		elevationCard.snp.makeConstraints { make in
+			make.top.equalTo(speedCard.snp.bottom).offset(15)
 			make.leading.trailing.equalToSuperview().inset(18)
 			make.bottom.equalToSuperview().inset(30)
 		}
@@ -195,6 +195,23 @@ final class ActivityDetailViewController: BUDViewController {
 	/// 数据到达：配置真实内容并渐隐移除骨架屏，绘制轨迹并适配相机
 	private func applyDetail(_ viewModel: ActivityDetailViewModel) {
 		headerView.configure(viewModel: viewModel)
+		// 速度分布数据不足时整卡走空态（分布模块隐藏、曲线走占位）
+		speedCard.configure(
+			title: "Speed",
+			chart: ActivityChartCardView.ChartConfig(
+				samples: viewModel.speedBuckets == nil ? [] : viewModel.speedSamples,
+				maxX: viewModel.chartMaxX,
+				xUnit: viewModel.distanceUnit,
+				yUnit: viewModel.speedUnit,
+				yDecimals: 1,
+				yLabelCount: 5,
+				fillColor: UIColor(red: 0.42, green: 0.44, blue: 0.96, alpha: 0.6)
+			),
+			statRows: [],
+			distribution: viewModel.speedBuckets?.map {
+				SpeedDistributionView.Item(label: $0.label, percent: $0.percent)
+			}
+		)
 		elevationCard.configure(
 			title: "Elevation",
 			chart: ActivityChartCardView.ChartConfig(
@@ -211,28 +228,6 @@ final class ActivityDetailViewController: BUDViewController {
 					.init(value: viewModel.formattedElevationGain, label: "Elevation Gain"),
 					.init(value: viewModel.formattedMaxElevation, label: "Max Elevation"),
 				]
-			]
-		)
-		speedCard.configure(
-			title: "Speed",
-			chart: ActivityChartCardView.ChartConfig(
-				samples: viewModel.speedSamples,
-				maxX: viewModel.chartMaxX,
-				xUnit: viewModel.distanceUnit,
-				yUnit: viewModel.speedUnit,
-				yDecimals: 1,
-				yLabelCount: 5,
-				fillColor: UIColor(red: 0.42, green: 0.44, blue: 0.96, alpha: 0.6)
-			),
-			statRows: [
-				[
-					.init(value: viewModel.formattedAvgMovingSpeed, label: "Avg Moving Speed"),
-					.init(value: viewModel.formattedMaxSpeed, label: "Max Speed"),
-				],
-				[
-					.init(value: viewModel.formattedMovingTime, label: "Moving Time"),
-					.init(value: viewModel.formattedElapsedTime, label: "Elapsed Time"),
-				],
 			]
 		)
 
@@ -358,8 +353,14 @@ final class ActivityDetailViewController: BUDViewController {
 	// MARK: - Private
 
 	private func updateSheetMetrics() {
+		// minimal 档高度随 header 实际内容自适应（top 25 + 内容 + 底部余量 20），
+		// 保证 2×2 数据区完整可见；数据到达前 header 为空，用下限兜底
+		let minimalContent = max(
+			Self.minimalContentFloor,
+			25 + headerView.intrinsicContentSize.height + 20
+		)
 		sheetView.metrics = ActivityDetailSheetView.Metrics(
-			minimal: Self.minimalContentHeight + view.safeAreaInsets.bottom,
+			minimal: minimalContent + view.safeAreaInsets.bottom,
 			compact: view.bounds.height / 2,
 			expand: view.bounds.height
 		)
