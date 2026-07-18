@@ -317,10 +317,24 @@ final class ActivityDetailViewController: BUDViewController {
 	private func handleMoreTapped() {
 		presentHomeMenu(actions: [
 			ActionSheetAction(title: "Delete", style: .destructive) { [weak self] in
-				self?.deleteActivity()
+				self?.presentDeleteConfirm()
 			},
 			ActionSheetAction(title: "Cancel", style: .cancel),
 		])
+	}
+
+	/// 弹出删除二次确认弹窗，确认后等弹窗消失动画完成再执行删除
+	private func presentDeleteConfirm() {
+		let popupView = DeleteTripConfirmPopupView()
+		let popupController = presentation.presentPopup(popupView)
+		popupView.onCancel = { [weak popupController] in
+			popupController?.dismiss(animated: true)
+		}
+		popupView.onDelete = { [weak self, weak popupController] in
+			popupController?.dismiss(animated: true) {
+				self?.deleteActivity()
+			}
+		}
 	}
 
 	/// 删除成功后返回首页（Home 已监听 .activityRecordsDidChange 增量更新缓存）
@@ -332,6 +346,7 @@ final class ActivityDetailViewController: BUDViewController {
 					activityId: activityId,
 					activityDate: viewModel?.activityDayUnixSeconds
 				)
+				HUD.showMessage("Trip deleted")
 				navigationController?.popViewController(animated: true)
 			} catch {
 				BUDLog("Failed to delete activity: \(error)")
