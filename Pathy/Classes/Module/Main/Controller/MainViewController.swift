@@ -122,6 +122,36 @@ final class MainViewController: UITabBarController {
 		tabBar.layer.shadowOffset = .zero
 	}
 
+	/// 加号按钮仅在各 tab 的一级页面显示：push 进下级页面随转场淡出，
+	/// pop 回一级页面随转场淡入（由 `NavigationController` 的 willShow 委托触发）
+	func updateAddButtonVisibility(animated: Bool) {
+		let targetAlpha: CGFloat = isSelectedTabAtRoot ? 1 : 0
+		guard addButton.alpha != targetAlpha else { return }
+
+		let apply = { self.addButton.alpha = targetAlpha }
+		guard animated else {
+			apply()
+			return
+		}
+		if let coordinator = selectedViewController?.transitionCoordinator {
+			coordinator.animate(alongsideTransition: { _ in apply() }) { [weak self] _ in
+				// 交互式返回可能中途取消，转场结束后按真实栈深度校正
+				guard let self else { return }
+				addButton.alpha = isSelectedTabAtRoot ? 1 : 0
+			}
+		} else {
+			UIView.animate(withDuration: 0.25, animations: apply)
+		}
+	}
+
+	/// 当前选中 tab 的导航栈是否处于一级页面
+	private var isSelectedTabAtRoot: Bool {
+		guard let nav = selectedViewController as? UINavigationController else {
+			return true
+		}
+		return nav.viewControllers.count <= 1
+	}
+
 	/// 添加记录流程：付费墙 → 全屏 present 地图页（不切换选中 tab）
 	private func startAddRecordFlow() {
 		Task { [weak self] in
