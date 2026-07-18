@@ -94,12 +94,12 @@ final class MainViewController: UITabBarController {
 		viewControllers = [homeNav, trendsNav, profileNav]
 	}
 
-	/// 加号悬浮按钮：所有版本统一
+	/// 加号悬浮按钮：悬浮在 tabBar 右上方，所有版本统一
 	private func setupAddButton() {
-		tabBar.addSubview(addButton)
+		view.addSubview(addButton)
 		addButton.snp.makeConstraints { make in
-			make.centerX.equalToSuperview()
-			make.top.equalToSuperview().offset(4)
+			make.bottom.equalTo(tabBar.snp.top).offset(-20)
+			make.right.equalToSuperview().offset(-15)
 			make.width.height.equalTo(50)
 		}
 	}
