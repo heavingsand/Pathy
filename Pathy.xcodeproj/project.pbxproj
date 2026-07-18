@@ -165,9 +165,9 @@
 			packageReferences = (
 				56C15DF72FF3885B00C2D8E6 /* XCRemoteSwiftPackageReference "QuickLayout" */,
 				562DD4E02FF4F6F000827F59 /* XCRemoteSwiftPackageReference "BUDRouterKit" */,
-				56CF37BB2FF66C420097FFF7 /* XCLocalSwiftPackageReference "BUDNetworking" */,
-				56741B4B2FF7873C00C8AFC5 /* XCLocalSwiftPackageReference "BUDWebKit" */,
-				5642A03E2FFB5E880073850C /* XCLocalSwiftPackageReference "IAPKit" */,
+				56CF37BB2FF66C420097FFF7 /* XCLocalSwiftPackageReference "Packages/BUDNetworking" */,
+				56741B4B2FF7873C00C8AFC5 /* XCLocalSwiftPackageReference "Packages/BUDWebKit" */,
+				5642A03E2FFB5E880073850C /* XCLocalSwiftPackageReference "Packages/IAPKit" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 3BA499922EE9658A0051184E /* Products */;
@@ -198,9 +198,13 @@
 			inputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-Pathy/Pods-Pathy-frameworks-${CONFIGURATION}-input-files.xcfilelist",
 			);
+			inputPaths = (
+			);
 			name = "[CP] Embed Pods Frameworks";
 			outputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-Pathy/Pods-Pathy-frameworks-${CONFIGURATION}-output-files.xcfilelist",
+			);
+			outputPaths = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
@@ -251,7 +255,7 @@
 				CODE_SIGN_ENTITLEMENTS = Pathy/Pathy.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = 89P5DKC3MM;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -268,7 +272,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.1.0;
+				MARKETING_VERSION = 1.2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.pointone.bud.pathy;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -295,7 +299,7 @@
 				CODE_SIGN_ENTITLEMENTS = Pathy/Pathy.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = 89P5DKC3MM;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -312,7 +316,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.1.0;
+				MARKETING_VERSION = 1.2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.pointone.bud.pathy;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -475,15 +479,15 @@
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
-		5642A03E2FFB5E880073850C /* XCLocalSwiftPackageReference "IAPKit" */ = {
+		5642A03E2FFB5E880073850C /* XCLocalSwiftPackageReference "Packages/IAPKit" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/IAPKit;
 		};
-		56741B4B2FF7873C00C8AFC5 /* XCLocalSwiftPackageReference "BUDWebKit" */ = {
+		56741B4B2FF7873C00C8AFC5 /* XCLocalSwiftPackageReference "Packages/BUDWebKit" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/BUDWebKit;
 		};
-		56CF37BB2FF66C420097FFF7 /* XCLocalSwiftPackageReference "BUDNetworking" */ = {
+		56CF37BB2FF66C420097FFF7 /* XCLocalSwiftPackageReference "Packages/BUDNetworking" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/BUDNetworking;
 		};

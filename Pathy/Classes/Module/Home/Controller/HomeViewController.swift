@@ -23,15 +23,18 @@ class HomeViewController: BUDViewController {
 		}
 	}
 	private lazy var paywallButton = NavigationButton.bud.create(
-		using: .prominentGlass()
+		using: .plain()
 		.normal({ style in
 			style.title = "Upgrade"
 			style.font = .bud.medium(size: 14)
+			style.textColor = .white
 			style.cornerStyle = .capsule
 			style.contentInsets = .init(top: 4, leading: 13, bottom: 4, trailing: 13)
+			// 不用 Liquid Glass，各版本统一为原 iOS 26 以下的渐变胶囊背景
+			style.customBackgroundView = ProminentGlassGradientView.makeDefault()
 		})
 	).then {
-		$0.style = .prominentGlass
+		$0.style = .plain
 		$0.bud.addAction { [weak self] _ in
 			self?.gotoPaywall()
 		}
@@ -87,24 +90,6 @@ class HomeViewController: BUDViewController {
 			 self?.handleMenuTapped(id: id, sourceView: source)
 		 }
 		 return view
-	 }()
-
-	 /// 添加按钮
-	 private lazy var addButton: UIButton = {
-		 let button = UIButton.bud.create(using: .prominentGlass().normal({ style in
-			 style.image = .homeAdd
-			 style.cornerStyle = .capsule
-		 }))
-		 button.layer.shadowColor =
-			 UIColor(red: 0, green: 0, blue: 0, alpha: 0.25).cgColor
-		 button.layer.shadowOpacity = 1
-		 button.layer.shadowRadius = 6.5
-		 button.layer.shadowOffset = CGSize(width: 0, height: 0)
-		 button.layer.shadowPath = UIBezierPath(ovalIn: CGRect(x: 0, y: 0, width: 65, height: 65)).cgPath
-		 button.bud.addAction { [weak self] _ in
-			 self?.handleAddButtonTapped()
-		 }
-		 return button
 	 }()
 
 	// MARK: - Life Cycle
@@ -184,14 +169,6 @@ class HomeViewController: BUDViewController {
 			make.leading.trailing.equalToSuperview()
 			make.bottom.equalToSuperview()
 		}
-
-		// 添加按钮
-		view.addSubview(addButton)
-		addButton.snp.makeConstraints { make in
-			make.centerX.equalToSuperview()
-			make.bottom.equalTo(view.safeAreaLayoutGuide.snp.bottom).offset(-13)
-			make.width.height.equalTo(65)
-		}
 	}
 
 	// MARK: - Subscription
@@ -233,24 +210,11 @@ class HomeViewController: BUDViewController {
 
 	// MARK: - Actions
 
-	private func handleAddButtonTapped() {
-		Task { [weak self] in
-			guard let self else { return }
-			// 非会员先过付费墙，订阅成功才继续记录
-			guard await Paywall.tryPass(from: self) else { return }
-			viewModel.addNewRecord()
-			// 跳转到地图页面
-			navigationController?.pushViewController(
-				MapViewController(),
-				animated: true
-			)
-		}
-	}
-
-	/// 处理记录点击
+	/// 处理记录点击：跳转活动详情（详情数据由路由 resolver 拉取）
 	private func handleRecordTapped(id: String) {
-		// 可以添加查看详情的功能
-		BUDLog("Record tapped: \(id)")
+		Task { [weak self] in
+			await self?.view.window?.bud.router?.open(route: .activityDetail(id: id))
+		}
 	}
 
 	/// 处理记录菜单点击

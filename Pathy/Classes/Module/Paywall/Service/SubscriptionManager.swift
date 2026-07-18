@@ -18,16 +18,19 @@ final class SubscriptionManager {
 
 	// MARK: - Properties
 
+	/// 达人包始终拥有会员权益，不展示订阅营销与付费墙
+	static var isExpert: Bool { false }
+
 	static let shared = SubscriptionManager()
 
 	/// 当前是否持有有效订阅权益（含宽限期）
-	private(set) var isSubscribed = false
+	private(set) var isSubscribed: Bool
 
 	/// 当前激活的订阅档位，未订阅为 nil
 	private(set) var activeProductID: ProductID?
 
 	/// 订阅展示信息（未订阅 / 订阅中 / 已退订仍有效），供设置页横幅等 UI 使用
-	private(set) var subscriptionInfo: SubscriptionInfo = .notSubscribed
+	private(set) var subscriptionInfo: SubscriptionInfo
 
 	private let store: IAPStore
 	private var entitlementTask: Task<Void, Never>?
@@ -35,6 +38,10 @@ final class SubscriptionManager {
 	// MARK: - Lifecycle
 
 	private init() {
+		isSubscribed = Self.isExpert
+		subscriptionInfo = Self.isExpert
+			? .subscribed(since: Date(timeIntervalSince1970: 0))
+			: .notSubscribed
 		store = IAPStore(
 			configuration: IAPConfiguration(ids: ProductID.allCases)
 		)
@@ -100,6 +107,7 @@ final class SubscriptionManager {
 	/// 主动重算订阅展示信息。退订发生在 App 外（App Store 订阅设置）且不产生交易事件，
 	/// 相关页面出现时调用以捕捉变化；有变化时经 .subscriptionStatusDidChange 广播。
 	func refreshSubscriptionInfo() async {
+		guard !Self.isExpert else { return }
 		await apply(store.entitlements)
 	}
 
@@ -107,6 +115,7 @@ final class SubscriptionManager {
 	/// 冷启动 bootstrap 未完成时调用也能拿到准确值
 	/// - Note: Transaction.currentEntitlements 为本地缓存，可离线
 	func refreshSubscriptionStatus() async -> Bool {
+		guard !Self.isExpert else { return true }
 		await store.refreshEntitlements()
 		await refreshSubscriptionInfo()
 		return isSubscribed
@@ -133,8 +142,13 @@ final class SubscriptionManager {
 			}
 			.first
 		let active = entitlement.flatMap { ProductID(rawValue: $0.productID) }
-		let subscribed = entitlement != nil
-		let info = await deriveInfo(entitlement: entitlement)
+		let subscribed = Self.isExpert || entitlement != nil
+		let info: SubscriptionInfo
+		if Self.isExpert {
+			info = .subscribed(since: Date(timeIntervalSince1970: 0))
+		} else {
+			info = await deriveInfo(entitlement: entitlement)
+		}
 		guard subscribed != isSubscribed
 			|| active != activeProductID
 			|| info != subscriptionInfo
@@ -142,7 +156,7 @@ final class SubscriptionManager {
 		isSubscribed = subscribed
 		activeProductID = active
 		subscriptionInfo = info
-		if subscribed {
+		if entitlement != nil {
 			Defaults[.hasSubscribed] = true
 		}
 		Logger.info(

@@ -42,7 +42,7 @@ final class Router: NSObject {
 		
     let window = router.start(
       in: windowScene,
-      url: "\(Self.appScheme)://home",
+      url: "\(Self.appScheme)://main",
       completion: completion
     )
 
@@ -62,6 +62,7 @@ final class Router: NSObject {
 		registerTabsRoutes()
 		registerSettingsRoutes()
 		registerPaywallRoutes()
+		registerActivityRoutes()
   }
 }
 

@@ -200,6 +200,20 @@ final class DatePickerSheetView: UIView {
 	}
 
 	@objc private func handleConfirm() {
+		// didSelectRow 在滚轮停稳前不会回调，确认时直接读各列当前行同步 ViewModel，避免拿到旧值
+		let monthRow = pickerView.selectedRow(inComponent: 0)
+		let dayRow = pickerView.selectedRow(inComponent: 1)
+		let yearRow = pickerView.selectedRow(inComponent: 2)
+		let day = viewModel.availableDays.indices.contains(dayRow)
+			? viewModel.availableDays[dayRow] : viewModel.selectedDay
+		if years.indices.contains(yearRow) {
+			viewModel.selectedYear = years[yearRow]
+		}
+		if viewModel.availableMonths.indices.contains(monthRow) {
+			viewModel.selectedMonth = viewModel.availableMonths[monthRow]
+		}
+		// 年/月同步后可选天数可能收窄，日需钳制在有效范围内
+		viewModel.selectedDay = min(day, viewModel.availableDays.last ?? day)
 		onConfirm?(viewModel.getSelectedDate())
 	}
 }

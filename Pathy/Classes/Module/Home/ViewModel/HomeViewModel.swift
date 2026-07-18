@@ -92,8 +92,12 @@ final class HomeViewModel {
     /// - Parameter id: 服务端 activityId
     /// - Returns: 是否删除成功（供调用方决定 UI 动画/错误提示）
     func deleteRecord(id: String) async -> Bool {
+        // 从按天缓存反查该记录所在日，随删除通知带出供 Trends 定向失效
+        let activityDate = recordsCache.first { _, records in
+            records.contains { $0.id == id }
+        }?.key
         do {
-            try await ActivityService.delete(activityId: id)
+            try await ActivityService.delete(activityId: id, activityDate: activityDate)
             return true
         } catch {
             BUDLog("Failed to delete record: \(error)")
@@ -111,14 +115,18 @@ final class HomeViewModel {
     /// 按变更内容增量更新缓存（只影响变更所在的那一天）；载荷缺失时兜底清空全部
     private func apply(_ change: ActivityChange?) {
         switch change {
-        case .created(let activity):
+        case .created(let activity, let activityDate):
             // 该天已缓存才头插（服务端列表按创建时间倒序）；未缓存的天访问时会全量拉取
-            recordsCache[activity.activityDate]?
+            recordsCache[activityDate]?
                 .insert(ActivityRecordViewModel(from: activity), at: 0)
-        case .deleted(let activityId):
-            for (day, records) in recordsCache
-            where records.contains(where: { $0.id == activityId }) {
-                recordsCache[day]?.removeAll { $0.id == activityId }
+        case .deleted(let activityId, let activityDate):
+            if let activityDate {
+                recordsCache[activityDate]?.removeAll { $0.id == activityId }
+            } else {
+                for (day, records) in recordsCache
+                where records.contains(where: { $0.id == activityId }) {
+                    recordsCache[day]?.removeAll { $0.id == activityId }
+                }
             }
         case nil:
             recordsCache.removeAll()

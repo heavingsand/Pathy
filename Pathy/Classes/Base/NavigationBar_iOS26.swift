@@ -41,6 +41,7 @@ class NavigationBar_iOS26: UIView, NativeNavigationBar {
 	private var backButtonHidden = false
 	private var backImage: UIImage?
 	private var backStyle: NavigationButton.Style = .plain
+	private var backRotationAngle: CGFloat = 0
 	func setBackAction(_ action: (() -> Void)?) {
 		self.onGoBack = action
 		// 传 nil 表示该页无返回按钮
@@ -59,12 +60,13 @@ class NavigationBar_iOS26: UIView, NativeNavigationBar {
 			navigationItem.hidesBackButton = true
 			navigationItem.leftBarButtonItem = nil
 		} else if let backImage {
-			// 自定义图标：隐藏系统返回按钮，用左侧按钮替代
+			// 自定义图标：隐藏系统返回按钮，用左侧按钮替代。
+			// iOS 26 统一用 .plain（系统透明玻璃背景），不用 .prominent 的 tint 填充
 			navigationItem.backAction = nil
 			navigationItem.hidesBackButton = true
 			navigationItem.leftBarButtonItem = .init(
-				image: backImage,
-				style: backStyle == .plain ? .plain : .prominent,
+				image: Self.rotatedImage(backImage, angle: backRotationAngle),
+				style: .plain,
 				target: self,
 				action: #selector(handleGoBack)
 			)
@@ -87,6 +89,36 @@ class NavigationBar_iOS26: UIView, NativeNavigationBar {
 		self.backButtonHidden = hidden
 		applyBackButton()
 	}
+
+	/// 系统 barButtonItem 无法做 transform 动画，直接以旋转后的图标重建（忽略 animated）
+	func setBackButtonRotation(_ angle: CGFloat, animated: Bool) {
+		backRotationAngle = angle
+		applyBackButton()
+	}
+
+	/// 生成旋转 angle 弧度后的图标，保持模板渲染模式以沿用导航栏着色
+	private static func rotatedImage(_ image: UIImage, angle: CGFloat) -> UIImage {
+		guard angle != 0 else { return image }
+		let size = image.size
+		let rotatedSize = CGSize(
+			width: abs(size.width * cos(angle)) + abs(size.height * sin(angle)),
+			height: abs(size.width * sin(angle)) + abs(size.height * cos(angle))
+		)
+		let renderer = UIGraphicsImageRenderer(size: rotatedSize)
+		let rotated = renderer.image { context in
+			context.cgContext.translateBy(x: rotatedSize.width / 2, y: rotatedSize.height / 2)
+			context.cgContext.rotate(by: angle)
+			image.draw(
+				in: CGRect(
+					x: -size.width / 2,
+					y: -size.height / 2,
+					width: size.width,
+					height: size.height
+				)
+			)
+		}
+		return rotated.withRenderingMode(image.renderingMode)
+	}
 	func setRightItem(
 		image: UIImage?,
 		style: NavigationButton.Style,
@@ -95,9 +127,10 @@ class NavigationBar_iOS26: UIView, NativeNavigationBar {
 		)?
 	) {
 		self.onRightItemTapped = action
+		// iOS 26 图标按钮统一用 .plain（系统透明玻璃背景），不用 .prominent 的 tint 填充
 		self.navigationItem?.rightBarButtonItem = .init(
 			image: image,
-			style: style == .plain ? .plain : .prominent,
+			style: .plain,
 			target: self,
 			action: #selector(rightItemAction)
 		)
@@ -131,6 +164,20 @@ class NavigationBar_iOS26: UIView, NativeNavigationBar {
 		self.navigationItem?.rightBarButtonItem = item
 		onContentChanged?()
 	}
+	func setRightItems(_ items: [NavBarItem]) {
+		// rightBarButtonItems 按 trailing→leading 排列，反转以保持视觉左→右；
+		// iOS 26 统一用 .plain（系统透明玻璃背景），不用 .prominent 的 tint 填充
+		navigationItem?.rightBarButtonItems = items.reversed().map { item in
+			let barItem = UIBarButtonItem(
+				image: item.image,
+				primaryAction: UIAction { _ in item.action?() }
+			)
+			barItem.style = .plain
+			return barItem
+		}
+		onContentChanged?()
+	}
+
 	func setRightItemTintColor(_ color: UIColor?) {
 		navigationItem?.rightBarButtonItem?.tintColor = color
 	}

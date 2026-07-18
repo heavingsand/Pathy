@@ -1,0 +1,415 @@
+//
+//  ActivityDetailViewController.swift
+//  Pathy
+//
+//  Created by liujie on 2026/7/11.
+//
+
+import SnapKit
+import UIKit
+
+/// 活动详情页：全屏地图展示轨迹，上层为可拖拽的三档数据面板（文本 + 海拔/速度图表）
+final class ActivityDetailViewController: BUDViewController {
+
+	// MARK: - Properties
+
+	private let activityId: String
+	private let automaticallyPresentsShare: Bool
+	/// 详情数据页内异步加载，到达前为 nil（期间显示骨架屏）
+	private var viewModel: ActivityDetailViewModel?
+
+	private lazy var mapView = TrackingMapView()
+	private lazy var sheetView = ActivityDetailSheetView()
+	private lazy var headerView = ActivityDetailHeaderView()
+	private lazy var elevationCard = ActivityChartCardView()
+	private lazy var speedCard = ActivityChartCardView()
+	private lazy var skeletonView = ActivityDetailSkeletonView()
+	/// 滚动内容容器（承载 header 与两张图表卡片）
+	private let contentView = UIView()
+
+	/// 轨迹占可视区域的比例（与保存图片的 exportTrackFraction 一致）
+	private static let trackFraction: CGFloat = 0.6
+	/// minimal 档面板内容高度（标题 + 数据行，来自设计稿）
+	private static let minimalContentHeight: CGFloat = 124
+
+	private var hasPerformedInitialFit = false
+	private var hasAppeared = false
+	private var hasAutomaticallyPresentedShare = false
+	/// 骨架屏对滚动内容的钉底约束，数据到达后失效并交还给真实内容
+	private var skeletonBottomConstraint: Constraint?
+
+	// MARK: - Initialization
+
+	init(activityId: String, automaticallyPresentsShare: Bool = false) {
+		self.activityId = activityId
+		self.automaticallyPresentsShare = automaticallyPresentsShare
+		super.init(nibName: nil, bundle: nil)
+	}
+
+	required init?(coder: NSCoder) {
+		fatalError("init(coder:) has not been implemented")
+	}
+
+	// MARK: - Lifecycle
+
+	override func viewDidLoad() {
+		super.viewDidLoad()
+		commonInit()
+		fetchDetail()
+	}
+
+	override func viewDidLayoutSubviews() {
+		super.viewDidLayoutSubviews()
+		updateSheetMetrics()
+		performInitialFitIfNeeded()
+	}
+
+	override func viewDidAppear(_ animated: Bool) {
+		super.viewDidAppear(animated)
+		hasAppeared = true
+		showShareSheetIfNeeded()
+	}
+
+	/// expand 档由返回键收起面板；处于被 present 的导航栈（录制完成 push 进来）时，
+	/// 收起整个 presented 栈并把底下的导航栈退回根；其余档正常返回
+	override func handleBack() {
+		if sheetView.detent == .expand {
+			sheetView.setDetent(.compact, animated: true)
+		} else if presentingViewController != nil {
+			let root = view.window?.rootViewController
+			root?.dismiss(animated: true)
+			((root as? UITabBarController)?.selectedViewController
+				as? UINavigationController)?
+				.popToRootViewController(animated: false)
+		} else {
+			super.handleBack()
+		}
+	}
+
+	// MARK: - Setup
+
+	private func commonInit() {
+		addSubviews()
+		layoutSubviews()
+		configure()
+	}
+
+	private func addSubviews() {
+		// 地图垫底、面板居中，保证 navBarContainer 始终在最上层可点击
+		view.insertSubview(mapView, at: 0)
+		view.insertSubview(sheetView, aboveSubview: mapView)
+		sheetView.scrollView.addSubview(contentView)
+		contentView.addSubview(headerView)
+		contentView.addSubview(elevationCard)
+		contentView.addSubview(speedCard)
+		// 骨架屏与真实内容同在滚动容器内（可竖直滚动），透明底露出面板底色与 grabber
+		sheetView.scrollView.addSubview(skeletonView)
+	}
+
+	private func layoutSubviews() {
+		mapView.snp.makeConstraints { make in
+			make.edges.equalToSuperview()
+		}
+		sheetView.snp.makeConstraints { make in
+			make.leading.trailing.bottom.equalToSuperview()
+			sheetView.heightConstraint = make.height.equalTo(0).constraint
+		}
+		// loading 期间滚动内容高度由骨架屏决定，数据到达后（applyDetail）再把
+		// 底边交还给真实内容，避免两者同时钉底冲突
+		contentView.snp.makeConstraints { make in
+			make.top.leading.trailing.equalTo(sheetView.scrollView.contentLayoutGuide)
+			make.width.equalTo(sheetView.scrollView.frameLayoutGuide)
+		}
+		headerView.snp.makeConstraints { make in
+			make.top.equalToSuperview().offset(25)
+			make.leading.trailing.equalToSuperview()
+		}
+		elevationCard.snp.makeConstraints { make in
+			make.top.equalTo(headerView.snp.bottom).offset(35)
+			make.leading.trailing.equalToSuperview().inset(18)
+		}
+		speedCard.snp.makeConstraints { make in
+			make.top.equalTo(elevationCard.snp.bottom).offset(15)
+			make.leading.trailing.equalToSuperview().inset(18)
+			make.bottom.equalToSuperview().inset(30)
+		}
+		skeletonView.snp.makeConstraints { make in
+			make.top.leading.trailing.equalTo(sheetView.scrollView.contentLayoutGuide)
+			make.width.equalTo(sheetView.scrollView.frameLayoutGuide)
+			skeletonBottomConstraint =
+				make.bottom.equalTo(sheetView.scrollView.contentLayoutGuide).constraint
+		}
+	}
+
+	private func configure() {
+		setupNavBarItems()
+
+		mapView.showsUserLocation = false
+		mapView.animatesStartPointMarker = true
+		// 数据到达前隐藏真实内容，只显示骨架屏
+		contentView.isHidden = true
+
+		sheetView.onDetentChanged = { [weak self] detent in
+			self?.handleDetentChanged(detent)
+		}
+
+		setupPopGesturePriority()
+	}
+
+	/// 让面板的滚动/拖拽手势给返回 pop 手势让路：
+	/// 边缘右滑（及 iOS 26 内容区横滑返回）优先，否则会被 scrollView 的 pan 抢先吞掉
+	private func setupPopGesturePriority() {
+		var popGestures: [UIGestureRecognizer] = []
+		if let pop = navigationController?.interactivePopGestureRecognizer {
+			popGestures.append(pop)
+		}
+		if #available(iOS 26.0, *),
+			let contentPop = navigationController?.interactiveContentPopGestureRecognizer {
+			popGestures.append(contentPop)
+		}
+		for pop in popGestures {
+			sheetView.scrollView.panGestureRecognizer.require(toFail: pop)
+			sheetView.gestureRecognizers?.forEach { $0.require(toFail: pop) }
+		}
+	}
+
+	// MARK: - Data
+
+	/// 页内加载详情：期间显示骨架屏，成功后切换真实内容，失败提示并返回
+	private func fetchDetail() {
+		Task { [weak self] in
+			guard let self else { return }
+			do {
+				let viewModel = try await ActivityDetailViewModel.fetch(activityId: activityId)
+				self.viewModel = viewModel
+				applyDetail(viewModel)
+				showShareSheetIfNeeded()
+			} catch {
+				BUDLog("Failed to fetch activity detail: \(error)")
+				HUD.showError("Failed to load. Please try again.")
+				navigationController?.popViewController(animated: true)
+			}
+		}
+	}
+
+	/// 数据到达：配置真实内容并渐隐移除骨架屏，绘制轨迹并适配相机
+	private func applyDetail(_ viewModel: ActivityDetailViewModel) {
+		headerView.configure(viewModel: viewModel)
+		elevationCard.configure(
+			title: "Elevation",
+			chart: ActivityChartCardView.ChartConfig(
+				samples: viewModel.elevationSamples,
+				maxX: viewModel.chartMaxX,
+				xUnit: viewModel.distanceUnit,
+				yUnit: viewModel.elevationUnit,
+				yDecimals: 0,
+				yLabelCount: 4,
+				fillColor: UIColor(red: 0.46, green: 0.55, blue: 0.99, alpha: 0.3)
+			),
+			statRows: [
+				[
+					.init(value: viewModel.formattedElevationGain, label: "Elevation Gain"),
+					.init(value: viewModel.formattedMaxElevation, label: "Max Elevation"),
+				]
+			]
+		)
+		speedCard.configure(
+			title: "Speed",
+			chart: ActivityChartCardView.ChartConfig(
+				samples: viewModel.speedSamples,
+				maxX: viewModel.chartMaxX,
+				xUnit: viewModel.distanceUnit,
+				yUnit: viewModel.speedUnit,
+				yDecimals: 1,
+				yLabelCount: 5,
+				fillColor: UIColor(red: 0.42, green: 0.44, blue: 0.96, alpha: 0.6)
+			),
+			statRows: [
+				[
+					.init(value: viewModel.formattedAvgMovingSpeed, label: "Avg Moving Speed"),
+					.init(value: viewModel.formattedMaxSpeed, label: "Max Speed"),
+				],
+				[
+					.init(value: viewModel.formattedMovingTime, label: "Moving Time"),
+					.init(value: viewModel.formattedElapsedTime, label: "Elapsed Time"),
+				],
+			]
+		)
+
+		mapView.updateTrack(segments: viewModel.clSegments, animated: false)
+		performInitialFitIfNeeded()
+
+		// 滚动内容高度从骨架切换到真实内容
+		skeletonBottomConstraint?.deactivate()
+		contentView.snp.makeConstraints { make in
+			make.bottom.equalTo(sheetView.scrollView.contentLayoutGuide)
+		}
+
+		contentView.isHidden = false
+		UIView.animate(withDuration: 0.25) {
+			self.skeletonView.alpha = 0
+		} completion: { _ in
+			self.skeletonView.removeFromSuperview()
+		}
+	}
+
+	private func setupNavBarItems() {
+		navBar.setBackImage("nav_back_bordered", style: .bordered)
+		navBar.setRightItems([
+			NavBarItem(image: "activity-share", style: .bordered) { [weak self] in
+				self?.handleShareTapped()
+			},
+			NavBarItem(image: "activity-more", style: .bordered) { [weak self] in
+				self?.handleMoreTapped()
+			},
+		])
+	}
+
+	// MARK: - Actions
+
+	private func handleDetentChanged(_ detent: ActivityDetailSheetView.Detent) {
+		// expand 下返回键逆时针转 90°（"<" → "v"），点击语义变为收起面板
+		navBar.setBackButtonRotation(detent == .expand ? -.pi / 2 : 0, animated: true)
+		fitTrack(for: detent, animated: true)
+	}
+
+	/// 弹出分享弹窗：卡片数据来自当前 viewModel，样式五地图快照由 mapView 生成
+	private func handleShareTapped() {
+		showShareSheet()
+	}
+
+	private func showShareSheetIfNeeded() {
+		guard automaticallyPresentsShare,
+			hasAppeared,
+			viewModel != nil,
+			!hasAutomaticallyPresentedShare
+		else { return }
+
+		hasAutomaticallyPresentedShare = true
+		showShareSheet()
+	}
+
+	private func showShareSheet() {
+		guard let viewModel else { return }
+		let shareViewModel = ActivityShareViewModel(
+			cardData: ShareCardData(
+				segments: viewModel.clSegments,
+				distance: viewModel.formattedDistance,
+				duration: viewModel.formattedDuration,
+				averageSpeed: viewModel.formattedAverageSpeed
+			),
+			mapImageProvider: { [weak self] size, edgePadding, completion in
+				guard let self else {
+					completion(nil)
+					return
+				}
+				mapView.exportImage(
+					size: size,
+					edgePadding: edgePadding,
+					rendering: .lineOverGradient,
+					completion: completion
+				)
+			}
+		)
+		present(ActivityShareViewController(viewModel: shareViewModel), animated: true)
+	}
+
+	private func handleMoreTapped() {
+		presentHomeMenu(actions: [
+			ActionSheetAction(title: "Delete", style: .destructive) { [weak self] in
+				self?.deleteActivity()
+			},
+			ActionSheetAction(title: "Cancel", style: .cancel),
+		])
+	}
+
+	/// 删除成功后返回首页（Home 已监听 .activityRecordsDidChange 增量更新缓存）
+	private func deleteActivity() {
+		Task { [weak self] in
+			guard let self else { return }
+			do {
+				try await ActivityService.delete(
+					activityId: activityId,
+					activityDate: viewModel?.activityDayUnixSeconds
+				)
+				navigationController?.popViewController(animated: true)
+			} catch {
+				BUDLog("Failed to delete activity: \(error)")
+				HUD.showError("Failed to delete. Please try again.")
+			}
+		}
+	}
+
+	// MARK: - Private
+
+	private func updateSheetMetrics() {
+		sheetView.metrics = ActivityDetailSheetView.Metrics(
+			minimal: Self.minimalContentHeight + view.safeAreaInsets.bottom,
+			compact: view.bounds.height / 2,
+			expand: view.bounds.height
+		)
+		// expand 档内容让出状态栏高度
+		if #available(iOS 26.0, *) {
+			sheetView.expandContentTopInset = (navigationController?.navigationBar.bounds.height ?? 44) + 10
+		} else {
+			sheetView.expandContentTopInset = 44
+		}
+		
+	}
+
+	/// compact 档相机边距：轨迹限定在「顶部安全区 → 屏高一半减 35」区域内、占比 0.6，
+	/// 与导出图片相同的 fraction → 等边距换算
+	private func compactPadding() -> UIEdgeInsets {
+		let height = view.bounds.height
+		let width = view.bounds.width
+		let safeTop = view.safeAreaInsets.top
+		let visibleBottom = height / 2 - 35
+		let visibleHeight = max(0, visibleBottom - safeTop)
+		let insetV = visibleHeight * (1 - Self.trackFraction) / 2
+		let insetH = width * (1 - Self.trackFraction) / 2
+		return UIEdgeInsets(
+			top: safeTop + insetV,
+			left: insetH,
+			bottom: height - visibleBottom + insetV,
+			right: insetH
+		)
+	}
+
+	/// minimal 档相机边距：下边距以面板顶部为界（面板高度 + 100），非屏幕底部
+	private func minimalPadding() -> UIEdgeInsets {
+		UIEdgeInsets(
+			top: view.flatMap({ $0.safeAreaInsets.top + 20 }) ?? 100,
+			left: 50,
+			bottom: sheetView.metrics.minimal + 100,
+			right: 50
+		)
+	}
+
+	private func fitTrack(for detent: ActivityDetailSheetView.Detent, animated: Bool) {
+		let padding: UIEdgeInsets
+		switch detent {
+		case .compact:
+			padding = compactPadding()
+		case .minimal:
+			padding = minimalPadding()
+		case .expand:
+			// 面板盖满地图，无需调整相机
+			return
+		}
+		mapView.zoomToFitTrack(padding: padding, maxZoom: 16, animated: animated)
+	}
+
+	/// 首次相机适配：需布局就绪、数据到达、地图加载完成三条件齐备
+	private func performInitialFitIfNeeded() {
+		guard !hasPerformedInitialFit, view.bounds.height > 0, viewModel != nil else { return }
+		hasPerformedInitialFit = true
+		if mapView.isMapLoaded {
+			fitTrack(for: sheetView.detent, animated: false)
+		} else {
+			mapView.onMapLoaded = { [weak self] in
+				guard let self else { return }
+				fitTrack(for: sheetView.detent, animated: false)
+			}
+		}
+	}
+}

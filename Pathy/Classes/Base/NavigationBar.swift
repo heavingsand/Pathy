@@ -144,6 +144,18 @@ class NavigationBar: UIView, NativeNavigationBar {
 		onContentChanged?()
 	}
 
+	func setRightItems(_ items: [NavBarItem]) {
+		let buttons = items.map { item -> NavigationButton in
+			let button = NavigationButton(image: item.image)
+			button.style = item.style
+			button.onTap = item.action
+			return button
+		}
+		setRightButtons(buttons)
+		// 兼容单按钮的着色/显隐接口，指向最后一个（最靠右）
+		rightItemButton = buttons.last
+	}
+
 	func setRightItemTintColor(_ color: UIColor?) {
 		rightItemButton?.tintColor = color
 	}
@@ -156,6 +168,19 @@ class NavigationBar: UIView, NativeNavigationBar {
 	func setBackButtonHidden(_ hidden: Bool) {
 		backButton.isHidden = hidden
 		onContentChanged?()
+	}
+
+	func setBackButtonRotation(_ angle: CGFloat, animated: Bool) {
+		// 旋转整个按钮而非 imageView：UIButton.Configuration 重布局会重置 imageView 的
+		// transform；bordered 圆底旋转不变形，视觉上只有图标在转
+		let transform = angle == 0 ? .identity : CGAffineTransform(rotationAngle: angle)
+		guard animated else {
+			backButton.transform = transform
+			return
+		}
+		UIView.animate(withDuration: 0.25) {
+			self.backButton.transform = transform
+		}
 	}
 
 	private var goBackAction: (() -> Void)?

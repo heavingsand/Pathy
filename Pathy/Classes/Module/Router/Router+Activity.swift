@@ -1,0 +1,32 @@
+//
+//  Router+Activity.swift
+//  Pathy
+//
+//  Created by liujie on 2026/7/11.
+//
+
+import BUDRouterKit
+import UIKit
+
+extension Router {
+	func registerActivityRoutes() {
+		register(path: "activity/map") { route, _ in
+			class MapVC: NavigationController{}
+			let vc = MapVC(rootViewController: MapViewController())
+			vc.BUD.setTransitionStyle(.present(.fullScreen))
+			return vc
+		}
+
+		// 详情数据在控制器内加载（骨架屏过渡），路由只负责构建与转场
+		register(path: "activity/detail") { route, _ in
+			guard let id = route.parameters["id"], !id.isEmpty else { return nil }
+			let automaticallyPresentsShare = route.parameters["automaticallyPresentsShare"] == "true"
+			let vc = ActivityDetailViewController(
+				activityId: id,
+				automaticallyPresentsShare: automaticallyPresentsShare
+			)
+			vc.BUD.setTransitionStyle(.push)
+			return vc
+		}
+	}
+}

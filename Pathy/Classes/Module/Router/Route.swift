@@ -14,7 +14,7 @@ nonisolated struct Route: Sendable {
 // MARK: - Static Routes
 
 nonisolated extension Route {
-//	static let main = Route(path: "main")
+	static let main = Route(path: "main")
 	static let home = Route(path: "home")
 	
 	static let landing = Route(path: "landing")
@@ -41,6 +41,23 @@ nonisolated extension Route {
 			parameters["routeTransitionStyle"] = "root"
 		}
 		return Route(path: "paywall", parameters: parameters)
+	}
+
+	/// 记录轨迹的地图页（全屏 present）
+	static let map = Route(path: "activity/map")
+
+	/// 活动详情，id 为服务端 activityId
+	static func activityDetail(
+		id: String,
+		automaticallyPresentsShare: Bool = false
+	) -> Route {
+		Route(
+			path: "activity/detail",
+			parameters: [
+				"id": id,
+				"automaticallyPresentsShare": automaticallyPresentsShare ? "true" : "false",
+			]
+		)
 	}
 
 	static let systemSetting = Route(path: "system/setting")

@@ -6,8 +6,13 @@ import Foundation
 /// 已登录则附带 uid 与 token；version 始终附带（取自 Bundle short version）。
 struct PathyAPIPlugin: RestAPIPlugin {
 
+	/// 是否随请求显示全局 HUD；页面自带加载态（如骨架屏）的请求传 false
+	var showsHUD = true
+
 	func prepare(_ request: URLRequest, target: Request) -> URLRequest {
-		HUD.show()
+		if showsHUD {
+			HUD.show()
+		}
 		var request = request
 		// 已有同名 header（API 自定义 headers 优先于插件兜底）则不覆盖
 		if request.value(forHTTPHeaderField: "version") == nil {
@@ -16,6 +21,7 @@ struct PathyAPIPlugin: RestAPIPlugin {
 		if request.value(forHTTPHeaderField: "platform") == nil {
 			request.setValue("ios", forHTTPHeaderField: "platform")
 		}
+		request.setValue(TimeZone.autoupdatingCurrent.identifier, forHTTPHeaderField: "timeZone")
 		if let user = Defaults[.user] {
 			if request.value(forHTTPHeaderField: "uid") == nil {
 				request.setValue(user.id, forHTTPHeaderField: "uid")
@@ -31,7 +37,9 @@ struct PathyAPIPlugin: RestAPIPlugin {
 		_ result: Result<(Data, URLResponse), any Error>,
 		target: any Request
 	) {
-		HUD.dismiss()
+		if showsHUD {
+			HUD.dismiss()
+		}
 	}
 	private static let appVersion: String = {
 		Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String

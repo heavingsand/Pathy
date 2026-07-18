@@ -312,6 +312,12 @@ extension SettingsViewController {
 			 #else
 			 break
 			 #endif
+		 case .debugMockActivitySave:
+			 #if DEBUG
+			 toggleMockActivitySave()
+			 #else
+			 break
+			 #endif
 		 // == DEBUG ==
 		 }
 	 }
@@ -330,6 +336,15 @@ extension SettingsViewController {
 		}
 		UIPasteboard.general.string = uid
 		HUD.showMessage("已复制：\(uid)")
+	}
+
+	/// 切换保存 Activity 时是否使用 mock 轨迹（轨迹/时长/距离全部 mock）
+	private func toggleMockActivitySave() {
+		Defaults[.debugMockActivitySave].toggle()
+		HUD.showMessage(
+			Defaults[.debugMockActivitySave] ? "Mock 保存轨迹：开" : "Mock 保存轨迹：关"
+		)
+		applySnapshot()
 	}
 
 	/// 选择录制活动类型覆盖（nil = 跟随用户设置的载具类型映射）

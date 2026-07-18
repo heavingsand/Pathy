@@ -375,20 +375,25 @@ private extension UIButton {
 		get {
 			getAssociatedValue(
 				for: &AssociatedKeys.prominentGlassGradientView,
-				default: ProminentGlassGradientView(
-					colors: [
-						UIColor(red: 0.47, green: 0.56, blue: 1, alpha: 1),
-						UIColor(red: 0.4, green: 0.4, blue: 0.95, alpha: 1),
-					],
-					direction: .horizontal
-				)
+				default: ProminentGlassGradientView.makeDefault()
 			)
 		}
 	}
 }
 
 /// prominentGlass 在 iOS 26 以下的降级背景：水平渐变，默认胶囊圆角，可指定固定圆角
-private final class ProminentGlassGradientView: GradientView {
+final class ProminentGlassGradientView: GradientView {
+	/// 与 prominentGlass 降级观感一致的默认蓝紫水平渐变
+	static func makeDefault() -> ProminentGlassGradientView {
+		ProminentGlassGradientView(
+			colors: [
+				UIColor(red: 0.47, green: 0.56, blue: 1, alpha: 1),
+				UIColor(red: 0.4, green: 0.4, blue: 0.95, alpha: 1),
+			],
+			direction: .horizontal
+		)
+	}
+
 	/// 显式固定圆角（对应 cornerStyle == .fixed），nil 时保持胶囊
 	var fixedCornerRadius: CGFloat? {
 		didSet {
