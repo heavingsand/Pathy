@@ -22,12 +22,17 @@ nonisolated enum FileCacheKey: RawRepresentable {
     /// 某日期范围的活动趋势（关联值为范围两端用户时区 0 点 unix 秒）
     case activityTrends(startDate: Int, endDate: Int)
 
+    /// 当前用户信息（含生涯累计统计）
+    case userInfo
+
     var rawValue: String {
         switch self {
         case .activityList(let timestamp):
             return Self.fileName("activity/list-\(timestamp)")
         case .activityTrends(let startDate, let endDate):
             return Self.fileName("activity/trends-\(startDate)-\(endDate)")
+        case .userInfo:
+            return Self.fileName("info")
         }
     }
 
