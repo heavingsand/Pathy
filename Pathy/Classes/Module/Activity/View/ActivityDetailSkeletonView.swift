@@ -8,7 +8,7 @@
 import SnapKit
 import UIKit
 
-/// 活动详情面板骨架屏（设计稿 1856-314）：header / notes / 两张图表卡片的灰块占位，
+/// 活动详情面板骨架屏（设计稿 1856-314）：header / 两张图表卡片的灰块占位，
 /// 所有灰块带同相位 shimmer 扫光；数据到达后由控制器渐隐移除
 final class ActivityDetailSkeletonView: UIView {
 
@@ -17,7 +17,6 @@ final class ActivityDetailSkeletonView: UIView {
 	private let titleBar = ShimmerBlockView()
 	private let timeBar = ShimmerBlockView()
 	private let statGroups = (0..<4).map { _ in SkeletonStatGroupView() }
-	private let noteLines = (0..<3).map { _ in ShimmerBlockView() }
 	private let speedCard = SkeletonChartCardView(statRowCount: 2)
 	private let elevationCard = SkeletonChartCardView(statRowCount: 1)
 
@@ -43,7 +42,6 @@ final class ActivityDetailSkeletonView: UIView {
 		addSubview(titleBar)
 		addSubview(timeBar)
 		statGroups.forEach(addSubview)
-		noteLines.forEach(addSubview)
 		addSubview(speedCard)
 		addSubview(elevationCard)
 
@@ -71,15 +69,8 @@ final class ActivityDetailSkeletonView: UIView {
 					.multipliedBy(index % 2 == 0 ? 0.633 : 1.367)
 			}
 		}
-		for (index, line) in noteLines.enumerated() {
-			line.snp.makeConstraints { make in
-				make.top.equalTo(statGroups[2].snp.bottom).offset(20 + index * 19)
-				make.leading.trailing.equalToSuperview().inset(18)
-				make.height.equalTo(14)
-			}
-		}
 		speedCard.snp.makeConstraints { make in
-			make.top.equalTo(noteLines[2].snp.bottom).offset(21)
+			make.top.equalTo(statGroups[2].snp.bottom).offset(21)
 			make.leading.trailing.equalToSuperview().inset(18)
 			make.height.equalTo(436)
 		}
@@ -114,14 +105,16 @@ private final class SkeletonStatGroupView: UIView {
 		addSubview(captionBar)
 		addSubview(valueBar)
 
+		// caption 撑起组宽（70），否则组宽歧义导致 centerX 定位整体偏移
 		captionBar.snp.makeConstraints { make in
-			make.top.leading.equalToSuperview()
+			make.top.leading.trailing.equalToSuperview()
 			make.width.equalTo(70)
 			make.height.equalTo(10)
 		}
+		// 与真实 header 的列内居中对齐一致
 		valueBar.snp.makeConstraints { make in
 			make.top.equalTo(captionBar.snp.bottom).offset(8)
-			make.leading.bottom.equalToSuperview()
+			make.centerX.bottom.equalToSuperview()
 			make.width.equalTo(60)
 			make.height.equalTo(16)
 		}
