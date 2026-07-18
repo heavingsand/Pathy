@@ -15,10 +15,11 @@ final class ActivityDetailSkeletonView: UIView {
 	// MARK: - Properties
 
 	private let titleBar = ShimmerBlockView()
-	private let statGroups = (0..<3).map { _ in SkeletonStatGroupView() }
+	private let timeBar = ShimmerBlockView()
+	private let statGroups = (0..<4).map { _ in SkeletonStatGroupView() }
 	private let noteLines = (0..<3).map { _ in ShimmerBlockView() }
-	private let elevationCard = SkeletonChartCardView(statRowCount: 1)
 	private let speedCard = SkeletonChartCardView(statRowCount: 2)
+	private let elevationCard = SkeletonChartCardView(statRowCount: 1)
 
 	// MARK: - Initialization
 
@@ -40,10 +41,11 @@ final class ActivityDetailSkeletonView: UIView {
 		isUserInteractionEnabled = false
 
 		addSubview(titleBar)
+		addSubview(timeBar)
 		statGroups.forEach(addSubview)
 		noteLines.forEach(addSubview)
-		addSubview(elevationCard)
 		addSubview(speedCard)
+		addSubview(elevationCard)
 
 		titleBar.snp.makeConstraints { make in
 			make.top.equalToSuperview().offset(35)
@@ -51,28 +53,40 @@ final class ActivityDetailSkeletonView: UIView {
 			make.width.equalTo(86)
 			make.height.equalTo(16)
 		}
+		timeBar.snp.makeConstraints { make in
+			make.top.equalTo(titleBar.snp.bottom).offset(8)
+			make.leading.equalToSuperview().offset(18)
+			make.width.equalTo(110)
+			make.height.equalTo(12)
+		}
+		// 2×2 数据区：两列中心与真实 header 一致（左右 50 内边距的两等分列）
 		for (index, group) in statGroups.enumerated() {
 			group.snp.makeConstraints { make in
-				make.top.equalTo(titleBar.snp.bottom).offset(10)
-				make.leading.equalToSuperview().offset(18 + index * 92)
+				if index < 2 {
+					make.top.equalTo(timeBar.snp.bottom).offset(15)
+				} else {
+					make.top.equalTo(statGroups[0].snp.bottom).offset(18)
+				}
+				make.centerX.equalToSuperview()
+					.multipliedBy(index % 2 == 0 ? 0.633 : 1.367)
 			}
 		}
 		for (index, line) in noteLines.enumerated() {
 			line.snp.makeConstraints { make in
-				make.top.equalToSuperview().offset(106 + index * 19)
+				make.top.equalTo(statGroups[2].snp.bottom).offset(20 + index * 19)
 				make.leading.trailing.equalToSuperview().inset(18)
 				make.height.equalTo(14)
 			}
 		}
-		elevationCard.snp.makeConstraints { make in
-			make.top.equalToSuperview().offset(193)
-			make.leading.trailing.equalToSuperview().inset(18)
-			make.height.equalTo(393)
-		}
 		speedCard.snp.makeConstraints { make in
-			make.top.equalTo(elevationCard.snp.bottom).offset(15)
+			make.top.equalTo(noteLines[2].snp.bottom).offset(21)
 			make.leading.trailing.equalToSuperview().inset(18)
 			make.height.equalTo(436)
+		}
+		elevationCard.snp.makeConstraints { make in
+			make.top.equalTo(speedCard.snp.bottom).offset(15)
+			make.leading.trailing.equalToSuperview().inset(18)
+			make.height.equalTo(393)
 			make.bottom.equalToSuperview()
 		}
 	}
@@ -106,7 +120,7 @@ private final class SkeletonStatGroupView: UIView {
 			make.height.equalTo(10)
 		}
 		valueBar.snp.makeConstraints { make in
-			make.top.equalTo(captionBar.snp.bottom).offset(4)
+			make.top.equalTo(captionBar.snp.bottom).offset(8)
 			make.leading.bottom.equalToSuperview()
 			make.width.equalTo(60)
 			make.height.equalTo(16)
