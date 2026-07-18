@@ -229,7 +229,12 @@ final class TrendsRangePageCell: UICollectionViewCell {
 	private lazy var statusCardView = TrendsDrivingStatusCardView()
 	private lazy var totalStatsCardView = TrendsTotalStatsCardView()
 	private lazy var tripOverviewCardView = TrendsTripOverviewCardView()
-	private lazy var emptyView = HomeEmptyView()
+	private lazy var emptyView = HomeEmptyView().then {
+		$0.titleFont = .bud.heavy(size: 14)
+		$0.titleColor = .black
+		$0.subtitleFont = .bud.roman(size: 12)
+		$0.subtitleColor = .black
+	}
 
 	/// 骨架屏（周期不同布局不同，按需重建）
 	private var skeletonView: TrendsPageSkeletonView?

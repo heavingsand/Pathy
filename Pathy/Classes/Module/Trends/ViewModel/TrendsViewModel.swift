@@ -313,8 +313,8 @@ final class TrendsViewModel {
 			),
 			distanceUnit: distanceUnit,
 			isEmpty: activities.isEmpty,
-			emptyTitle: "You didn't record any drives this \(noun).",
-			emptySubtitle: "Swipe to another \(noun) or tap + to start one."
+			emptyTitle: "No drives this \(noun).",
+			emptySubtitle: "Record a drive to see your trends."
 		)
 	}
 
