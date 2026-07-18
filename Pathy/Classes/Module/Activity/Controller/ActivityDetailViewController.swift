@@ -180,7 +180,6 @@ final class ActivityDetailViewController: BUDViewController {
 		Task { [weak self] in
 			guard let self else { return }
 			do {
-				try await Task.sleep(for: .seconds(5))
 				let viewModel = try await ActivityDetailViewModel.fetch(activityId: activityId)
 				self.viewModel = viewModel
 				applyDetail(viewModel)
