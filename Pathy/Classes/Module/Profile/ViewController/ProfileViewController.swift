@@ -23,7 +23,7 @@ class ProfileViewController: BUDViewController {
 		)
 		collectionView.backgroundColor = .clear
 		collectionView.showsVerticalScrollIndicator = false
-
+		collectionView.contentInset.bottom = 70
 		collectionView.delegate = self
 
 		collectionView
