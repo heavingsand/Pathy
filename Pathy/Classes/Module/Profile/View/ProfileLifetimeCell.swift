@@ -91,12 +91,21 @@ final class LifetimeStatColumnView: UIView {
 		$0.textAlignment = .center
 	}
 
+	private let bottomLine = UIView().then {
+		$0.backgroundColor = UIColor(hexString: "#B9B9B9")
+	}
+
 	var body: Layout {
 		VStack(alignment: .center, spacing: 0) {
 			valueLabel
 			captionLabel
 		}
 		.frame(maxWidth: .infinity, maxHeight: .infinity)
+		.overlay(alignment: .bottom) {
+			bottomLine
+				.frame(maxWidth: .infinity)
+				.frame(height: 0.6)
+		}
 	}
 
 	override init(frame: CGRect) {
@@ -113,6 +122,8 @@ final class LifetimeStatColumnView: UIView {
 		backgroundColor = UIColor(hexString: "#EFF1FB")
 		layer.cornerRadius = 8
 		layer.cornerCurve = .continuous
+		// 底部描边随圆角裁剪
+		clipsToBounds = true
 	}
 
 	func configure(value: String, label: String) {

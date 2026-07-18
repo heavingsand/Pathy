@@ -52,6 +52,10 @@ final class ProfileItemCell: UICollectionViewCell {
 		$0.backgroundColor = UIColor(red: 0.73, green: 0.73, blue: 0.73, alpha: 1)
 	}
 
+	private lazy var bottomDivider = UIView().then {
+		$0.backgroundColor = UIColor(hexString: "#B9B9B9")
+	}
+
 	private lazy var rightImageView = UIImageView().then {
 		$0.contentMode = .scaleAspectFit
 	}
@@ -83,6 +87,13 @@ final class ProfileItemCell: UICollectionViewCell {
 		.overlay(alignment: .top) {
 			if item?.showTopLine == true {
 				divider
+					.frame(maxWidth: .infinity)
+					.frame(height: 0.6)
+			}
+		}
+		.overlay(alignment: .bottom) {
+			if item?.showBottomLine == true {
+				bottomDivider
 					.frame(maxWidth: .infinity)
 					.frame(height: 0.6)
 			}

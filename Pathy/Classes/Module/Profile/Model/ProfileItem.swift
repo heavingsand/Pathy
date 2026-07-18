@@ -6,6 +6,8 @@ nonisolated struct ProfileItem: Hashable, Sendable {
 	let image: ImageResource
 	let title: String
 	let showTopLine: Bool
+	/// 是否显示卡片底部描边（0.6pt #B9B9B9）
+	let showBottomLine: Bool
 	let rightImage: ImageResource?
 	let desc: String?
 	let tintColor: UIColor?
@@ -17,6 +19,7 @@ nonisolated struct ProfileItem: Hashable, Sendable {
 		cornerRadii: CornerRadii = .init(top: 8, bottom: 8),
 		rightImage: ImageResource? = nil,
 		showTopLine: Bool = true,
+		showBottomLine: Bool = false,
 		desc: String? = nil,
 		tintColor: UIColor? = nil
 	) {
@@ -25,6 +28,7 @@ nonisolated struct ProfileItem: Hashable, Sendable {
 		self.title = title
 		self.cornerRadii = cornerRadii
 		self.showTopLine = showTopLine
+		self.showBottomLine = showBottomLine
 		self.desc = desc
 		self.tintColor = tintColor
 		self.rightImage = rightImage
@@ -92,6 +96,7 @@ extension ProfileItem {
 				title: "Units",
 				rightImage: .profileNavRight,
 				showTopLine: false,
+				showBottomLine: true,
 				desc: unit.rawValue
 			)
 		]
