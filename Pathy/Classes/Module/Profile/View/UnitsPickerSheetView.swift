@@ -192,9 +192,9 @@ final class UnitsOptionRowView: UIView {
 				subtitleLabel
 			}
 			Spacer()
-			checkImageView.frame(width: 20, height: 20)
+			checkImageView.resizable().frame(width: 20, height: 20)
 		}
-		.padding(EdgeInsets(top: 13, leading: 14, bottom: 13, trailing: 14))
+		.padding(EdgeInsets(top: 11, leading: 14, bottom: 11, trailing: 14))
 	}
 
 	init(title: String, subtitle: String) {
