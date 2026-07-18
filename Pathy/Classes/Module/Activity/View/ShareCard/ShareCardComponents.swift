@@ -77,8 +77,6 @@ final class ShareCardStatsView: UIView {
 	private let alignment: HorizontalAlignment
 	/// grid 专用：行间距
 	private let rowSpacing: CGFloat
-	/// grid 专用：行间分隔线（nil 不显示）
-	private let rowSeparatorView: UIView?
 	private let captionLabels: [UILabel]
 	private let valueLabels: [UILabel]
 
@@ -88,15 +86,11 @@ final class ShareCardStatsView: UIView {
 		items: [Item],
 		axis: Axis,
 		alignment: HorizontalAlignment = .leading,
-		rowSpacing: CGFloat = 40,
-		rowSeparatorColor: UIColor? = nil
+		rowSpacing: CGFloat = 40
 	) {
 		self.axis = axis
 		self.alignment = alignment
 		self.rowSpacing = rowSpacing
-		rowSeparatorView = rowSeparatorColor.map { color in
-			UIView().then { $0.backgroundColor = color }
-		}
 		captionLabels = items.map { item in
 			UILabel().then {
 				$0.text = item.caption
@@ -141,16 +135,8 @@ final class ShareCardStatsView: UIView {
 				}
 			}
 		case .grid:
-			VStack(spacing: 0) {
+			VStack(spacing: rowSpacing) {
 				gridRow(startIndex: 0)
-				if let rowSeparatorView {
-					// 分隔线贴近第二行上方（设计稿 divider 与下行间距 1）
-					Spacer(rowSpacing - 2)
-					rowSeparatorView.resizable(axis: .horizontal).frame(height: 1)
-					Spacer(1)
-				} else {
-					Spacer(rowSpacing)
-				}
 				gridRow(startIndex: 2)
 			}
 		}

@@ -40,15 +40,8 @@ final class ActivityShareCardView: UIView {
 			ShareCardStatsView(items: statsItems, axis: .vertical, alignment: .center)
 		case .trajectory, .stats, .map:
 			ShareCardStatsView(items: statsItems, axis: .horizontal)
-		case .darkStats, .darkTrack, .darkSpeed:
+		case .darkStats, .darkTrack, .darkMap, .darkSpeed:
 			ShareCardStatsView(items: statsItems, axis: .grid, rowSpacing: 35)
-		case .darkMap:
-			ShareCardStatsView(
-				items: statsItems,
-				axis: .grid,
-				rowSpacing: 35,
-				rowSeparatorColor: UIColor(hexString: "#D9D9D9").withAlphaComponent(0.3)
-			)
 		}
 	}()
 
@@ -222,7 +215,7 @@ final class ActivityShareCardView: UIView {
 		}
 	}
 
-	/// 样式 C：地图快照全铺底 + 左对齐 header + 2×2 数据（含行间分隔线）
+	/// 样式 C：地图快照全铺底 + 左对齐 header + 2×2 数据
 	private var darkMapBody: Layout {
 		ZStack {
 			mapImageView.resizable().frame(
@@ -256,7 +249,10 @@ final class ActivityShareCardView: UIView {
 				darkStatsLayout
 				Spacer()
 				HStack(spacing: 0) {
-					speedChartView.fixedSize()
+					speedChartView.resizable().frame(
+						width: SpeedChartView.intrinsicSize.width,
+						height: SpeedChartView.intrinsicSize.height
+					)
 					Spacer()
 				}
 				.padding(.leading, 21)
