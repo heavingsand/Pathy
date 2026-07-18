@@ -45,15 +45,6 @@ class HomeViewController: BUDViewController {
 		 return label
 	 }()
 
-	 /// 副标题标签
-	 private lazy var subtitleLabel: UILabel = {
-		 let label = UILabel()
-		 label.text = "Your Record"
-		 label.font = .bud.black(size: 16)
-		 label.textColor = .black
-		 return label
-	 }()
-
 	 /// 周日历视图
 	 private lazy var weekCalendarView: HomeRecordCalendarView = {
 		 let view = HomeRecordCalendarView(
@@ -127,12 +118,6 @@ class HomeViewController: BUDViewController {
 			make.leading.equalToSuperview().offset(18)
 		}
 
-		// 添加副标题
-		view.addSubview(subtitleLabel)
-		subtitleLabel.snp.makeConstraints { make in
-			make.top.equalTo(titleLabel.snp.bottom).offset(24)
-			make.leading.equalToSuperview().offset(20)
-		}
 
 		// 添加pro按钮
 		view.addSubview(paywallButton)
@@ -144,8 +129,8 @@ class HomeViewController: BUDViewController {
 		// 添加周日历
 		view.addSubview(weekCalendarView)
 		weekCalendarView.snp.makeConstraints { make in
-			make.top.equalTo(subtitleLabel.snp.bottom).offset(10)
-			make.leading.trailing.equalToSuperview()
+			make.top.equalTo(titleLabel.snp.bottom).offset(30)
+			make.leading.trailing.equalTo(safeAreaLayoutGuide)
 			make.height.equalTo(80)
 		}
 
