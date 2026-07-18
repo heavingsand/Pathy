@@ -20,14 +20,14 @@ final class DeleteTripConfirmPopupView: UIView {
 	private let titleLabel = UILabel().then {
 		$0.text = "Delete This Trip?"
 		$0.font = .bud.heavy(size: 18)
-		$0.textColor = UIColor(hexString: "#4A4A4A")
+		$0.textColor = UIColor(red: 0.29, green: 0.29, blue: 0.29, alpha: 1)
 		$0.textAlignment = .center
 	}
 
 	private let messageLabel = UILabel().then {
 		$0.text = "This trip and all of its data will be permanently deleted. This action can't be undone."
 		$0.font = .bud.roman(size: 12)
-		$0.textColor = UIColor(hexString: "#646464")
+		$0.textColor = UIColor(red: 0.39, green: 0.39, blue: 0.39, alpha: 1)
 		$0.textAlignment = .center
 		$0.numberOfLines = 0
 	}
@@ -36,7 +36,7 @@ final class DeleteTripConfirmPopupView: UIView {
 		$0.setTitle("Cancel", for: .normal)
 		$0.setTitleColor(.black, for: .normal)
 		$0.titleLabel?.font = .bud.regular(size: 14)
-		$0.backgroundColor = UIColor(hexString: "#E6E6E6")
+		$0.backgroundColor = UIColor(red: 0, green: 0, blue: 0, alpha: 1)
 		$0.layer.cornerRadius = 8
 		$0.layer.masksToBounds = true
 		$0.addTarget(self, action: #selector(handleCancel), for: .touchUpInside)
