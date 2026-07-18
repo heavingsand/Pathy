@@ -180,6 +180,7 @@ final class ActivityDetailViewController: BUDViewController {
 		Task { [weak self] in
 			guard let self else { return }
 			do {
+				try await Task.sleep(for: .seconds(5))
 				let viewModel = try await ActivityDetailViewModel.fetch(activityId: activityId)
 				self.viewModel = viewModel
 				applyDetail(viewModel)
@@ -291,7 +292,11 @@ final class ActivityDetailViewController: BUDViewController {
 				segments: viewModel.clSegments,
 				distance: viewModel.formattedDistance,
 				duration: viewModel.formattedDuration,
-				averageSpeed: viewModel.formattedAverageSpeed
+				averageSpeed: viewModel.formattedAverageSpeed,
+				topSpeed: viewModel.formattedTopSpeed,
+				topSpeedValue: viewModel.topSpeedValue,
+				speedUnit: viewModel.speedUnit,
+				speedCurve: viewModel.speedSamples.map { CGPoint(x: $0.x, y: $0.y) }
 			),
 			mapImageProvider: { [weak self] size, edgePadding, completion in
 				guard let self else {

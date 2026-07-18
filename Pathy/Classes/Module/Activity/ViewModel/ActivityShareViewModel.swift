@@ -16,6 +16,13 @@ struct ShareCardData {
 	let distance: String
 	let duration: String
 	let averageSpeed: String
+	let topSpeed: String
+	/// 最高速度数值（显示单位；速度图刻度步长 = ceil(topSpeedValue / 5)）
+	let topSpeedValue: Double
+	/// 速度单位（"mph" / "km/h"，速度图刻度标签用）
+	let speedUnit: String
+	/// 速度采样曲线（x=累计距离、y=速度，均为显示单位，x 递增）
+	let speedCurve: [CGPoint]
 }
 
 /// 分享弹窗视图模型：持有卡片数据与地图快照的生成/缓存
@@ -29,11 +36,11 @@ final class ActivityShareViewModel {
 	/// 地图快照生成器（由详情页注入，内部捕获 TrackingMapView）
 	private let mapImageProvider: (CGSize, UIEdgeInsets, @escaping (UIImage?) -> Void) -> Void
 
-	/// 样式五地图快照缓存（弹窗打开即生成）
-	private(set) var cachedMapImage: UIImage?
-	private var isGeneratingMapImage = false
-	/// 快照到达前挂起的等待方（导出时快照未就绪则排队）
-	private var mapImageWaiters: [(UIImage?) -> Void] = []
+	/// 地图快照缓存（弹窗打开即生成；地图卡与暗色地图卡边距不同，按样式各存一张）
+	private var cachedMapImages: [ActivityShareCardStyle: UIImage] = [:]
+	private var generatingStyles: Set<ActivityShareCardStyle> = []
+	/// 快照到达前挂起的等待方（导出时快照未就绪则排队，按样式分桶）
+	private var mapImageWaiters: [ActivityShareCardStyle: [(UIImage?) -> Void]] = [:]
 
 	// MARK: - Initialization
 
@@ -47,41 +54,52 @@ final class ActivityShareViewModel {
 
 	// MARK: - Map Snapshot
 
-	/// 生成地图快照（幂等；完成后回调所有等待方）
+	/// 指定样式已缓存的快照（未生成返回 nil）
+	func cachedMapImage(for style: ActivityShareCardStyle) -> UIImage? {
+		cachedMapImages[style]
+	}
+
+	/// 生成指定样式的地图快照（幂等；同样式并发请求合并等待）
 	/// - Parameters:
+	///   - style: 需要地图底图的卡片样式（needsMapImage == true）
 	///   - size: 卡片尺寸（点）
-	///   - edgePadding: 轨迹边距（底部预留 footer/统计叠层空间）
+	///   - edgePadding: 轨迹边距（底部预留叠层空间，随样式不同）
 	///   - completion: 快照结果（可能为 nil）
 	func prepareMapImage(
+		for style: ActivityShareCardStyle,
 		size: CGSize,
 		edgePadding: UIEdgeInsets,
 		completion: ((UIImage?) -> Void)? = nil
 	) {
-		if let cachedMapImage {
-			completion?(cachedMapImage)
+		if let cached = cachedMapImages[style] {
+			completion?(cached)
 			return
 		}
 		if let completion {
-			mapImageWaiters.append(completion)
+			mapImageWaiters[style, default: []].append(completion)
 		}
-		guard !isGeneratingMapImage else { return }
-		isGeneratingMapImage = true
+		guard !generatingStyles.contains(style) else { return }
+		generatingStyles.insert(style)
 		mapImageProvider(size, edgePadding) { [weak self] image in
 			Task { @MainActor in
 				guard let self else { return }
-				self.isGeneratingMapImage = false
-				self.cachedMapImage = image
-				let waiters = self.mapImageWaiters
-				self.mapImageWaiters = []
+				self.generatingStyles.remove(style)
+				self.cachedMapImages[style] = image
+				let waiters = self.mapImageWaiters[style] ?? []
+				self.mapImageWaiters[style] = nil
 				waiters.forEach { $0(image) }
 			}
 		}
 	}
 
-	/// 等待快照就绪（已缓存立即返回；生成失败返回 nil）
-	func awaitMapImage(size: CGSize, edgePadding: UIEdgeInsets) async -> UIImage? {
+	/// 等待指定样式快照就绪（已缓存立即返回；生成失败返回 nil）
+	func awaitMapImage(
+		for style: ActivityShareCardStyle,
+		size: CGSize,
+		edgePadding: UIEdgeInsets
+	) async -> UIImage? {
 		await withCheckedContinuation { continuation in
-			prepareMapImage(size: size, edgePadding: edgePadding) { image in
+			prepareMapImage(for: style, size: size, edgePadding: edgePadding) { image in
 				continuation.resume(returning: image)
 			}
 		}

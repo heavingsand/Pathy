@@ -68,6 +68,8 @@ final class ActivityDetailViewModel {
 	let formattedDuration: String
 	let formattedAverageSpeed: String
 	let formattedTopSpeed: String
+	/// 最高速度数值（显示单位，非负；分享卡速度图刻度用）
+	let topSpeedValue: Double
 
 	// MARK: Elevation
 
@@ -207,9 +209,8 @@ final class ActivityDetailViewModel {
 			format: "%.0f %@", max(0, maxElevation * elevationFactor), elevationUnit
 		)
 
-		formattedTopSpeed = String(
-			format: "%.0f %@", max(0, maxSpeed * speedFactor), speedUnit
-		)
+		topSpeedValue = max(0, maxSpeed * speedFactor)
+		formattedTopSpeed = String(format: "%.0f %@", topSpeedValue, speedUnit)
 
 		speedBuckets = Self.speedBuckets(
 			segments: clSegments,
