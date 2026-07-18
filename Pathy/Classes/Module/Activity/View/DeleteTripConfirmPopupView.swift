@@ -36,7 +36,7 @@ final class DeleteTripConfirmPopupView: UIView {
 		$0.setTitle("Cancel", for: .normal)
 		$0.setTitleColor(.black, for: .normal)
 		$0.titleLabel?.font = .bud.regular(size: 14)
-		$0.backgroundColor = UIColor(red: 0, green: 0, blue: 0, alpha: 1)
+		$0.backgroundColor = UIColor(red: 0.9, green: 0.9, blue: 0.9, alpha: 1)
 		$0.layer.cornerRadius = 8
 		$0.layer.masksToBounds = true
 		$0.addTarget(self, action: #selector(handleCancel), for: .touchUpInside)
