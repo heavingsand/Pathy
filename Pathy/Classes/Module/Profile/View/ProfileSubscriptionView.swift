@@ -1,5 +1,5 @@
 //
-//  SettingSubscriptionView.swift
+//  ProfileSubscriptionView.swift
 //  Pathy
 //
 //  Created by liujie on 2026/7/6.
@@ -11,7 +11,7 @@ import UIKit
 /// 设置页顶部订阅横幅，按 SubscriptionInfo 三态渲染：
 /// 未订阅（Get Pathy Pro 按钮）/ 订阅中（禁点）/ 已退订仍有效（带右箭头）。
 @QuickLayout
-final class SettingSubscriptionView: UIView {
+final class ProfileSubscriptionView: UIView {
 
 	// MARK: - Properties
 
@@ -49,7 +49,7 @@ final class SettingSubscriptionView: UIView {
 	}
 
 	private lazy var starImageView = UIImageView().then {
-		$0.image = .settingsPro
+		$0.image = .profilePro
 		$0.contentMode = .scaleAspectFit
 	}
 
@@ -64,7 +64,7 @@ final class SettingSubscriptionView: UIView {
 	}
 
 	private lazy var arrowImageView = UIImageView().then {
-		$0.image = .settingsNavRight
+		$0.image = .profileNavRight
 		$0.contentMode = .scaleAspectFit
 	}
 

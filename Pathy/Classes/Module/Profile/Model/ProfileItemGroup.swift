@@ -1,6 +1,6 @@
 import Foundation
 
-nonisolated struct SettingItemGroup: Hashable, Sendable {
+nonisolated struct ProfileItemGroup: Hashable, Sendable {
 	let id: String
 	let title: String
 	func hash(into hasher: inout Hasher) {
@@ -8,16 +8,16 @@ nonisolated struct SettingItemGroup: Hashable, Sendable {
 	}
 }
 
-nonisolated extension SettingItemGroup {
-	static let supportAndFeedback = SettingItemGroup(
+nonisolated extension ProfileItemGroup {
+	static let supportAndFeedback = ProfileItemGroup(
 		id: "supportAndFeedback",
 		title: "Support & feedback"
 	)
-	static let legal = SettingItemGroup(
+	static let legal = ProfileItemGroup(
 		id: "legal",
 		title: "Legal"
 	)
-	static let debug = SettingItemGroup(
+	static let debug = ProfileItemGroup(
 		id: "debug",
 		title: "DEBUG"
 	)

@@ -35,7 +35,7 @@ class RouteInterceptor: BUDRouteInterceptor {
 		/// 新手引导+不需要登录的不拦截
 		case "onboarding", "landing", "onboarding/trialReminder",
 			"onboarding/tryForFree",
-			"settings/privacyPolicy", "settings/termOfService":
+			"profile/privacyPolicy", "profile/termOfService":
 			// 新手引导/协议页直接不处理
 			return route
 		default: break

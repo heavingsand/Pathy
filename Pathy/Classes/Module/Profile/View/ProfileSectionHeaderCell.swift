@@ -1,5 +1,5 @@
 //
-//  SettingSectionHeaderCell.swift
+//  ProfileSectionHeaderCell.swift
 //  Voca
 //
 //  Created by liujie on 2026/1/16.
@@ -9,9 +9,9 @@ import QuickLayout
 import UIKit
 
 @QuickLayout
-class SettingSectionHeaderCell: UICollectionReusableView {
+class ProfileSectionHeaderCell: UICollectionReusableView {
 	static var identifier: String {
-		"SettingSectionHeaderCell"
+		"ProfileSectionHeaderCell"
 	}
 
 	private lazy var titleLabel = UILabel().then {

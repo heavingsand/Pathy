@@ -14,26 +14,26 @@ import UIKit
 /// 否则命中会被首个 tab（home）吃掉（同 `_LandingNavigationController`）。
 private final class TrendsNavigationController: NavigationController {}
 
+/// Profile 专用导航容器，理由同 `TrendsNavigationController`。
+private final class ProfileNavigationController: NavigationController {}
+
 final class MainViewController: UITabBarController {
 
 	// MARK: - Tab Index
 
 	private enum TabIndex: Int {
 		case home = 0
-		case add = 1
-		case trends = 2
+		case trends = 1
+		case profile = 2
 	}
 
 	// MARK: - Properties
 
 	private let homeViewController = HomeViewController()
 
-	/// 添加 tab 的占位控制器（永不显示，选中被 delegate 拦截）
-	private let addPlaceholderViewController = UIViewController()
-
-	/// 中间加号按钮：tab item 只能显示裸图标，圆形背景 + 阴影用
+	/// 加号按钮：悬浮在 tabBar 右上方，圆形背景 + 阴影用
 	/// 原首页悬浮按钮的 prominentGlass 样式（iOS 26 为 Liquid Glass，
-	/// 以下降级渐变）覆盖在占位 tab 位置
+	/// 以下降级渐变）
 	private lazy var addButton = UIButton.bud.create(
 		using: .prominentGlass().normal({ style in
 			style.image = .homeAdd
@@ -58,7 +58,6 @@ final class MainViewController: UITabBarController {
 	override func viewDidLoad() {
 		super.viewDidLoad()
 
-		delegate = self
 		setupTabs()
 		setupAddButton()
 		setupLegacyAppearanceIfNeeded()
@@ -74,13 +73,6 @@ final class MainViewController: UITabBarController {
 			selectedImage: .mainTabHomeActive
 		)
 
-		// 占位 tab 只留空位，加号图标由悬浮按钮呈现
-		addPlaceholderViewController.tabBarItem = UITabBarItem(
-			title: nil,
-			image: nil,
-			selectedImage: nil
-		)
-
 		let trendsNav = TrendsNavigationController(
 			rootViewController: TrendsViewController()
 		)
@@ -90,10 +82,19 @@ final class MainViewController: UITabBarController {
 			selectedImage: .mainTabTrendsActive
 		)
 
-		viewControllers = [homeNav, addPlaceholderViewController, trendsNav]
+		let profileNav = ProfileNavigationController(
+			rootViewController: ProfileViewController()
+		)
+		profileNav.tabBarItem = UITabBarItem(
+			title: "Profile",
+			image: .mainTabProfile,
+			selectedImage: .mainTabProfileActive
+		)
+
+		viewControllers = [homeNav, trendsNav, profileNav]
 	}
 
-	/// 中间加号悬浮按钮：盖在占位 tab 上方，所有版本统一
+	/// 加号悬浮按钮：所有版本统一
 	private func setupAddButton() {
 		tabBar.addSubview(addButton)
 		addButton.snp.makeConstraints { make in
@@ -129,24 +130,6 @@ final class MainViewController: UITabBarController {
 			guard await Paywall.tryPass(from: self) else { return }
 			await view.window?.bud.router?.open(route: .map)
 		}
-	}
-
-}
-
-// MARK: - UITabBarControllerDelegate
-
-extension MainViewController: UITabBarControllerDelegate {
-
-	func tabBarController(
-		_ tabBarController: UITabBarController,
-		shouldSelect viewController: UIViewController
-	) -> Bool {
-		guard viewController === addPlaceholderViewController else {
-			return true
-		}
-		// 添加 tab 无对应页面：不切换选中态，直接走添加流程
-		startAddRecordFlow()
-		return false
 	}
 
 }

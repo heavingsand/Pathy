@@ -1,5 +1,5 @@
 //
-//  SettingItemCell.swift
+//  ProfileItemCell.swift
 //  Voca
 //
 //  Created by liujie on 2026/1/16.
@@ -10,11 +10,11 @@ import SwiftUI
 import UIKit
 
 @QuickLayout
-final class SettingItemCell: UICollectionViewCell {
+final class ProfileItemCell: UICollectionViewCell {
 	static var identifier: String {
-		"SettingItemCell"
+		"ProfileItemCell"
 	}
-	private var item: SettingItem?
+	private var item: ProfileItem?
 
 	private lazy var imgView = UIImageView().then {
 		$0.contentMode = .scaleAspectFit
@@ -44,7 +44,7 @@ final class SettingItemCell: UICollectionViewCell {
 		$0.textColor = .textPrimary
 	}
 	private lazy var rightArrowImageView = UIImageView().then {
-		$0.image = .settingsNavRight
+		$0.image = .profileNavRight
 		$0.contentMode = .scaleAspectFit
 	}
 	private lazy var divider = UIView().then {
@@ -89,7 +89,7 @@ final class SettingItemCell: UICollectionViewCell {
 	}
 
 	func configure(
-		with item: SettingItem
+		with item: ProfileItem
 	) {
 		self.item = item
 		contentView.backgroundColor = UIColor(red: 0.94, green: 0.95, blue: 0.98, alpha: 1)

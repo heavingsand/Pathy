@@ -1,5 +1,5 @@
 //
-//  SettingsViewController.swift
+//  ProfileViewController.swift
 //  Pathy
 //
 //  Created by liujie on 2026/7/6.
@@ -9,12 +9,12 @@ import Combine
 import Defaults
 import UIKit
 
-class SettingsViewController: BUDViewController {
+class ProfileViewController: BUDViewController {
 	// MARK: - Views
 
 	// MARK: - Private
 
-	private lazy var subscriptionView = SettingSubscriptionView()
+	private lazy var subscriptionView = ProfileSubscriptionView()
 
 	private lazy var collectionView: UICollectionView = {
 		let collectionView = UICollectionView(
@@ -28,14 +28,14 @@ class SettingsViewController: BUDViewController {
 
 		collectionView
 			.register(
-				SettingItemCell.self,
-				forCellWithReuseIdentifier: SettingItemCell.identifier
+				ProfileItemCell.self,
+				forCellWithReuseIdentifier: ProfileItemCell.identifier
 			)
 		collectionView
 			.register(
-				SettingSectionHeaderCell.self,
+				ProfileSectionHeaderCell.self,
 				forSupplementaryViewOfKind: UICollectionView.elementKindSectionHeader,
-				withReuseIdentifier: SettingSectionHeaderCell.identifier
+				withReuseIdentifier: ProfileSectionHeaderCell.identifier
 			)
 		return collectionView
 	}()
@@ -46,7 +46,7 @@ class SettingsViewController: BUDViewController {
 
 	// MARK: - Private
 	private typealias DataSource = UICollectionViewDiffableDataSource<
-		SettingItemGroup, SettingItem
+		ProfileItemGroup, ProfileItem
 	>
 
 	private lazy var dataSource = makeDataSource()
@@ -98,9 +98,9 @@ class SettingsViewController: BUDViewController {
 		}
 	}
 	private func configure() {
-		navBar.setBackImage("icon-nav-close", style: .plain)
 		setNavigationBackground(.white)
-		navBar.setTitle("Settings")
+		navBar.setTitle("Profile")
+		navBar.setBackButtonHidden(true)
 		applySnapshot()
 		if #available(iOS 26.0, *) {
 			collectionView.topEdgeEffect.style = .hard
@@ -132,7 +132,7 @@ class SettingsViewController: BUDViewController {
 
 	private func applySnapshot() {
 
-		var snapshot = NSDiffableDataSourceSnapshot<SettingItemGroup, SettingItem>.init()
+		var snapshot = NSDiffableDataSourceSnapshot<ProfileItemGroup, ProfileItem>.init()
 	
 		snapshot.appendSections([
 			.supportAndFeedback,
@@ -140,16 +140,16 @@ class SettingsViewController: BUDViewController {
 		])
 		
 		snapshot
-			.appendItems(SettingItem.supportAndFeedback, toSection: .supportAndFeedback)
+			.appendItems(ProfileItem.supportAndFeedback, toSection: .supportAndFeedback)
 		snapshot.appendItems(
-			SettingItem.legal,
+			ProfileItem.legal,
 			toSection: .legal
 		)
 
 		//== == == == DEBUG == == == == ==
 		#if DEBUG
 			snapshot.appendSections([.debug])
-			snapshot.appendItems(SettingItem.debug, toSection: .debug)
+			snapshot.appendItems(ProfileItem.debug, toSection: .debug)
 		#endif
 		//== == == == DEBUG == == == == ==
 		sectionCount = snapshot.sectionIdentifiers.count
@@ -157,7 +157,7 @@ class SettingsViewController: BUDViewController {
 	}
 }
 
-extension SettingsViewController {
+extension ProfileViewController {
 
 	private func createLayout() -> UICollectionViewLayout {
 		let layout = UICollectionViewCompositionalLayout {
@@ -224,9 +224,9 @@ extension SettingsViewController {
 			itemIdentifier in
 			let cell =
 				collectionView.dequeueReusableCell(
-					withReuseIdentifier: SettingItemCell.identifier,
+					withReuseIdentifier: ProfileItemCell.identifier,
 					for: indexPath
-				) as? SettingItemCell ?? .init()
+				) as? ProfileItemCell ?? .init()
 			cell.configure(
 				with: itemIdentifier
 			)
@@ -243,9 +243,9 @@ extension SettingsViewController {
 				let header =
 					(collectionView.dequeueReusableSupplementaryView(
 						ofKind: elementKind,
-						withReuseIdentifier: SettingSectionHeaderCell.identifier,
+						withReuseIdentifier: ProfileSectionHeaderCell.identifier,
 						for: indexPath
-					) as? SettingSectionHeaderCell) ?? .init()
+					) as? ProfileSectionHeaderCell) ?? .init()
 				if indexPath.section
 					< self.dataSource.snapshot().sectionIdentifiers.count
 				{
@@ -266,7 +266,7 @@ extension SettingsViewController {
 }
 
 	// MARK: - UICollectionViewDelegate
- extension SettingsViewController: UICollectionViewDelegate {
+ extension ProfileViewController: UICollectionViewDelegate {
 
 	 func collectionView(
 		 _ collectionView: UICollectionView,
@@ -326,7 +326,7 @@ extension SettingsViewController {
 // MARK: - Debug
 
 #if DEBUG
-extension SettingsViewController {
+extension ProfileViewController {
 
 	/// 复制当前用户 id 到剪贴板
 	private func copyUID() {

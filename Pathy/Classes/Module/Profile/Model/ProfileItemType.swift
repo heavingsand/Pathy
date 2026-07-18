@@ -1,6 +1,6 @@
 import Foundation
 
-nonisolated enum SettingItemType: Hashable, Sendable {
+nonisolated enum ProfileItemType: Hashable, Sendable {
 	case supportEmail
 	case joinDiscord
 	case termOfService

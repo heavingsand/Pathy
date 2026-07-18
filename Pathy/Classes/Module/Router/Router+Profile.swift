@@ -1,5 +1,5 @@
 //
-//  Router+Settings.swift
+//  Router+Profile.swift
 //  Pathy
 //
 //  Created by liujie on 2026/7/1.
@@ -13,13 +13,8 @@ import BUDWebKit
 import MessageUI
 
 extension Router {
-	func registerSettingsRoutes() {
-		register(path: "settings") { _, _ in
-			let vc = NavigationController(rootViewController: SettingsViewController())
-			vc.BUD.setTransitionStyle(.present(.fullScreen))
-			return vc
-		}
-		register(path: "settings/supportEmail") { context in
+	func registerProfileRoutes() {
+		register(path: "profile/supportEmail") { context in
 			guard MFMailComposeViewController.canSendMail() else {
 				throw RouteError.init(message: "Unable to send email.")
 			}
@@ -31,7 +26,7 @@ extension Router {
 			return mailComposeVC
 		}
 		
-		register(path: "settings/privacyPolicy") { context in
+		register(path: "profile/privacyPolicy") { context in
 			return context.fromViewController?.navigationController != nil
 		} builder: {
 			hasNav,
@@ -50,7 +45,7 @@ extension Router {
 			return vc
 		}
 
-		register(path: "settings/termOfService") { context in
+		register(path: "profile/termOfService") { context in
 			return context.fromViewController?.navigationController != nil
 		} builder: {
 			hasNav,

@@ -1,8 +1,8 @@
 import Defaults
 import UIKit
 
-nonisolated struct SettingItem: Hashable, Sendable {
-	let type: SettingItemType
+nonisolated struct ProfileItem: Hashable, Sendable {
+	let type: ProfileItemType
 	let image: ImageResource
 	let title: String
 	let showTopLine: Bool
@@ -11,7 +11,7 @@ nonisolated struct SettingItem: Hashable, Sendable {
 	let tintColor: UIColor?
 	let cornerRadii: CornerRadii
 	init(
-		type: SettingItemType,
+		type: ProfileItemType,
 		image: ImageResource,
 		title: String,
 		cornerRadii: CornerRadii = .init(top: 8, bottom: 8),
@@ -40,7 +40,7 @@ nonisolated struct SettingItem: Hashable, Sendable {
 	}
 }
 
-extension SettingItem {
+extension ProfileItem {
 	var corners: CACornerMask {
 		if cornerRadii.top > 0 {
 			if cornerRadii.bottom > 0 {
@@ -68,66 +68,66 @@ extension SettingItem {
 	}
 }
 
-extension SettingItem {
+extension ProfileItem {
 
-	static var supportAndFeedback: [SettingItem] {
+	static var supportAndFeedback: [ProfileItem] {
 		[
-			SettingItem(
+			ProfileItem(
 				type: .supportEmail,
-				image: .settingsSupportEmail,
+				image: .profileSupportEmail,
 				title: "Support Email",
 				cornerRadii: .init(top: 8, bottom: 0),
 				showTopLine: false
 			),
-			SettingItem(
+			ProfileItem(
 				type: .joinDiscord,
-				image: .settingsJoinDiscord,
+				image: .profileJoinDiscord,
 				title: "Join Discord",
 				cornerRadii: .init(top: 0, bottom: 8)
 			)
 		]
 	}
 
-	static var legal: [SettingItem] {
+	static var legal: [ProfileItem] {
 		[
-			SettingItem(
+			ProfileItem(
 				type: .termOfService,
-				image: .settingsTermOfService,
+				image: .profileTermOfService,
 				title: "Term of Service",
 				cornerRadii: .init(top: 8, bottom: 0),
 				showTopLine: false
 			),
-			SettingItem(
+			ProfileItem(
 				type: .privacyPolicy,
-				image: .settingsPrivacyPolicy,
+				image: .profilePrivacyPolicy,
 				title: "Privacy Policy",
 				cornerRadii: .init(top: 0, bottom: 8)
 			),
 		]
 	}
 	
-	static var debug: [SettingItem] {
+	static var debug: [ProfileItem] {
 		// 当前录制活动类型覆盖值（nil = 跟随用户设置的载具类型）
 		let activityTypeDesc = Defaults[.debugActivityTypeOverride]
 			.flatMap(ActivityType.init(rawValue:))?.displayName ?? "跟随用户设置"
 		return [
-			SettingItem.init(
+			ProfileItem.init(
 				type: .copyUID,
-				image: .settingsPrivacyPolicy,
+				image: .profilePrivacyPolicy,
 				title: "复制用户id",
 				cornerRadii: .init(top: 8, bottom: 0),
 				showTopLine: false
 			),
-			SettingItem.init(
+			ProfileItem.init(
 				type: .debugActivityType,
-				image: .settingsPrivacyPolicy,
+				image: .profilePrivacyPolicy,
 				title: "定位活动类型",
 				cornerRadii: .init(top: 0, bottom: 0),
 				desc: activityTypeDesc
 			),
-			SettingItem.init(
+			ProfileItem.init(
 				type: .debugMockActivitySave,
-				image: .settingsPrivacyPolicy,
+				image: .profilePrivacyPolicy,
 				title: "Mock 保存轨迹",
 				cornerRadii: .init(top: 0, bottom: 8),
 				desc: Defaults[.debugMockActivitySave] ? "开" : "关"
