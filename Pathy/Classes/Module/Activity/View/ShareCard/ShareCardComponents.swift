@@ -10,7 +10,7 @@ import UIKit
 
 // MARK: - ShareCardFooterView
 
-/// 分享卡片通用 footer：logo + "Pathy" + 二维码
+/// 分享卡片通用 footer：logo + "Pathy"
 @QuickLayout
 final class ShareCardFooterView: UIView {
 
@@ -26,18 +26,11 @@ final class ShareCardFooterView: UIView {
 		$0.textColor = .white
 	}
 
-	private let qrCodeView = UIImageView(image: UIImage(named: "appstore-qrcode")).then {
-		$0.contentMode = .scaleAspectFit
-		$0.layer.cornerRadius = 4
-		$0.layer.masksToBounds = true
-	}
-
 	var body: Layout {
 		HStack(spacing: 10) {
 			logoView.resizable().frame(width: 40, height: 40)
 			nameLabel
 			Spacer()
-			qrCodeView.resizable().frame(width: 45, height: 45)
 		}
 	}
 
