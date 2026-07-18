@@ -9,6 +9,14 @@ nonisolated struct ProfileItemGroup: Hashable, Sendable {
 }
 
 nonisolated extension ProfileItemGroup {
+	static let lifetime = ProfileItemGroup(
+		id: "lifetime",
+		title: "Lifetime"
+	)
+	static let appearance = ProfileItemGroup(
+		id: "appearance",
+		title: "Appearance"
+	)
 	static let supportAndFeedback = ProfileItemGroup(
 		id: "supportAndFeedback",
 		title: "Support & feedback"

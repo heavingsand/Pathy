@@ -70,6 +70,33 @@ extension ProfileItem {
 
 extension ProfileItem {
 
+	/// Lifetime 占位 item：仅作 diffable identifier，内容由 ProfileLifetimeCell 渲染
+	static var lifetime: [ProfileItem] {
+		[
+			ProfileItem(
+				type: .lifetime,
+				image: .profileUnits,
+				title: "",
+				showTopLine: false
+			)
+		]
+	}
+
+	static var appearance: [ProfileItem] {
+		// 未设置时与全 App 判定一致（nil 视为英里）
+		let unit: SpeedUnit = Defaults[.user]?.speedUnit != .kmh ? .mph : .kmh
+		return [
+			ProfileItem(
+				type: .units,
+				image: .profileUnits,
+				title: "Units",
+				rightImage: .profileNavRight,
+				showTopLine: false,
+				desc: unit.rawValue
+			)
+		]
+	}
+
 	static var supportAndFeedback: [ProfileItem] {
 		[
 			ProfileItem(

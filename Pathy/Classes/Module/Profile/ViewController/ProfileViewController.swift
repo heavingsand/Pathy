@@ -33,6 +33,11 @@ class ProfileViewController: BUDViewController {
 			)
 		collectionView
 			.register(
+				ProfileLifetimeCell.self,
+				forCellWithReuseIdentifier: ProfileLifetimeCell.identifier
+			)
+		collectionView
+			.register(
 				ProfileSectionHeaderCell.self,
 				forSupplementaryViewOfKind: UICollectionView.elementKindSectionHeader,
 				withReuseIdentifier: ProfileSectionHeaderCell.identifier
@@ -61,6 +66,9 @@ class ProfileViewController: BUDViewController {
 	private lazy var paywallToken = AsyncToken()
 	private lazy var deleteAccountToken = AsyncToken()
 	private lazy var logoutToken = AsyncToken()
+
+	/// 生涯累计统计（nil 时三宫格显示 0）
+	private var lifetimeStats: LifetimeStats?
 
 	// MARK: - Public
 
@@ -114,6 +122,7 @@ class ProfileViewController: BUDViewController {
 			}
 		}
 		updateSubscriptionUI()
+		fetchLifetimeStats()
 
 		NotificationCenter.default.publisher(for: .subscriptionStatusDidChange)
 			.receive(on: DispatchQueue.main)
@@ -121,6 +130,73 @@ class ProfileViewController: BUDViewController {
 				self?.updateSubscriptionUI()
 			}
 			.store(in: &cancellables)
+
+		// 行程增删后累计统计变化，重新拉取
+		NotificationCenter.default.publisher(for: .activityRecordsDidChange)
+			.receive(on: DispatchQueue.main)
+			.sink { [weak self] _ in
+				self?.fetchLifetimeStats()
+			}
+			.store(in: &cancellables)
+
+		// 单位变更：Units 行文案与里程换算都要刷新
+		NotificationCenter.default.publisher(for: .speedUnitDidChange)
+			.receive(on: DispatchQueue.main)
+			.sink { [weak self] _ in
+				self?.applySnapshot()
+				self?.refreshLifetimeCell()
+			}
+			.store(in: &cancellables)
+	}
+
+	/// 拉取生涯累计统计（网络失败降级缓存；均失败保持 nil 显示 0）
+	private func fetchLifetimeStats() {
+		Task { [weak self] in
+			// 非关键展示数据，失败静默（无缓存时三宫格显示 0）
+			guard let res = try? await UserService.fetchUserInfo() else { return }
+			guard let self else { return }
+			lifetimeStats = LifetimeStats(
+				distanceMeters: res.totalDistance ?? 0,
+				timeSeconds: res.totalTime ?? 0,
+				trips: res.totalTrips ?? 0
+			)
+			refreshLifetimeCell()
+		}
+	}
+
+	/// 数据就绪后重配 Lifetime cell（item 标识未变，需显式 reconfigure）
+	private func refreshLifetimeCell() {
+		var snapshot = dataSource.snapshot()
+		guard snapshot.sectionIdentifiers.contains(.lifetime) else { return }
+		snapshot.reconfigureItems(snapshot.itemIdentifiers(inSection: .lifetime))
+		dataSource.apply(snapshot, animatingDifferences: false)
+	}
+
+	/// 弹出单位选择弹窗（样式与首页日历选择器一致），点选即生效并关闭
+	private func presentUnitsPicker() {
+		let current: SpeedUnit = Defaults[.user]?.speedUnit != .kmh ? .mph : .kmh
+		let picker = UnitsPickerSheetController(current: current)
+		picker.onSelect = { unit in
+			guard unit != current else { return }
+			Task { await UserService.updateSpeedUnit(unit) }
+		}
+
+		// 呈现前按控制器自适应高度设置好 sheet detent
+		if let sheet = picker.sheetPresentationController {
+			let height = picker.view.systemLayoutSizeFitting(
+				CGSize(
+					width: view.bounds.width,
+					height: UIView.layoutFittingCompressedSize.height
+				),
+				withHorizontalFittingPriority: .required,
+				verticalFittingPriority: .fittingSizeLevel
+			).height
+			sheet.detents = [.custom { _ in height }]
+			sheet.preferredCornerRadius = 20
+			sheet.prefersGrabberVisible = false
+		}
+
+		present(picker, animated: true)
 	}
 
 	/// 按订阅态刷新横幅与列表顶部留白（未订阅 12 / 订阅态 0）
@@ -133,12 +209,16 @@ class ProfileViewController: BUDViewController {
 	private func applySnapshot() {
 
 		var snapshot = NSDiffableDataSourceSnapshot<ProfileItemGroup, ProfileItem>.init()
-	
+
 		snapshot.appendSections([
+			.lifetime,
+			.appearance,
 			.supportAndFeedback,
 			.legal,
 		])
-		
+
+		snapshot.appendItems(ProfileItem.lifetime, toSection: .lifetime)
+		snapshot.appendItems(ProfileItem.appearance, toSection: .appearance)
 		snapshot
 			.appendItems(ProfileItem.supportAndFeedback, toSection: .supportAndFeedback)
 		snapshot.appendItems(
@@ -219,9 +299,22 @@ extension ProfileViewController {
 		let ds = DataSource(
 			collectionView: collectionView
 		) {
+			[weak self]
 			collectionView,
 			indexPath,
 			itemIdentifier in
+			if itemIdentifier.type == .lifetime {
+				let cell =
+					collectionView.dequeueReusableCell(
+						withReuseIdentifier: ProfileLifetimeCell.identifier,
+						for: indexPath
+					) as? ProfileLifetimeCell ?? .init()
+				cell.configure(
+					stats: self?.lifetimeStats,
+					useMiles: Defaults[.user]?.speedUnit != .kmh
+				)
+				return cell
+			}
 			let cell =
 				collectionView.dequeueReusableCell(
 					withReuseIdentifier: ProfileItemCell.identifier,
@@ -276,6 +369,10 @@ extension ProfileViewController {
 			 return
 		 }
 		 switch itemType {
+		 case .lifetime:
+			 break
+		 case .units:
+			 presentUnitsPicker()
 		 case .supportEmail:
 			 navToken.performOnMain { [weak self] in
 				 guard let self else { return }

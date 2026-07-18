@@ -1,6 +1,8 @@
 import Foundation
 
 nonisolated enum ProfileItemType: Hashable, Sendable {
+	case lifetime
+	case units
 	case supportEmail
 	case joinDiscord
 	case termOfService

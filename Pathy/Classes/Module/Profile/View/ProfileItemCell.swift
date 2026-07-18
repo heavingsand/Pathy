@@ -22,7 +22,8 @@ final class ProfileItemCell: UICollectionViewCell {
 	
 	override var isHighlighted: Bool {
 		didSet {
-			guard item != nil && item?.desc == nil else { return }
+			// 带 desc 的行默认不可点（如 DEBUG 状态行），units 行例外
+			guard let item, item.desc == nil || item.type == .units else { return }
 			let alpha: CGFloat = isHighlighted ? 0.5 : 1.0
 			UIView
 				.animate(
@@ -103,7 +104,7 @@ final class ProfileItemCell: UICollectionViewCell {
 
 		titleLabel.textColor = tintColor
 		titleLabel.text = item.title
-		subtitleLabel.textColor = tintColor
+		subtitleLabel.textColor = item.tintColor ?? UIColor(hexString: "#5C5C5C")
 		subtitleLabel.text = item.desc
 		rightImageView.image = item.rightImage.flatMap({ UIImage(resource: $0) })
 		setNeedsLayout()
