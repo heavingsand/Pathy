@@ -168,6 +168,16 @@ class HomeViewController: BUDViewController {
 				self?.refreshPaywallButton()
 			}
 			.store(in: &cancellables)
+
+		// 单位切换后按新单位重载可见页
+		NotificationCenter.default.publisher(for: .speedUnitDidChange)
+			.receive(on: DispatchQueue.main)
+			.sink { [weak self] _ in
+				guard let self else { return }
+				activitiesPagerView.useMiles = viewModel.useMiles
+				activitiesPagerView.reloadVisiblePages()
+			}
+			.store(in: &cancellables)
 	}
 
 	/// 按订阅态刷新右上角按钮：
