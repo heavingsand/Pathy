@@ -12,10 +12,10 @@ import Defaults
 import Pageboy
 import SnapKit
 
-/// 新手引导容器：Pageboy 8 步分页 + 固定覆盖层（Continue 按钮与分页圆点）。
+/// 新手引导容器：Pageboy 7 步分页 + 固定覆盖层（Continue 按钮与分页圆点）。
 /// 前进只能点 Continue（数据源只报到当前页，前方页面不存在，前滑无效）；
-/// 允许回滑，回滑后前方页面重新锁定。step7 需授权定位后 Continue 才放行；
-/// step8 登录成功后置 hasCompletedOnboarding；达人包直接完成，普通包沿 ctx 链进入 TryForFree
+/// 允许回滑，回滑后前方页面重新锁定。location 页需授权定位后 Continue 才放行；
+/// ready 页登录成功后置 hasCompletedOnboarding；达人包直接完成，普通包沿 ctx 链进入 TryForFree
 class OnboardingViewController: BUDViewController {
 
 	// MARK: - Properties
@@ -38,7 +38,7 @@ class OnboardingViewController: BUDViewController {
 	}
 
 	private var currentStep: OnboardingStep {
-		OnboardingStep(rawValue: pageboy.currentIndex ?? 0) ?? .track
+		OnboardingStep(rawValue: pageboy.currentIndex ?? 0) ?? .journey
 	}
 
 	private lazy var pageboy = PageboyViewController().then {
@@ -58,7 +58,7 @@ class OnboardingViewController: BUDViewController {
 
 	private lazy var continueButton = UIButton.bud.create(
 		using: .prominentGlass().normal { style in
-			style.title = OnboardingStep.track.buttonTitle
+			style.title = OnboardingStep.journey.buttonTitle
 			style.font = .bud.heavy(size: 18)
 			style.cornerStyle = .capsule
 		}
