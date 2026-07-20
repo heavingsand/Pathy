@@ -19,7 +19,7 @@ final class SubscriptionManager {
 	// MARK: - Properties
 
 	/// 达人包始终拥有会员权益，不展示订阅营销与付费墙
-	static var isExpert: Bool { false }
+	static var isExpert: Bool { true }
 
 	static let shared = SubscriptionManager()
 

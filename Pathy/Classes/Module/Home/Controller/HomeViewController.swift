@@ -115,7 +115,7 @@ class HomeViewController: BUDViewController {
 		view.addSubview(titleLabel)
 		titleLabel.snp.makeConstraints { make in
 			make.top.equalTo(view.safeAreaLayoutGuide.snp.top).offset(8)
-			make.leading.equalToSuperview().offset(18)
+			make.leading.equalTo(view.safeAreaLayoutGuide).offset(18)
 		}
 
 
@@ -129,7 +129,7 @@ class HomeViewController: BUDViewController {
 		// 添加周日历
 		view.addSubview(weekCalendarView)
 		weekCalendarView.snp.makeConstraints { make in
-			make.top.equalTo(titleLabel.snp.bottom).offset(30)
+			make.top.equalTo(titleLabel.snp.bottom).offset(20)
 			make.leading.trailing.equalTo(safeAreaLayoutGuide)
 			make.height.equalTo(80)
 		}
@@ -137,7 +137,7 @@ class HomeViewController: BUDViewController {
 		// 添加按天翻页的活动列表容器
 		view.addSubview(activitiesPagerView)
 		activitiesPagerView.snp.makeConstraints { make in
-			make.top.equalTo(weekCalendarView.snp.bottom).offset(10)
+			make.top.equalTo(weekCalendarView.snp.bottom).offset(3)
 			make.leading.trailing.equalToSuperview()
 			make.bottom.equalToSuperview()
 		}

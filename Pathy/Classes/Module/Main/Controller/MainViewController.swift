@@ -31,6 +31,9 @@ final class MainViewController: UITabBarController {
 
 	private let homeViewController = HomeViewController()
 
+	/// 加号按钮到底边的约束（偏移量随 tabBar 高度在布局期更新）
+	private var addButtonBottomConstraint: Constraint?
+
 	/// 加号按钮：悬浮在 tabBar 右上方，圆形背景 + 阴影用
 	/// 原首页悬浮按钮的 prominentGlass 样式（iOS 26 为 Liquid Glass，
 	/// 以下降级渐变）
@@ -92,16 +95,28 @@ final class MainViewController: UITabBarController {
 		)
 
 		viewControllers = [homeNav, trendsNav, profileNav]
+		if #available(iOS 18.0, *) {
+			self.mode = .tabSidebar
+		}
 	}
 
-	/// 加号悬浮按钮：悬浮在 tabBar 右上方，所有版本统一
+	/// 加号悬浮按钮：悬浮在 tabBar 右上方，所有版本统一。
+	/// 不直接约束到 tabBar：`hidesBottomBarWhenPushed` 转场中 tabBar 是 frame 布局，
+	/// 布局解算若读到隐藏/转场中间态的 frame，按钮会被钉在错误位置
+	/// （iOS 26 以下 pop 回一级页面时跑到屏幕顶部）。改为钉在 view 底部，
+	/// 偏移量按 tabBar 高度（隐藏时 bounds 不变）在 `viewDidLayoutSubviews` 更新。
 	private func setupAddButton() {
 		view.addSubview(addButton)
 		addButton.snp.makeConstraints { make in
-			make.bottom.equalTo(tabBar.snp.top).offset(-20)
+			addButtonBottomConstraint = make.bottom.equalToSuperview().constraint
 			make.right.equalToSuperview().offset(-15)
 			make.width.height.equalTo(50)
 		}
+	}
+
+	override func viewDidLayoutSubviews() {
+		super.viewDidLayoutSubviews()
+		addButtonBottomConstraint?.update(offset: -(tabBar.bounds.height + 20))
 	}
 
 	/// iOS 26 以下无 Liquid Glass：tab bar 用白色不透明背景 + 外阴影

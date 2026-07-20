@@ -230,7 +230,7 @@ final class DayActivitiesPageCell: UICollectionViewCell {
         contentView.addSubview(emptyView)
         contentView.addSubview(listView)
         emptyView.snp.makeConstraints { make in
-            make.edges.equalToSuperview()
+					make.edges.equalTo(contentView.safeAreaLayoutGuide)
         }
         listView.snp.makeConstraints { make in
             make.edges.equalToSuperview()
