@@ -25,11 +25,10 @@ enum ActivityShareCardStyle: Int, CaseIterable {
 	case thumbsUp
 	/// 统计 + 轨迹组合
 	case combined
-	/// 地图快照为底
-	case map
+
 
 	/// 是否需要地图快照作为底图
-	var needsMapImage: Bool { self == .map || self == .darkMap }
+	var needsMapImage: Bool { self == .darkMap }
 
 	/// 是否为深色渐变背景版式
 	var hasGradientBackground: Bool {

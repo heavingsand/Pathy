@@ -38,7 +38,7 @@ final class ActivityShareCardView: UIView {
 			ShareCardStatsView(items: statsItems, axis: .vertical)
 		case .combined:
 			ShareCardStatsView(items: statsItems, axis: .vertical, alignment: .center)
-		case .trajectory, .stats, .map:
+		case .trajectory, .stats:
 			ShareCardStatsView(items: statsItems, axis: .horizontal)
 		case .darkStats, .darkTrack, .darkMap, .darkSpeed:
 			ShareCardStatsView(items: statsItems, axis: .grid, rowSpacing: 35)
@@ -154,7 +154,7 @@ final class ActivityShareCardView: UIView {
 		case .stats: statsBody
 		case .thumbsUp: thumbsUpBody
 		case .combined: combinedBody
-		case .map: mapBody
+//		case .map: mapBody
 		}
 	}
 
@@ -331,30 +331,30 @@ final class ActivityShareCardView: UIView {
 	}
 
 	/// 样式五：地图快照全铺底 + 叠层信息
-	private var mapBody: Layout {
-		ZStack {
-			mapImageView.resizable().frame(
-				width: Self.cardSize.width, height: Self.cardSize.height
-			)
-			if !isMapImageReady {
-				mapLoadingIndicator
-			}
-			VStack(alignment: .leading, spacing: 0) {
-				Spacer()
-				HStack(spacing: 8) {
-					nameLogoView.resizable().frame(width: 36, height: 36)
-					bigTitleLabel
-				}
-				Spacer(12)
-				statsView
-				Spacer(18)
-				footerView
-			}
-			.padding(.horizontal, 12)
-			.padding(.bottom, 11)
-			.frame(width: Self.cardSize.width, height: Self.cardSize.height)
-		}
-	}
+//	private var mapBody: Layout {
+//		ZStack {
+//			mapImageView.resizable().frame(
+//				width: Self.cardSize.width, height: Self.cardSize.height
+//			)
+//			if !isMapImageReady {
+//				mapLoadingIndicator
+//			}
+//			VStack(alignment: .leading, spacing: 0) {
+//				Spacer()
+//				HStack(spacing: 8) {
+//					nameLogoView.resizable().frame(width: 36, height: 36)
+//					bigTitleLabel
+//				}
+//				Spacer(12)
+//				statsView
+//				Spacer(18)
+//				footerView
+//			}
+//			.padding(.horizontal, 12)
+//			.padding(.bottom, 11)
+//			.frame(width: Self.cardSize.width, height: Self.cardSize.height)
+//		}
+//	}
 
 	override var intrinsicContentSize: CGSize {
 		Self.cardSize
