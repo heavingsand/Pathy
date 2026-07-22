@@ -58,6 +58,11 @@ nonisolated extension Route {
 		)
 	}
 
+	/// 轨迹回放页，id 为服务端 activityId
+	static func activityPlayback(id: String) -> Route {
+		Route(path: "activity/playback", parameters: ["id": id])
+	}
+
 	static let systemSetting = Route(path: "system/setting")
 
 	static func web(_ url: URL) -> Route {
