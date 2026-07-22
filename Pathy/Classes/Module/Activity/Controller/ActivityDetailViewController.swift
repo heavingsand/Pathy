@@ -20,6 +20,27 @@ final class ActivityDetailViewController: BUDViewController {
 
 	private lazy var mapView = TrackingMapView()
 	private lazy var sheetView = ActivityDetailSheetView()
+	/// 轨迹回放入口：地图右下角悬浮播放按钮（42×42 白底圆形）
+	private lazy var playButton: UIButton = {
+		let button = UIButton.bud.create(
+			using: .plain()
+				.normal {
+					$0.image = UIImage(named: "activity-replay")
+					$0.backgroundColor = .white
+					$0.cornerRadius = 21
+					$0.cornerStyle = .fixed
+				}
+		)
+		// ShadowStyle 走 cfg 需 iOS 18+，直接用 layer 投影（与录制页悬浮按钮一致）
+		button.layer.shadowColor = UIColor.black.cgColor
+		button.layer.shadowOpacity = 0.15
+		button.layer.shadowRadius = 8
+		button.layer.shadowOffset = CGSize(width: 0, height: 2)
+		button.bud.addAction { [weak self] _ in
+			self?.handlePlayTapped()
+		}
+		return button
+	}()
 	private lazy var headerView = ActivityDetailHeaderView()
 	private lazy var elevationCard = ActivityChartCardView()
 	private lazy var speedCard = ActivityChartCardView()
@@ -98,6 +119,8 @@ final class ActivityDetailViewController: BUDViewController {
 		// 地图垫底、面板居中，保证 navBarContainer 始终在最上层可点击
 		view.insertSubview(mapView, at: 0)
 		view.insertSubview(sheetView, aboveSubview: mapView)
+		// 播放按钮浮在面板之上、navBarContainer 之下，保证可点击且不被面板遮挡
+		view.insertSubview(playButton, aboveSubview: sheetView)
 		sheetView.scrollView.addSubview(contentView)
 		contentView.addSubview(headerView)
 		contentView.addSubview(speedCard)
@@ -113,6 +136,12 @@ final class ActivityDetailViewController: BUDViewController {
 		sheetView.snp.makeConstraints { make in
 			make.leading.trailing.bottom.equalToSuperview()
 			sheetView.heightConstraint = make.height.equalTo(0).constraint
+		}
+		// 贴右边 18、离面板顶部 30，随面板高度变化上下移动
+		playButton.snp.makeConstraints { make in
+			make.trailing.equalToSuperview().offset(-18)
+			make.bottom.equalTo(sheetView.snp.top).offset(-30)
+			make.width.height.equalTo(42)
 		}
 		// loading 期间滚动内容高度由骨架屏决定，数据到达后（applyDetail）再把
 		// 底边交还给真实内容，避免两者同时钉底冲突
@@ -148,6 +177,8 @@ final class ActivityDetailViewController: BUDViewController {
 		mapView.animatesStartPointMarker = true
 		// 数据到达前隐藏真实内容，只显示骨架屏
 		contentView.isHidden = true
+		// 数据到达前隐藏播放按钮（可播放性未知）
+		playButton.isHidden = true
 
 		sheetView.onDetentChanged = { [weak self] detent in
 			self?.handleDetentChanged(detent)
@@ -233,6 +264,7 @@ final class ActivityDetailViewController: BUDViewController {
 
 		mapView.updateTrack(segments: viewModel.clSegments, animated: false)
 		performInitialFitIfNeeded()
+		updatePlayButtonVisibility()
 
 		// 滚动内容高度从骨架切换到真实内容
 		skeletonBottomConstraint?.deactivate()
@@ -266,6 +298,25 @@ final class ActivityDetailViewController: BUDViewController {
 		// expand 下返回键逆时针转 90°（"<" → "v"），点击语义变为收起面板
 		navBar.setBackButtonRotation(detent == .expand ? -.pi / 2 : 0, animated: true)
 		fitTrack(for: detent, animated: true)
+		updatePlayButtonVisibility()
+	}
+
+	/// 播放按钮可见性：采样点 < 2（无轨迹可播）或 expand 档（面板铺满）时隐藏
+	private func updatePlayButtonVisibility() {
+		playButton.isHidden = !(viewModel?.hasPlayableTrack == true) || sheetView.detent == .expand
+	}
+
+	/// 点击播放：非会员拉起付费墙，会员/订阅成功后进入回放页（透传 viewModel 免二次请求）
+	private func handlePlayTapped() {
+		guard let viewModel else { return }  // 按钮仅数据到达后可见，理论恒非 nil
+		Task { [weak self] in
+			guard let self else { return }
+			guard await Paywall.tryPass(from: self) else { return }
+			await view.window?.bud.router?.open(
+				route: .activityPlayback(id: activityId),
+				ctx: viewModel
+			)
+		}
 	}
 
 	/// 弹出分享弹窗：卡片数据来自当前 viewModel，样式五地图快照由 mapView 生成
