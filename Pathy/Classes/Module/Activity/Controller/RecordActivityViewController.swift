@@ -1,5 +1,5 @@
 //
-//  MapViewController.swift
+//  RecordActivityViewController.swift
 //  Pathy
 //
 //  Created by Pan on 2025/12/17.
@@ -11,8 +11,8 @@ import Combine
 import CoreLocation
 import Defaults
 
-/// 地图追踪页面 - 显示地图、轨迹、统计数据和控制按钮
-final class MapViewController: BUDViewController {
+/// 记录活动页面 - 显示地图、轨迹、统计数据和控制按钮
+final class RecordActivityViewController: BUDViewController {
 
 	// MARK: - Properties
 

@@ -12,7 +12,7 @@ extension Router {
 	func registerActivityRoutes() {
 		register(path: "activity/map") { route, _ in
 			class MapVC: NavigationController{}
-			let vc = MapVC(rootViewController: MapViewController())
+			let vc = MapVC(rootViewController: RecordActivityViewController())
 			vc.BUD.setTransitionStyle(.present(.fullScreen))
 			return vc
 		}
