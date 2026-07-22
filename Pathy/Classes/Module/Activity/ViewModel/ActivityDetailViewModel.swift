@@ -49,6 +49,11 @@ final class ActivityDetailViewModel {
 	/// 轨迹分段（地图渲染用）
 	let clSegments: [[CLLocation]]
 
+	/// 有效采样点总数（与详情页"数据不足"判断口径一致：分段原始点数之和）
+	var trackPointCount: Int { clSegments.reduce(0) { $0 + $1.count } }
+	/// 是否有可回放的轨迹（采样点 >= 2）
+	var hasPlayableTrack: Bool { trackPointCount >= 2 }
+
 	/// 是否使用英制单位（沿用 MapViewModel 判定：未显式选 km/h 即英里）
 	let useMiles: Bool
 
