@@ -22,11 +22,9 @@ nonisolated extension Route {
 	static let tryForFree = Route(path: "onboarding/tryForFree")
 	static let trialReminder = Route(path: "onboarding/trialReminder")
 	
-	static let settings = Route(path: "settings")
-
-	static let supportEmail = Route(path: "settings/supportEmail")
-	static let termOfService = Route(path: "settings/termOfService")
-	static let privacyPolicy = Route(path: "settings/privacyPolicy")
+	static let supportEmail = Route(path: "profile/supportEmail")
+	static let termOfService = Route(path: "profile/termOfService")
+	static let privacyPolicy = Route(path: "profile/privacyPolicy")
 
 	static let paywall = Route(path: "paywall")
 

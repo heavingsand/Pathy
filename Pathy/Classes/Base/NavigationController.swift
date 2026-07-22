@@ -19,6 +19,14 @@ class NavigationController: UINavigationController,
     // MARK: - UINavigationControllerDelegate
 
     func navigationController(_ navigationController: UINavigationController,
+                              willShow viewController: UIViewController,
+                              animated: Bool) {
+        // 主 tab 内 push/pop 时联动加号按钮显隐（仅各 tab 一级页面显示）
+        (tabBarController as? MainViewController)?
+            .updateAddButtonVisibility(animated: animated)
+    }
+
+    func navigationController(_ navigationController: UINavigationController,
                               didShow viewController: UIViewController,
                               animated: Bool) {
         // 隐藏返回按钮（hidesBackButton / 自定义导航栏）会让系统禁用交互式返回手势，

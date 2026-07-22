@@ -66,8 +66,8 @@ final class TrendsViewModel {
 	/// 数据版本号：任一范围的数据到达或缓存失效时自增，驱动可见页刷新
 	@Published private(set) var dataVersion = 0
 
-	/// 是否使用英里
-	let useMiles = Defaults[.user]?.speedUnit != .kmh
+	/// 是否使用英里（实时读取，单位可在 Profile 页切换）
+	var useMiles: Bool { Defaults[.user]?.speedUnit != .kmh }
 
 	/// 按范围（含周期）的活动缓存：跨周期切换保留，同一范围只在首次拉取时显示骨架屏
 	private var activitiesCache: [TrendsDateRange: [TrendActivity]] = [:]
@@ -88,6 +88,9 @@ final class TrendsViewModel {
 	/// 活动记录远端变更监听（创建/删除成功后增量更新缓存）
 	private var changeObserver: NSObjectProtocol?
 
+	/// 速度单位变更监听（Profile 页切换后重算可见页展示）
+	private var unitObserver: NSObjectProtocol?
+
 	// MARK: - Initialization
 
 	init() {
@@ -104,11 +107,22 @@ final class TrendsViewModel {
 				self?.apply(change)
 			}
 		}
+		unitObserver = NotificationCenter.default.addObserver(
+			forName: .speedUnitDidChange, object: nil, queue: .main
+		) { [weak self] _ in
+			MainActor.assumeIsolated {
+				// 数据未变，仅换算口径变化：版本自增驱动可见页按新单位重建
+				self?.dataVersion += 1
+			}
+		}
 	}
 
 	deinit {
 		if let changeObserver {
 			NotificationCenter.default.removeObserver(changeObserver)
+		}
+		if let unitObserver {
+			NotificationCenter.default.removeObserver(unitObserver)
 		}
 	}
 
@@ -299,8 +313,8 @@ final class TrendsViewModel {
 			),
 			distanceUnit: distanceUnit,
 			isEmpty: activities.isEmpty,
-			emptyTitle: "You didn't record any drives this \(noun).",
-			emptySubtitle: "Swipe to another \(noun) or tap + to start one."
+			emptyTitle: "No drives this \(noun).",
+			emptySubtitle: "Record a drive to see your trends."
 		)
 	}
 

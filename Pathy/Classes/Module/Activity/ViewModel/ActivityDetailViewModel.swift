@@ -18,6 +18,30 @@ final class ActivityDetailViewModel {
 		let y: Double
 	}
 
+	/// 速度档位占比（label 带单位，percent 已取整且合计 100）
+	struct SpeedBucketShare {
+		let label: String
+		let percent: Int
+	}
+
+	/// 速度分布档位配置（边界为显示单位，n 个边界分 n+1 档）
+	private struct SpeedBucketConfig {
+		let boundaries: [Double]
+		let unit: String
+
+		static func standard(useMiles: Bool) -> SpeedBucketConfig {
+			useMiles
+				? SpeedBucketConfig(boundaries: [50, 80, 110], unit: "mph")
+				: SpeedBucketConfig(boundaries: [80, 130, 180], unit: "km/h")
+		}
+
+		func label(at index: Int) -> String {
+			if index == 0 { return "< \(Int(boundaries[0])) \(unit)" }
+			if index == boundaries.count { return ">\(Int(boundaries[index - 1])) \(unit)" }
+			return "\(Int(boundaries[index - 1]))-\(Int(boundaries[index])) \(unit)"
+		}
+	}
+
 	// MARK: - Properties
 
 	let activity: ActivityDetail
@@ -38,9 +62,14 @@ final class ActivityDetailViewModel {
 	// MARK: Header
 
 	var title: String { activity.title }
+	/// 行程开始时间（用户点击开始记录时刻，"June 17, 4:12 PM"；服务端未返回时为 nil）
+	let formattedStartTime: String?
 	let formattedDistance: String
 	let formattedDuration: String
 	let formattedAverageSpeed: String
+	let formattedTopSpeed: String
+	/// 最高速度数值（显示单位，非负；分享卡速度图刻度用）
+	let topSpeedValue: Double
 
 	// MARK: Elevation
 
@@ -51,17 +80,12 @@ final class ActivityDetailViewModel {
 	// MARK: Speed
 
 	let speedSamples: [ChartSample]
-	let formattedAvgMovingSpeed: String
-	let formattedMaxSpeed: String
-	let formattedMovingTime: String
-	let formattedElapsedTime: String
+	/// 速度分布档位占比；数据不足（采样点<2 / 距离<0.1 / 时长<3s）时为 nil
+	let speedBuckets: [SpeedBucketShare]?
 
 	/// 图表 X 轴上限：按 GPS 点重算的累计距离（保证曲线铺满轴，
 	/// 与 header 展示的服务端 distance 可能存在微小差异）
 	let chartMaxX: Double
-
-	/// 移动阈值 3 km/h（换算 m/s），低于视为停车/怠速
-	private static let movingSpeedThreshold: Double = 3.0 / 3.6
 
 	// MARK: - Fetch
 
@@ -135,10 +159,9 @@ final class ActivityDetailViewModel {
 		elevationUnit = useMiles ? "ft" : "m"
 		speedUnit = useMiles ? "mph" : "km/h"
 
-		// 逐段内相邻点累计；段间为暂停，不计入距离/爬升/移动时长
+		// 逐段内相邻点累计；段间为暂停，不计入距离/爬升
 		var totalDistance = 0.0
 		var elevationGain = 0.0
-		var movingSeconds = 0.0
 		var elevationRaw: [(Double, Double)] = []
 		var speedRaw: [(Double, Double)] = []
 
@@ -147,10 +170,6 @@ final class ActivityDetailViewModel {
 				if index > 0 {
 					let previous = segment[index - 1]
 					totalDistance += location.distance(from: previous)
-					let interval = location.timestamp.timeIntervalSince(previous.timestamp)
-					if interval > 0, location.speed > Self.movingSpeedThreshold {
-						movingSeconds += interval
-					}
 					elevationGain += max(0, location.altitude - previous.altitude)
 				}
 				elevationRaw.append((totalDistance, location.altitude))
@@ -170,6 +189,9 @@ final class ActivityDetailViewModel {
 			speedRaw.map { ($0.0 * distanceFactor, $0.1 * speedFactor) }
 		)
 
+		formattedStartTime = activity.startTime.map {
+			Self.startTimeFormatter.string(from: Date(timeIntervalSince1970: TimeInterval($0)))
+		}
 		formattedDistance = String(
 			format: "%.2f %@", activity.distance * distanceFactor, distanceUnit
 		)
@@ -187,18 +209,66 @@ final class ActivityDetailViewModel {
 			format: "%.0f %@", max(0, maxElevation * elevationFactor), elevationUnit
 		)
 
-		let avgMovingSpeed = movingSeconds > 0 ? totalDistance / movingSeconds : 0
-		formattedAvgMovingSpeed = String(
-			format: "%.1f %@", max(0, avgMovingSpeed * speedFactor), speedUnit
+		topSpeedValue = max(0, maxSpeed * speedFactor)
+		formattedTopSpeed = String(format: "%.0f %@", topSpeedValue, speedUnit)
+
+		speedBuckets = Self.speedBuckets(
+			segments: clSegments,
+			config: .standard(useMiles: useMiles),
+			speedFactor: speedFactor,
+			totalDistance: totalDistance * distanceFactor,
+			duration: activity.duration
 		)
-		formattedMaxSpeed = String(
-			format: "%.1f %@", max(0, maxSpeed * speedFactor), speedUnit
-		)
-		formattedMovingTime = Self.formattedClockTime(movingSeconds)
-		formattedElapsedTime = Self.formattedClockTime(activity.duration)
 	}
 
 	// MARK: - Private
+
+	/// "June 17, 4:12 PM" 式开始时间
+	private static let startTimeFormatter: DateFormatter = {
+		let formatter = DateFormatter()
+		formatter.dateFormat = "MMMM d, h:mm a"
+		formatter.locale = Locale(identifier: "en_US_POSIX")
+		return formatter
+	}()
+
+	/// 速度档位占比：统计全部采样时长（含停车/怠速），相邻点对时长按后点速度归档；
+	/// 取整误差并入时长最大档保证合计 100。数据不足返回 nil
+	private static func speedBuckets(
+		segments: [[CLLocation]],
+		config: SpeedBucketConfig,
+		speedFactor: Double,
+		totalDistance: Double,
+		duration: TimeInterval
+	) -> [SpeedBucketShare]? {
+		var durations = [Double](repeating: 0, count: config.boundaries.count + 1)
+		for segment in segments where segment.count > 1 {
+			for index in 1..<segment.count {
+				let interval = segment[index].timestamp
+					.timeIntervalSince(segment[index - 1].timestamp)
+				guard interval > 0 else { continue }
+				let speed = max(0, segment[index].speed) * speedFactor
+				let bucket = config.boundaries.firstIndex { speed < $0 }
+					?? config.boundaries.count
+				durations[bucket] += interval
+			}
+		}
+
+		let total = durations.reduce(0, +)
+		let pointCount = segments.reduce(0) { $0 + $1.count }
+		guard pointCount >= 2, total > 0, totalDistance >= 0.1, duration >= 3 else {
+			return nil
+		}
+
+		var percents = durations.map { Int(($0 / total * 100).rounded()) }
+		let diff = 100 - percents.reduce(0, +)
+		if diff != 0,
+			let maxIndex = durations.indices.max(by: { durations[$0] < durations[$1] }) {
+			percents[maxIndex] = max(0, percents[maxIndex] + diff)
+		}
+		return percents.enumerated().map {
+			SpeedBucketShare(label: config.label(at: $0.offset), percent: $0.element)
+		}
+	}
 
 	/// 生成图表采样：x 去重保证严格递增（DGCharts 要求），并降采样至 maxCount 以内
 	private static func chartSamples(
@@ -217,14 +287,6 @@ final class ActivityDetailViewModel {
 			samples.append(ChartSample(x: point.0, y: point.1))
 		}
 		return samples
-	}
-
-	/// "1:37:59" 式时长（时:分:秒）
-	private static func formattedClockTime(_ seconds: Double) -> String {
-		let total = max(0, Int(seconds.rounded()))
-		return String(
-			format: "%d:%02d:%02d", total / 3600, (total % 3600) / 60, total % 60
-		)
 	}
 
 	/// 与首页卡片一致："Xh Ym" / "Ym Zs"

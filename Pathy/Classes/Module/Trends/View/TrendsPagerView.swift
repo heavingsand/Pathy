@@ -229,7 +229,12 @@ final class TrendsRangePageCell: UICollectionViewCell {
 	private lazy var statusCardView = TrendsDrivingStatusCardView()
 	private lazy var totalStatsCardView = TrendsTotalStatsCardView()
 	private lazy var tripOverviewCardView = TrendsTripOverviewCardView()
-	private lazy var emptyView = HomeEmptyView()
+	private lazy var emptyView = HomeEmptyView().then {
+		$0.titleFont = .bud.heavy(size: 14)
+		$0.titleColor = .black
+		$0.subtitleFont = .bud.roman(size: 12)
+		$0.subtitleColor = .black
+	}
 
 	/// 骨架屏（周期不同布局不同，按需重建）
 	private var skeletonView: TrendsPageSkeletonView?
@@ -242,12 +247,12 @@ final class TrendsRangePageCell: UICollectionViewCell {
 
 		contentView.addSubview(emptyView)
 		emptyView.snp.makeConstraints { make in
-			make.edges.equalToSuperview()
+			make.edges.equalTo(contentView.safeAreaLayoutGuide)
 		}
 
 		contentView.addSubview(scrollView)
 		scrollView.snp.makeConstraints { make in
-			make.edges.equalToSuperview()
+			make.edges.equalTo(contentView.safeAreaLayoutGuide)
 		}
 		scrollView.addSubview(contentStackView)
 		contentStackView.snp.makeConstraints { make in
@@ -338,8 +343,8 @@ final class TrendsRangePageCell: UICollectionViewCell {
 			let skeleton = TrendsPageSkeletonView(period: period)
 			contentView.addSubview(skeleton)
 			skeleton.snp.makeConstraints { make in
-				make.top.equalToSuperview().offset(8)
-				make.leading.trailing.equalToSuperview().inset(18)
+				make.top.equalTo(contentView.safeAreaLayoutGuide).offset(8)
+				make.leading.trailing.equalTo(contentView.safeAreaLayoutGuide).inset(18)
 			}
 			skeletonView = skeleton
 			skeletonPeriod = period

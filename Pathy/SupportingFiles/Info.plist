@@ -15,8 +15,6 @@
 			</array>
 		</dict>
 	</array>
-	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>Pathy saves your share images to your photo library.</string>
 	<key>MBXAccessToken</key>
 	<string>pk.eyJ1IjoicG9pbnRvbmUiLCJhIjoiY21peTR2dzZnMDlxYTNlcG1nbWxxMW0xdyJ9.HFjIiYQ3kgOy9qZY8DkGlg</string>
 	<key>UIAppFonts</key>

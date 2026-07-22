@@ -54,6 +54,8 @@ final class ActivityChartCardView: UIView {
 	}
 
 	private var statRows: [[ChartStatItemView]] = []
+	private let distributionView = SpeedDistributionView()
+	private var showsDistribution = false
 
 	var body: Layout {
 		VStack(alignment: .leading, spacing: 0) {
@@ -66,19 +68,32 @@ final class ActivityChartCardView: UIView {
 				.overlay { emptyLabel }
 				.padding(.top, 13)
 				.padding(.horizontal, 12)
-			VStack(alignment: .leading, spacing: 20) {
-				for row in statRows {
-					HStack(alignment: .top, spacing: 0) {
-						for item in row {
-							item.frame(maxWidth: .infinity, alignment: .leading)
+			if !statRows.isEmpty {
+				VStack(alignment: .leading, spacing: 20) {
+					for row in statRows {
+						HStack(alignment: .top, spacing: 0) {
+							for item in row {
+								item.frame(maxWidth: .infinity, alignment: .leading)
+							}
 						}
 					}
 				}
+				.padding(.top, 16)
+				.padding(.leading, 50)
+				.padding(.trailing, 17)
+				.padding(.bottom, 25)
 			}
-			.padding(.top, 16)
-			.padding(.leading, 50)
-			.padding(.trailing, 17)
-			.padding(.bottom, 25)
+			if showsDistribution {
+				distributionView
+					.resizable(axis: .horizontal)
+					.padding(.top, 16)
+					.padding(.horizontal, 18)
+					.padding(.bottom, 25)
+			}
+			if statRows.isEmpty && !showsDistribution {
+				// 无底部内容时兜底卡片底边距
+				Spacer(25)
+			}
 		}
 	}
 
@@ -106,7 +121,12 @@ final class ActivityChartCardView: UIView {
 
 	// MARK: - Public
 
-	func configure(title: String, chart: ChartConfig, statRows: [[Stat]]) {
+	func configure(
+		title: String,
+		chart: ChartConfig,
+		statRows: [[Stat]],
+		distribution: [SpeedDistributionView.Item]? = nil
+	) {
 		titleLabel.text = title
 		self.statRows = statRows.map { row in
 			row.map { stat in
@@ -114,6 +134,10 @@ final class ActivityChartCardView: UIView {
 					$0.configure(value: stat.value, label: stat.label)
 				}
 			}
+		}
+		showsDistribution = distribution != nil
+		if let distribution {
+			distributionView.configure(items: distribution)
 		}
 		applyChartData(chart)
 		setNeedsLayout()

@@ -43,12 +43,12 @@ final class ShareCardPageView: UIView {
 
 	var body: Layout {
 		ZStack {
-			if cardView.style != .map {
+	
 				backgroundImageView.resizable().frame(
 					width: ActivityShareCardView.cardSize.width,
 					height: ActivityShareCardView.cardSize.height
 				)
-			}
+	
 			cardView.resizable().frame(
 				width: ActivityShareCardView.cardSize.width,
 				height: ActivityShareCardView.cardSize.height

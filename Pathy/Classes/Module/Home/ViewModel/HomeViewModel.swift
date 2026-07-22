@@ -5,6 +5,7 @@
 //  Created by Pan on 2025/12/15.
 //
 
+import Defaults
 import Foundation
 
 /// 首页的ViewModel
@@ -16,8 +17,8 @@ final class HomeViewModel {
     /// 周日历ViewModel（同时驱动列表区按天翻页，共用同一份 selectedDate）
     let weekCalendarViewModel: WeekCalendarViewModel
 
-    /// 是否使用英里
-    let useMiles: Bool = true
+    /// 是否使用英里（实时读取，单位可在 Profile 页切换）
+    var useMiles: Bool { Defaults[.user]?.speedUnit != .kmh }
 
     /// 按天的活动列表内存缓存（key 为该天 0 点 unix 秒）
     private var recordsCache: [Int: [ActivityRecordViewModel]] = [:]

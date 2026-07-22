@@ -60,7 +60,7 @@ final class Router: NSObject {
 		}
 		registerOnboardingRoutes()
 		registerTabsRoutes()
-		registerSettingsRoutes()
+		registerProfileRoutes()
 		registerPaywallRoutes()
 		registerActivityRoutes()
   }

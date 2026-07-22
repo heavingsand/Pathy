@@ -26,13 +26,6 @@ class TrendsViewController: BUDViewController {
 		$0.textColor = .black
 	}
 
-	private lazy var settingButton = NavigationButton(image: .homeSettings).then {
-		$0.style = .plain
-		$0.bud.addAction { [weak self] _ in
-			self?.gotoSettings()
-		}
-	}
-
 	private lazy var paywallButton = NavigationButton.bud.create(
 		using: .plain()
 		.normal({ style in
@@ -108,12 +101,6 @@ class TrendsViewController: BUDViewController {
 		paywallButton.snp.makeConstraints { make in
 			make.right.equalTo(view.safeAreaLayoutGuide).inset(15)
 			make.centerY.equalTo(titleLabel)
-		}
-
-		view.addSubview(settingButton)
-		settingButton.snp.makeConstraints { make in
-			make.right.equalTo(paywallButton.snp.left).offset(-10)
-			make.centerY.equalTo(paywallButton)
 		}
 
 		view.addSubview(periodSegmentView)
@@ -225,12 +212,6 @@ class TrendsViewController: BUDViewController {
 		}
 
 		present(picker, animated: true)
-	}
-
-	private func gotoSettings() {
-		Task { [weak self] in
-			await self?.view.window?.bud.router?.open(route: .settings)
-		}
 	}
 
 	private func gotoPaywall() {

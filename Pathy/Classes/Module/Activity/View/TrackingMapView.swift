@@ -654,8 +654,8 @@ final class TrackingMapView: UIView {
     BUDLog("Export camera — padding: \(edgePadding), zoom: \(cameraOptions.zoom ?? -1)")
     snapshotter.setCamera(to: cameraOptions)
 
-    // 保持对snapshotter的引用，防止被释放
-    self.currentSnapshotter = snapshotter
+    // 保持对snapshotter的引用，防止被释放（并发导出各自持有）
+    activeSnapshotters[ObjectIdentifier(snapshotter)] = snapshotter
 
     // 等待样式加载完成
     snapshotter.onStyleLoaded.observeNext { [weak self] _ in
@@ -722,9 +722,12 @@ final class TrackingMapView: UIView {
 
       // 生成快照
       snapshotter.start(overlayHandler: overlayHandler) { [weak self] result in
-        guard let strongSelf = self else { return }
-
-        strongSelf.currentSnapshotter = nil
+        // 释放引用推迟到回调栈之外：在回调内同步置 nil 会触发 Snapshotter deinit，
+        // 其内部销毁流程会同步调起另一并发快照的完成回调，
+        // 对同一属性重入修改导致独占访问冲突崩溃
+        Task { @MainActor [weak self] in
+          self?.activeSnapshotters.removeValue(forKey: ObjectIdentifier(snapshotter))
+        }
         switch result {
         case .success(let image):
           completion(image)
@@ -736,8 +739,8 @@ final class TrackingMapView: UIView {
     }.store(in: &cancellables)
   }
 
-  /// 当前的Snapshotter实例（保持引用防止被释放）
-  private var currentSnapshotter: Snapshotter?
+  /// 进行中的Snapshotter实例（保持引用防止被释放；支持多张快照并发生成）
+  private var activeSnapshotters: [ObjectIdentifier: Snapshotter] = [:]
 
   /// 快照叠加绘制：全图渐变蒙层（透明→黑，自上而下）+ 轨迹线（无起终点标注）；
   /// 轨迹点不足 2 个时在 fallbackCoordinate 处画单点圆点

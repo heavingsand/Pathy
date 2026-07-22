@@ -10,21 +10,14 @@ import UIKit
 
 // MARK: - ShareCardFooterView
 
-/// 分享卡片通用 footer：分隔线 + logo + "Pathy" + 二维码
+/// 分享卡片通用 footer：logo + "Pathy"
 @QuickLayout
 final class ShareCardFooterView: UIView {
 
 	// MARK: - Properties
 
-	private let separatorView = UIView().then {
-		$0.backgroundColor = UIColor.white.withAlphaComponent(0.4)
-	}
-
-	// TODO: - 替换设计切图（logo 暂用灰色占位）
-	private let logoView = UIView().then {
-		$0.backgroundColor = UIColor(hexString: "#B5B5B5")
-		$0.layer.cornerRadius = 10
-		$0.layer.masksToBounds = true
+	private let logoView = UIImageView(image: UIImage(named: "app-logo")).then {
+		$0.contentMode = .scaleAspectFit
 	}
 
 	private let nameLabel = UILabel().then {
@@ -33,21 +26,11 @@ final class ShareCardFooterView: UIView {
 		$0.textColor = .white
 	}
 
-	private let qrCodeView = UIImageView(image: UIImage(named: "appstore-qrcode")).then {
-		$0.contentMode = .scaleAspectFit
-		$0.layer.cornerRadius = 4
-		$0.layer.masksToBounds = true
-	}
-
 	var body: Layout {
-		VStack(spacing: 8) {
-			separatorView.resizable(axis: .horizontal).frame(height: 1 / UIScreen.main.scale)
-			HStack(spacing: 10) {
-				logoView.resizable().frame(width: 40, height: 40)
-				nameLabel
-				Spacer()
-				qrCodeView.resizable().frame(width: 45, height: 45)
-			}
+		HStack(spacing: 10) {
+			logoView.resizable().frame(width: 40, height: 40)
+			nameLabel
+			Spacer()
 		}
 	}
 
@@ -59,14 +42,13 @@ final class ShareCardFooterView: UIView {
 
 	/// 深色内容变体（地图底等浅色背景上使用）
 	func applyDarkContent() {
-		separatorView.backgroundColor = UIColor(hexString: "#212121").withAlphaComponent(0.2)
 		nameLabel.textColor = UIColor(hexString: "#212121")
 	}
 }
 
 // MARK: - ShareCardStatsView
 
-/// 分享卡片统计组（Distance / Time / Average Speed），支持横向三列或纵向列表
+/// 分享卡片统计组（Distance / Time 等），支持横向三列、纵向列表或 2×2 网格
 @QuickLayout
 final class ShareCardStatsView: UIView {
 
@@ -78,20 +60,30 @@ final class ShareCardStatsView: UIView {
 	enum Axis {
 		case horizontal
 		case vertical
+		/// 2×2 网格：两列各占半宽、内容居中（宽度需由外部显式撑满）
+		case grid
 	}
 
 	// MARK: - Properties
 
 	private let axis: Axis
 	private let alignment: HorizontalAlignment
+	/// grid 专用：行间距
+	private let rowSpacing: CGFloat
 	private let captionLabels: [UILabel]
 	private let valueLabels: [UILabel]
 
 	// MARK: - Initialization
 
-	init(items: [Item], axis: Axis, alignment: HorizontalAlignment = .leading) {
+	init(
+		items: [Item],
+		axis: Axis,
+		alignment: HorizontalAlignment = .leading,
+		rowSpacing: CGFloat = 40
+	) {
 		self.axis = axis
 		self.alignment = alignment
+		self.rowSpacing = rowSpacing
 		captionLabels = items.map { item in
 			UILabel().then {
 				$0.text = item.caption
@@ -134,6 +126,26 @@ final class ShareCardStatsView: UIView {
 							.fixedSize(axis: .vertical)
 					}
 				}
+			}
+		case .grid:
+			VStack(spacing: rowSpacing) {
+				gridRow(startIndex: 0)
+				gridRow(startIndex: 2)
+			}
+		}
+	}
+
+	/// 网格行：两格各占半宽、内容居中（列中心落在 25% / 75% 宽度处）
+	private func gridRow(startIndex: Int) -> Layout {
+		HStack(alignment: .top, spacing: 0) {
+			for index in startIndex..<min(startIndex + 2, captionLabels.count) {
+				VStack(alignment: .center, spacing: 1) {
+					captionLabels[index]
+						.fixedSize(axis: .vertical)
+					valueLabels[index]
+						.fixedSize(axis: .vertical)
+				}
+				.frame(maxWidth: .infinity)
 			}
 		}
 	}

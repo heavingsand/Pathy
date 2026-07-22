@@ -11,15 +11,24 @@ import UIKit
 import UniformTypeIdentifiers
 
 /// 分享弹窗（系统 sheet，自适应内容高度）：
-/// 五种样式卡片轮播 + 页码指示器 + 拷贝/保存/更多
+/// 多样式卡片轮播 + 页码指示器 + 拷贝/保存/更多
 final class ActivityShareViewController: UIViewController {
 
 	// MARK: - Properties
 
 	private let viewModel: ActivityShareViewModel
 
-	/// 样式五地图快照的轨迹边距：底部预留 footer 与统计叠层空间
-	private static let mapSnapshotPadding = UIEdgeInsets(top: 10, left: 44, bottom: 135, right: 44)
+	/// 地图快照的轨迹边距（按样式区分底部叠层预留空间）
+	private static func snapshotPadding(for style: ActivityShareCardStyle) -> UIEdgeInsets {
+		switch style {
+		// 暗色地图卡：底部预留 header + 2×2 数据叠层
+		case .darkMap:
+			UIEdgeInsets(top: 10, left: 44, bottom: 167, right: 44)
+		// 地图卡：底部预留 footer 与统计叠层
+		default:
+			UIEdgeInsets(top: 10, left: 44, bottom: 135, right: 44)
+		}
+	}
 
 	private lazy var closeButton = UIButton(type: .system).then {
 		$0.setImage(
@@ -102,7 +111,7 @@ final class ActivityShareViewController: UIViewController {
 	override func viewDidLoad() {
 		super.viewDidLoad()
 		commonInit()
-		prepareMapSnapshot()
+		prepareMapSnapshots()
 	}
 
 	override func viewDidLayoutSubviews() {
@@ -207,46 +216,58 @@ final class ActivityShareViewController: UIViewController {
 
 	// MARK: - Map Snapshot
 
-	/// 打开弹窗即生成样式五地图快照，就绪后注入卡片
-	private func prepareMapSnapshot() {
-		let mapCardIndex = ActivityShareCardStyle.map.rawValue
-		viewModel.prepareMapImage(
-			size: ActivityShareCardView.cardSize,
-			edgePadding: Self.mapSnapshotPadding
-		) { [weak self] image in
-			self?.carouselView.cardView(at: mapCardIndex)?.setMapImage(image)
+	/// 打开弹窗即生成所有地图底样式的快照，就绪后注入对应卡片
+	private func prepareMapSnapshots() {
+		for style in ActivityShareCardStyle.allCases where style.needsMapImage {
+			viewModel.prepareMapImage(
+				for: style,
+				size: ActivityShareCardView.cardSize,
+				edgePadding: Self.snapshotPadding(for: style)
+			) { [weak self] image in
+				self?.carouselView.cardView(at: style.rawValue)?.setMapImage(image)
+			}
 		}
 	}
 
 	// MARK: - Export
 
-	/// 导出当前卡片为图片（样式 1-4 透明底，样式五含地图底；3x 分辨率）
+	/// 导出当前卡片为图片（去圆角、白底不透明，JPEG 用；3x 分辨率）
 	private func exportCurrentCard() async -> UIImage? {
 		guard let cardView = carouselView.currentCardView else { return nil }
 		if cardView.style.needsMapImage {
 			// 快照未就绪则等待（失败也继续导出，仅缺地图底）
-			if viewModel.cachedMapImage == nil {
+			if viewModel.cachedMapImage(for: cardView.style) == nil {
 				HUD.show()
 				let image = await viewModel.awaitMapImage(
+					for: cardView.style,
 					size: ActivityShareCardView.cardSize,
-					edgePadding: Self.mapSnapshotPadding
+					edgePadding: Self.snapshotPadding(for: cardView.style)
 				)
 				await HUD.dismiss()
 				cardView.setMapImage(image)
 				cardView.layoutIfNeeded()
 			}
 		}
+		// 导出去圆角、补白底（JPEG 无透明通道，透明版式落到白底而非黑底）
+		let originalCornerRadius = cardView.layer.cornerRadius
+		let originalBackgroundColor = cardView.backgroundColor
+		cardView.layer.cornerRadius = 0
+		cardView.backgroundColor = .white
+		defer {
+			cardView.layer.cornerRadius = originalCornerRadius
+			cardView.backgroundColor = originalBackgroundColor
+		}
 		let format = UIGraphicsImageRendererFormat()
 		format.scale = 3
-		format.opaque = false
+		format.opaque = true
 		return UIGraphicsImageRenderer(bounds: cardView.bounds, format: format).image { context in
 			cardView.layer.render(in: context.cgContext)
 		}
 	}
 
-	/// 导出当前卡片为 PNG 数据（保留透明通道）
-	private func exportCurrentCardPNGData() async -> Data? {
-		await exportCurrentCard()?.pngData()
+	/// 导出当前卡片为 JPEG 数据
+	private func exportCurrentCardJPEGData() async -> Data? {
+		await exportCurrentCard()?.jpegData(compressionQuality: 0.9)
 	}
 
 	// MARK: - Actions
@@ -257,9 +278,8 @@ final class ActivityShareViewController: UIViewController {
 
 	private func handleCopy() {
 		Task { [weak self] in
-			guard let self, let data = await exportCurrentCardPNGData() else { return }
-			// 以 PNG 类型写入，保留透明背景（UIPasteboard.image 会转 JPEG 丢 alpha）
-			UIPasteboard.general.setData(data, forPasteboardType: UTType.png.identifier)
+			guard let self, let data = await exportCurrentCardJPEGData() else { return }
+			UIPasteboard.general.setData(data, forPasteboardType: UTType.jpeg.identifier)
 			HUD.showMessage("Copied to clipboard")
 		}
 	}
@@ -272,9 +292,8 @@ final class ActivityShareViewController: UIViewController {
 				presentPhotoAccessPopup()
 				return
 			}
-			guard let data = await exportCurrentCardPNGData() else { return }
+			guard let data = await exportCurrentCardJPEGData() else { return }
 			do {
-				// 以 PNG 数据入库，保留透明背景（creationRequestForAsset(from:) 会转 JPEG）
 				try await PHPhotoLibrary.shared().performChanges {
 					let request = PHAssetCreationRequest.forAsset()
 					request.addResource(with: .photo, data: data, options: nil)
@@ -289,10 +308,9 @@ final class ActivityShareViewController: UIViewController {
 
 	private func handleMore() {
 		Task { [weak self] in
-			guard let self, let data = await exportCurrentCardPNGData() else { return }
-			// 以 PNG 临时文件分享，保证目标应用收到透明背景的 PNG
+			guard let self, let data = await exportCurrentCardJPEGData() else { return }
 			let fileURL = FileManager.default.temporaryDirectory
-				.appendingPathComponent("Pathy Record.png")
+				.appendingPathComponent("Pathy Record.jpg")
 			do {
 				try data.write(to: fileURL)
 			} catch {

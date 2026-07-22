@@ -9,7 +9,6 @@ import UIKit
 
 /// 新手引导步骤，rawValue 即页序
 enum OnboardingStep: Int, CaseIterable {
-	case track
 	case journey
 	case vehicle
 	case unit
@@ -20,7 +19,6 @@ enum OnboardingStep: Int, CaseIterable {
 
 	var title: String {
 		switch self {
-		case .track: return "Track every drive"
 		case .journey: return "Keep every journey"
 		case .vehicle: return "What do you drive?"
 		case .unit: return "Choose your unit"
@@ -33,7 +31,6 @@ enum OnboardingStep: Int, CaseIterable {
 
 	var subtitle: String {
 		switch self {
-		case .track: return "Route, speed, and time — recorded \nautomatically."
 		case .journey: return "Every drive is saved as a map you can \nrevisit and share."
 		case .vehicle: return "Select your primary ride — you can change \nit anytime."
 		case .unit: return "Pick how your speed and distance are \nshown."
@@ -47,7 +44,6 @@ enum OnboardingStep: Int, CaseIterable {
 	/// 顶部满宽底图（选择类步骤无底图）
 	var image: UIImage? {
 		switch self {
-		case .track: return UIImage(resource: .onboardingStep1)
 		case .journey: return UIImage(resource: .onboardingStep2)
 		case .review: return UIImage(resource: .onboardingStep5)
 		case .dataSafe: return UIImage(resource: .onboardingStep6)

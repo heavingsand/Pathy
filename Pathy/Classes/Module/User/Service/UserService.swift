@@ -28,8 +28,30 @@ enum UserService {
         return user
     }
 
-    /// 获取当前登录用户信息
+    /// 获取当前登录用户信息：成功写缓存，网络失败降级读缓存
     static func fetchUserInfo() async throws -> UserInfoRes {
-        try await UserAPI.info.perform()
+        do {
+            let res: UserInfoRes = try await UserAPI.info.perform()
+            await FileCache.default.save(data: res, for: FileCacheKey.userInfo)
+            return res
+        } catch {
+            return try await FileCache.default.load(for: FileCacheKey.userInfo)
+        }
     }
+
+    /// 更新速度单位：本地立即生效并广播，再上报服务端；上报失败 toast 提示
+    static func updateSpeedUnit(_ unit: SpeedUnit) async {
+        Defaults[.user]?.speedUnit = unit
+        NotificationCenter.default.post(name: .speedUnitDidChange, object: nil)
+        do {
+            try await UserAPI.update(speedUnit: unit).perform()
+        } catch {
+            HUD.showError("Failed to update. Please try again.")
+        }
+    }
+}
+
+extension Notification.Name {
+    /// 用户速度单位变更（全 App 速度/距离/海拔展示需刷新）
+    static let speedUnitDidChange = Notification.Name("speedUnitDidChange")
 }

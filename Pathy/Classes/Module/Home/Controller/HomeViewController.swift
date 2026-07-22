@@ -16,12 +16,6 @@ class HomeViewController: BUDViewController {
 
 	private let viewModel = HomeViewModel()
 	private var cancellables = Set<AnyCancellable>()
-	private lazy var settingButton = NavigationButton(image: .homeSettings).then {
-		$0.style = .plain
-		$0.bud.addAction { [weak self] button in
-			self?.gotoSettings()
-		}
-	}
 	private lazy var paywallButton = NavigationButton.bud.create(
 		using: .plain()
 		.normal({ style in
@@ -47,15 +41,6 @@ class HomeViewController: BUDViewController {
 		 let label = UILabel()
 		 label.text = "Pathy"
 		 label.font = .bud.dmSansBold(size: 24)
-		 label.textColor = .black
-		 return label
-	 }()
-
-	 /// 副标题标签
-	 private lazy var subtitleLabel: UILabel = {
-		 let label = UILabel()
-		 label.text = "Your Record"
-		 label.font = .bud.black(size: 16)
 		 label.textColor = .black
 		 return label
 	 }()
@@ -130,15 +115,9 @@ class HomeViewController: BUDViewController {
 		view.addSubview(titleLabel)
 		titleLabel.snp.makeConstraints { make in
 			make.top.equalTo(view.safeAreaLayoutGuide.snp.top).offset(8)
-			make.leading.equalToSuperview().offset(18)
+			make.leading.equalTo(view.safeAreaLayoutGuide).offset(18)
 		}
 
-		// 添加副标题
-		view.addSubview(subtitleLabel)
-		subtitleLabel.snp.makeConstraints { make in
-			make.top.equalTo(titleLabel.snp.bottom).offset(24)
-			make.leading.equalToSuperview().offset(20)
-		}
 
 		// 添加pro按钮
 		view.addSubview(paywallButton)
@@ -146,26 +125,19 @@ class HomeViewController: BUDViewController {
 			make.right.equalTo(view.safeAreaLayoutGuide).inset(15)
 			make.centerY.equalTo(titleLabel)
 		}
-		
-			// 添加设置按钮
-		view.addSubview(settingButton)
-		settingButton.snp.makeConstraints { make in
-			make.right.equalTo(paywallButton.snp.left).offset(-10)
-			make.centerY.equalTo(paywallButton)
-		}
-		
+
 		// 添加周日历
 		view.addSubview(weekCalendarView)
 		weekCalendarView.snp.makeConstraints { make in
-			make.top.equalTo(subtitleLabel.snp.bottom).offset(10)
-			make.leading.trailing.equalToSuperview()
+			make.top.equalTo(titleLabel.snp.bottom).offset(20)
+			make.leading.trailing.equalTo(safeAreaLayoutGuide)
 			make.height.equalTo(80)
 		}
 
 		// 添加按天翻页的活动列表容器
 		view.addSubview(activitiesPagerView)
 		activitiesPagerView.snp.makeConstraints { make in
-			make.top.equalTo(weekCalendarView.snp.bottom).offset(10)
+			make.top.equalTo(weekCalendarView.snp.bottom).offset(3)
 			make.leading.trailing.equalToSuperview()
 			make.bottom.equalToSuperview()
 		}
@@ -179,6 +151,16 @@ class HomeViewController: BUDViewController {
 			.receive(on: DispatchQueue.main)
 			.sink { [weak self] _ in
 				self?.refreshPaywallButton()
+			}
+			.store(in: &cancellables)
+
+		// 单位切换后按新单位重载可见页
+		NotificationCenter.default.publisher(for: .speedUnitDidChange)
+			.receive(on: DispatchQueue.main)
+			.sink { [weak self] _ in
+				guard let self else { return }
+				activitiesPagerView.useMiles = viewModel.useMiles
+				activitiesPagerView.reloadVisiblePages()
 			}
 			.store(in: &cancellables)
 	}
@@ -225,11 +207,25 @@ class HomeViewController: BUDViewController {
 			sourceView: sourceView,
 			actions: [
 				ActionSheetAction(title: "Delete", style: .destructive) { [weak self] in
-					self?.deleteRecord(id: id)
+					self?.presentDeleteConfirm(id: id)
 				},
 				ActionSheetAction(title: "Cancel", style: .cancel),
 			]
 		)
+	}
+
+	/// 弹出删除二次确认弹窗，确认后等弹窗消失动画完成再执行删除
+	private func presentDeleteConfirm(id: String) {
+		let popupView = DeleteTripConfirmPopupView()
+		let popupController = presentation.presentPopup(popupView)
+		popupView.onCancel = { [weak popupController] in
+			popupController?.dismiss(animated: true)
+		}
+		popupView.onDelete = { [weak self, weak popupController] in
+			popupController?.dismiss(animated: true) {
+				self?.deleteRecord(id: id)
+			}
+		}
 	}
 
 	/// 请求后端删除记录，成功后做列表移除动画，失败提示用户
@@ -239,6 +235,7 @@ class HomeViewController: BUDViewController {
 			let success = await self.viewModel.deleteRecord(id: id)
 			if success {
 				self.activitiesPagerView.deleteRecord(id: id)
+				HUD.showMessage("Trip deleted")
 			} else {
 				HUD.showError("Failed to delete. Please try again.")
 			}
@@ -275,12 +272,6 @@ class HomeViewController: BUDViewController {
 }
 
 extension HomeViewController {
-	private func gotoSettings() {
-		Task { [weak self] in
-			await self?.view.window?.bud.router?.open(route: .settings)
-		}
-	}
-
 	private func gotoPaywall() {
 		// 订阅中 / 订阅过的用户可关闭付费墙，从未订阅过的不可关闭
 		let closable = SubscriptionManager.shared.isSubscribed || Defaults[.hasSubscribed]

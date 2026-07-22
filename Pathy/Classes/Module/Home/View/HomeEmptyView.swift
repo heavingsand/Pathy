@@ -26,7 +26,7 @@ class HomeEmptyView: UIView {
 		let label = UILabel()
 		label.text = "You haven't logged any routes yet."
 		label.font = .bud.roman(size: 12)
-		label.textColor = UIColor(hexString: "#666666")
+		label.textColor = UIColor(red: 0, green: 0, blue: 0, alpha: 1)
 		label.textAlignment = .center
 		return label
 	}()
@@ -36,10 +36,29 @@ class HomeEmptyView: UIView {
 		let label = UILabel()
 		label.text = "Start your first track now!"
 		label.font = .bud.roman(size: 12)
-		label.textColor = UIColor(hexString: "#666666")
+		label.textColor = UIColor(red: 0, green: 0, blue: 0, alpha: 1)
 		label.textAlignment = .center
 		return label
 	}()
+
+	var titleFont: UIFont? {
+		get { titleLabel.font }
+		set { titleLabel.font = newValue }
+	}
+
+	var titleColor: UIColor? {
+		get { titleLabel.textColor }
+		set { titleLabel.textColor = newValue }
+	}
+
+	var subtitleFont: UIFont? {
+		get { subtitleLabel.font }
+		set { subtitleLabel.font = newValue }
+	}
+	var subtitleColor: UIColor? {
+		get { subtitleLabel.textColor }
+		set { subtitleLabel.textColor = newValue }
+	}
 
 	// MARK: - Initialization
 
@@ -65,7 +84,7 @@ class HomeEmptyView: UIView {
 		}
 
 		titleLabel.snp.makeConstraints { make in
-			make.top.equalTo(imageView.snp.bottom).offset(16)
+			make.top.equalTo(imageView.snp.bottom).offset(26)
 			make.centerX.equalToSuperview()
 			make.leading.greaterThanOrEqualToSuperview().offset(20)
 			make.trailing.lessThanOrEqualToSuperview().offset(-20)
