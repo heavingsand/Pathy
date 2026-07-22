@@ -17,14 +17,18 @@ private final class TrendsNavigationController: NavigationController {}
 /// Profile 专用导航容器，理由同 `TrendsNavigationController`。
 private final class ProfileNavigationController: NavigationController {}
 
+/// Map 专用导航容器，理由同 `TrendsNavigationController`。
+private final class MapNavigationController: NavigationController {}
+
 final class MainViewController: UITabBarController {
 
 	// MARK: - Tab Index
 
 	private enum TabIndex: Int {
 		case home = 0
-		case trends = 1
-		case profile = 2
+		case map = 1
+		case trends = 2
+		case profile = 3
 	}
 
 	// MARK: - Properties
@@ -76,6 +80,15 @@ final class MainViewController: UITabBarController {
 			selectedImage: .mainTabHomeActive
 		)
 
+		let mapNav = MapNavigationController(
+			rootViewController: MapViewController()
+		)
+		mapNav.tabBarItem = UITabBarItem(
+			title: "Map",
+			image: .mainTabMap,
+			selectedImage: .mainTabMapActive
+		)
+
 		let trendsNav = TrendsNavigationController(
 			rootViewController: TrendsViewController()
 		)
@@ -94,7 +107,7 @@ final class MainViewController: UITabBarController {
 			selectedImage: .mainTabProfileActive
 		)
 
-		viewControllers = [homeNav, trendsNav, profileNav]
+		viewControllers = [homeNav, mapNav, trendsNav, profileNav]
 		if #available(iOS 18.0, *) {
 			self.mode = .tabSidebar
 		}
