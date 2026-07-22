@@ -34,8 +34,9 @@ final class TrackPlaybackViewController: BUDViewController {
 	private lazy var mapView = TrackPlaybackMapView()
 
 	private lazy var gradientOverlay = GradientView(
-		colors: [UIColor.black.withAlphaComponent(0.75), .clear],
-		direction: .vertical
+		colors: [UIColor.black.withAlphaComponent(0.8), .clear],
+		direction: .vertical,
+		locations: [0.25, 1.0]
 	).then {
 		$0.isUserInteractionEnabled = false
 	}
