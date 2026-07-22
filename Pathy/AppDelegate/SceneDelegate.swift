@@ -13,15 +13,18 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
 
 	private var router: Router!
+	/// 冷启动过渡启动屏：window 创建后 rootViewController 仍为 nil，
+	/// 初始路由解析（含 refreshSubscriptionStatus）期间用它覆盖窗口，避免黑屏。
+	private var splashView: UIView?
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
         guard let windowScene = (scene as? UIWindowScene) else { return }
 			// 冷启动即创建订阅管理器，启动交易监听（处理续期/退款/Ask-to-Buy 批准等离线交易）
 			_ = SubscriptionManager.shared
 			router = Router()
-			window = router.start(in: windowScene) { [weak router] vc in
-				Task { [weak router] in
+			window = router.start(in: windowScene) { [weak self, weak router] vc in
+				Task { @MainActor [weak self, weak router] in
 					for urlContext in connectionOptions.urlContexts {
-						
+
 						await router?.open(url: urlContext.url)
 					}
 					for activity in connectionOptions.userActivities {
@@ -29,9 +32,13 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 							await router?.open(url: url)
 						}
 					}
+					// 初始路由已解析、根控制器就绪，淡出过渡启动屏
+					self?.dismissSplash()
 				}
 			}
 			window?.router = router
+			// 首帧即叠上启动屏，遮住 rootViewController 尚未安装的空白窗口
+			showSplash()
 			if #available(iOS 17.0, *) {
 				windowScene.traitOverrides.userInterfaceStyle = .light
 			} else {
@@ -80,7 +87,31 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 		}
 	}
     // MARK: - Private Method
-    
+
+		/// 在 window 上叠加 `LaunchScreen.storyboard` 视图，画面与系统启动屏一致，衔接无缝。
+		private func showSplash() {
+			guard let window,
+						let splash = UIStoryboard(name: "LaunchScreen", bundle: nil)
+							.instantiateInitialViewController()?.view else {
+				return
+			}
+			splash.frame = window.bounds
+			splash.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+			window.addSubview(splash)
+			splashView = splash
+		}
+
+		/// 淡出并移除过渡启动屏。
+		private func dismissSplash() {
+			guard let splash = splashView else { return }
+			splashView = nil
+			UIView.animate(withDuration: 0.25) {
+				splash.alpha = 0
+			} completion: { _ in
+				splash.removeFromSuperview()
+			}
+		}
+
 		/// 将 Universal Link `https://***.com/link/<host>/<path>?<query>`
 		/// 转成内部 scheme `pathy://<host>/<path>?<query>` 给 BUDRouter 处理。
 		private static func deepLinkURL(from activity: NSUserActivity) -> URL? {
