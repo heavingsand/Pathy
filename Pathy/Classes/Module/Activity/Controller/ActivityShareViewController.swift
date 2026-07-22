@@ -231,7 +231,7 @@ final class ActivityShareViewController: UIViewController {
 
 	// MARK: - Export
 
-	/// 导出当前卡片为图片（去圆角、白底不透明，JPEG 用；3x 分辨率）
+	/// 导出当前卡片为图片（去圆角，保留透明通道，PNG 用；3x 分辨率）
 	private func exportCurrentCard() async -> UIImage? {
 		guard let cardView = carouselView.currentCardView else { return nil }
 		if cardView.style.needsMapImage {
@@ -248,26 +248,23 @@ final class ActivityShareViewController: UIViewController {
 				cardView.layoutIfNeeded()
 			}
 		}
-		// 导出去圆角、补白底（JPEG 无透明通道，透明版式落到白底而非黑底）
+		// 导出去圆角；不补底色（PNG 保留透明通道，无背景版式导出为透明背景）
 		let originalCornerRadius = cardView.layer.cornerRadius
-		let originalBackgroundColor = cardView.backgroundColor
 		cardView.layer.cornerRadius = 0
-		cardView.backgroundColor = .white
 		defer {
 			cardView.layer.cornerRadius = originalCornerRadius
-			cardView.backgroundColor = originalBackgroundColor
 		}
 		let format = UIGraphicsImageRendererFormat()
 		format.scale = 3
-		format.opaque = true
+		format.opaque = false
 		return UIGraphicsImageRenderer(bounds: cardView.bounds, format: format).image { context in
 			cardView.layer.render(in: context.cgContext)
 		}
 	}
 
-	/// 导出当前卡片为 JPEG 数据
-	private func exportCurrentCardJPEGData() async -> Data? {
-		await exportCurrentCard()?.jpegData(compressionQuality: 0.9)
+	/// 导出当前卡片为 PNG 数据
+	private func exportCurrentCardPNGData() async -> Data? {
+		await exportCurrentCard()?.pngData()
 	}
 
 	// MARK: - Actions
@@ -278,8 +275,8 @@ final class ActivityShareViewController: UIViewController {
 
 	private func handleCopy() {
 		Task { [weak self] in
-			guard let self, let data = await exportCurrentCardJPEGData() else { return }
-			UIPasteboard.general.setData(data, forPasteboardType: UTType.jpeg.identifier)
+			guard let self, let data = await exportCurrentCardPNGData() else { return }
+			UIPasteboard.general.setData(data, forPasteboardType: UTType.png.identifier)
 			HUD.showMessage("Copied to clipboard")
 		}
 	}
@@ -292,7 +289,7 @@ final class ActivityShareViewController: UIViewController {
 				presentPhotoAccessPopup()
 				return
 			}
-			guard let data = await exportCurrentCardJPEGData() else { return }
+			guard let data = await exportCurrentCardPNGData() else { return }
 			do {
 				try await PHPhotoLibrary.shared().performChanges {
 					let request = PHAssetCreationRequest.forAsset()
@@ -308,9 +305,9 @@ final class ActivityShareViewController: UIViewController {
 
 	private func handleMore() {
 		Task { [weak self] in
-			guard let self, let data = await exportCurrentCardJPEGData() else { return }
+			guard let self, let data = await exportCurrentCardPNGData() else { return }
 			let fileURL = FileManager.default.temporaryDirectory
-				.appendingPathComponent("Pathy Record.jpg")
+				.appendingPathComponent("Pathy Record.png")
 			do {
 				try data.write(to: fileURL)
 			} catch {
