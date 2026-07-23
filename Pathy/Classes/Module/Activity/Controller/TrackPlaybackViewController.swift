@@ -20,6 +20,8 @@ final class TrackPlaybackViewController: BUDViewController {
 
 	/// 轨迹动画驱动器（数据+地图就绪后创建）
 	private var engine: TrackPlaybackEngine?
+	/// 播放结束后延迟切换到整轨迹镜头，可在重播或 seek 时取消
+	private var endCameraFocusTask: Task<Void, Never>?
 	/// 是否已启动过播放（避免 data / mapLoaded 双回调重复启动）
 	private var playbackStarted = false
 	/// 地图图层与播放相机是否已完成首次准备
@@ -35,6 +37,10 @@ final class TrackPlaybackViewController: BUDViewController {
 	private var showStats = true
 	/// 是否处于锁定视角（手势解除 → false，Recenter → true）
 	private var isFollowing = true
+	/// 播放中的沉浸状态；暂停、结束和初次进场时始终为 false
+	private var controlsHidden = false
+	private static let controlsAnimationDuration: TimeInterval = 0.25
+	private static let endCameraFocusDelay: Duration = .seconds(1)
 
 	// 倍速气泡浮层（展示时非 nil）
 	private var speedMenu: TrackPlaybackSpeedMenuView?
@@ -91,45 +97,12 @@ final class TrackPlaybackViewController: BUDViewController {
 		return button
 	}()
 
-#if DEBUG
-	private lazy var pitchDebugButton: UIButton = {
-		var config = UIButton.Configuration.filled()
-		config.image = UIImage(systemName: "slider.horizontal.3")
-		config.title = "Pitch \(Int(mapView.debugPlaybackPitch))°"
-		config.imagePadding = 6
-		config.baseForegroundColor = .black
-		config.background.backgroundColor = .white
-		config.background.cornerRadius = 16
-		config.contentInsets = NSDirectionalEdgeInsets(top: 7, leading: 10, bottom: 7, trailing: 12)
-		let button = UIButton(configuration: config)
-		button.addTarget(self, action: #selector(togglePitchDebugPanel), for: .touchUpInside)
-		return button
+	private lazy var immersiveTapGesture: UITapGestureRecognizer = {
+		let gesture = UITapGestureRecognizer(target: self, action: #selector(handleImmersiveTap))
+		gesture.cancelsTouchesInView = false
+		gesture.delegate = self
+		return gesture
 	}()
-
-	private lazy var pitchDebugPanel = UIView().then {
-		$0.backgroundColor = .white
-		$0.layer.cornerRadius = 12
-		$0.layer.shadowColor = UIColor.black.cgColor
-		$0.layer.shadowOpacity = 0.18
-		$0.layer.shadowRadius = 8
-		$0.layer.shadowOffset = CGSize(width: 0, height: 2)
-		$0.isHidden = true
-	}
-
-	private lazy var pitchDebugLabel = UILabel().then {
-		$0.text = "Playback Pitch: \(Int(mapView.debugPlaybackPitch))°"
-		$0.font = .bud.medium(size: 14)
-		$0.textColor = .black
-	}
-
-	private lazy var pitchDebugSlider = UISlider().then {
-		$0.minimumValue = 60
-		$0.maximumValue = 85
-		$0.value = Float(mapView.debugPlaybackPitch)
-		$0.isContinuous = true
-		$0.addTarget(self, action: #selector(handlePitchDebugChanged(_:)), for: .valueChanged)
-	}
-#endif
 
 	// MARK: - Initialization
 
@@ -149,6 +122,17 @@ final class TrackPlaybackViewController: BUDViewController {
 		super.viewDidLoad()
 		commonInit()
 		loadTrackIfNeeded()
+	}
+
+	override func viewWillAppear(_ animated: Bool) {
+		super.viewWillAppear(animated)
+		setControlsHidden(controlsHidden, animated: false)
+	}
+
+	override func viewWillDisappear(_ animated: Bool) {
+		super.viewWillDisappear(animated)
+		// iOS 26 使用共享系统导航栏，离开页面前恢复，避免透明度影响其他控制器
+		setNavigationChromeHidden(false)
 	}
 
 	override func viewDidLayoutSubviews() {
@@ -193,12 +177,6 @@ final class TrackPlaybackViewController: BUDViewController {
 		view.addSubview(hudView)
 		view.addSubview(controlBar)
 		view.addSubview(recenterButton)
-#if DEBUG
-		view.addSubview(pitchDebugPanel)
-		pitchDebugPanel.addSubview(pitchDebugLabel)
-		pitchDebugPanel.addSubview(pitchDebugSlider)
-		view.addSubview(pitchDebugButton)
-#endif
 	}
 
 	private func layoutSubviews() {
@@ -226,30 +204,11 @@ final class TrackPlaybackViewController: BUDViewController {
 			make.trailing.equalTo(controlBar.snp.trailing)
 			make.bottom.equalTo(controlBar.snp.top).offset(-21)
 		}
-#if DEBUG
-		pitchDebugButton.snp.makeConstraints { make in
-			make.leading.equalTo(controlBar.snp.leading)
-			make.bottom.equalTo(controlBar.snp.top).offset(-21)
-		}
-		pitchDebugPanel.snp.makeConstraints { make in
-			make.leading.equalTo(pitchDebugButton)
-			make.bottom.equalTo(pitchDebugButton.snp.top).offset(-8)
-			make.width.equalTo(240)
-			make.height.equalTo(78)
-		}
-		pitchDebugLabel.snp.makeConstraints { make in
-			make.top.leading.trailing.equalToSuperview().inset(12)
-		}
-		pitchDebugSlider.snp.makeConstraints { make in
-			make.leading.trailing.equalToSuperview().inset(12)
-			make.top.equalTo(pitchDebugLabel.snp.bottom).offset(4)
-			make.bottom.equalToSuperview().offset(-8)
-		}
-#endif
 	}
 
 	private func configure() {
 		view.backgroundColor = .black
+		view.addGestureRecognizer(immersiveTapGesture)
 
 		navBar.setBackImage("icon-nav-close", style: .bordered)
 		navBar.setRightItems([
@@ -337,11 +296,11 @@ final class TrackPlaybackViewController: BUDViewController {
 		}
 		engine.onFinished = { [weak self] in
 			guard let self else { return }
-			isFollowing = true
-			recenterButton.isHidden = true
+			dismissSpeedMenu()
 			mapView.showEndMarker()
-			mapView.focusEntireTrack()
 			controlBar.setState(.ended)
+			setControlsHidden(false, animated: true)
+			scheduleEndCameraFocus()
 		}
 		self.engine = engine
 
@@ -349,6 +308,7 @@ final class TrackPlaybackViewController: BUDViewController {
 			guard let self else { return }
 			self.engine?.play()
 			controlBar.setState(.playing)
+			setControlsHidden(true, animated: true)
 		}
 	}
 
@@ -398,37 +358,11 @@ final class TrackPlaybackViewController: BUDViewController {
 
 	// MARK: - Actions
 
-#if DEBUG
-	@objc private func togglePitchDebugPanel() {
-		pitchDebugPanel.isHidden.toggle()
-	}
-
-	@objc private func handlePitchDebugChanged(_ slider: UISlider) {
-		let pitch = CGFloat(round(slider.value))
-		slider.value = Float(pitch)
-		updatePitchDebugText(pitch)
-		guard pitch != mapView.debugPlaybackPitch, let playbackViewport else { return }
-		isFollowing = true
-		recenterButton.isHidden = true
-		mapView.updateDebugPlaybackPitch(
-			pitch,
-			viewport: playbackViewport,
-			shouldApplyCamera: true
-		)
-	}
-
-	private func updatePitchDebugText(_ pitch: CGFloat) {
-		pitchDebugLabel.text = "Playback Pitch: \(Int(pitch))°"
-		var config = pitchDebugButton.configuration
-		config?.title = "Pitch \(Int(pitch))°"
-		pitchDebugButton.configuration = config
-	}
-#endif
-
 	/// 左侧图标：结束态→重播，播放中→暂停，暂停中→继续
 	private func handleTransportTapped() {
 		guard let engine, !isPreparingReplay else { return }
 		if engine.isFinished {
+			cancelEndCameraFocus()
 			isFollowing = true
 			recenterButton.isHidden = true
 			isPreparingReplay = true
@@ -442,6 +376,7 @@ final class TrackPlaybackViewController: BUDViewController {
 		} else if engine.isPlaying {
 			engine.pause()
 			controlBar.setState(.paused)
+			setControlsHidden(false, animated: true)
 		} else {
 			engine.play()
 			controlBar.setState(.playing)
@@ -451,18 +386,53 @@ final class TrackPlaybackViewController: BUDViewController {
 	/// 拖动进度条：实时跳转，地图/圆点/HUD/已走线随之更新
 	private func handleSeek(_ progress: Double) {
 		guard let engine else { return }
+		cancelEndCameraFocus()
 		engine.seek(toProgress: progress)
 		if engine.isFinished {
 			controlBar.setState(.ended)
+			setControlsHidden(false, animated: true)
 		} else if !engine.isPlaying {
 			controlBar.setState(.paused)
+			setControlsHidden(false, animated: true)
 		}
 	}
 
+	@objc private func handleImmersiveTap() {
+		guard engine?.isPlaying == true, !isPreparingReplay else { return }
+		setControlsHidden(!controlsHidden, animated: true)
+	}
+
 	private func handleRecenterTapped() {
-		isFollowing = true
 		recenterButton.isHidden = true
-		mapView.recenter()
+		mapView.recenter { [weak self] didRecenter in
+			guard let self else { return }
+			isFollowing = didRecenter
+			recenterButton.isHidden = didRecenter
+		}
+	}
+
+	private func scheduleEndCameraFocus() {
+		cancelEndCameraFocus()
+		endCameraFocusTask = Task { @MainActor [weak self] in
+			do {
+				try await Task.sleep(for: Self.endCameraFocusDelay)
+			} catch {
+				return
+			}
+			guard let self else { return }
+			endCameraFocusTask = nil
+			guard engine?.isFinished == true, !isPreparingReplay else { return }
+			mapView.focusEntireTrack { [weak self] didFocus in
+				guard let self, !isPreparingReplay else { return }
+				isFollowing = didFocus
+				recenterButton.isHidden = didFocus
+			}
+		}
+	}
+
+	private func cancelEndCameraFocus() {
+		endCameraFocusTask?.cancel()
+		endCameraFocusTask = nil
 	}
 
 	/// 分享：复用详情页分享弹窗，地图图由本页 Snapshotter 出图
@@ -537,5 +507,80 @@ final class TrackPlaybackViewController: BUDViewController {
 		speedMenuBackdrop?.removeFromSuperview()
 		speedMenu = nil
 		speedMenuBackdrop = nil
+	}
+
+	// MARK: - Immersive Mode
+
+	private var navigationChromeView: UIView? {
+		if #available(iOS 26.0, *), let navigationBar = navigationController?.navigationBar {
+			return navigationBar
+		}
+		return navBar
+	}
+
+	private var hideableControlViews: [UIView] {
+		[controlBar, recenterButton]
+	}
+
+	private func setControlsHidden(_ hidden: Bool, animated: Bool) {
+		controlsHidden = hidden
+		if hidden {
+			dismissSpeedMenu()
+		}
+
+		controlBar.isUserInteractionEnabled = !hidden
+		recenterButton.isUserInteractionEnabled = !hidden
+		hideableControlViews.forEach { $0.accessibilityElementsHidden = hidden }
+
+		let animations = { [weak self] in
+			guard let self else { return }
+			let alpha: CGFloat = hidden ? 0 : 1
+			hideableControlViews.forEach { $0.alpha = alpha }
+			setNavigationChromeHidden(hidden)
+		}
+		guard animated else {
+			animations()
+			return
+		}
+		UIView.animate(
+			withDuration: Self.controlsAnimationDuration,
+			delay: 0,
+			options: [.beginFromCurrentState, .curveEaseInOut],
+			animations: animations
+		)
+	}
+
+	private func setNavigationChromeHidden(_ hidden: Bool) {
+		navigationChromeView?.alpha = hidden ? 0 : 1
+		navigationChromeView?.isUserInteractionEnabled = !hidden
+		navigationChromeView?.accessibilityElementsHidden = hidden
+	}
+}
+
+// MARK: - UIGestureRecognizerDelegate
+
+extension TrackPlaybackViewController: UIGestureRecognizerDelegate {
+	func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+		guard gestureRecognizer === immersiveTapGesture,
+			engine?.isPlaying == true,
+			!isPreparingReplay,
+			let touchedView = touch.view else {
+			return false
+		}
+		let interactiveViews = [
+			controlBar,
+			recenterButton,
+			navBar,
+			speedMenu,
+			speedMenuBackdrop,
+		].compactMap { $0 }
+		return !interactiveViews.contains { touchedView.isDescendant(of: $0) }
+	}
+
+	func gestureRecognizer(
+		_ gestureRecognizer: UIGestureRecognizer,
+		shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+	) -> Bool {
+		gestureRecognizer === immersiveTapGesture || otherGestureRecognizer === immersiveTapGesture
 	}
 }

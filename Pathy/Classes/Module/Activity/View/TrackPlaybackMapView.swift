@@ -7,7 +7,7 @@
 
 import Combine
 import CoreLocation
-import MapboxMaps
+@_spi(Experimental) import MapboxMaps
 import SnapKit
 import UIKit
 
@@ -35,16 +35,45 @@ final class TrackPlaybackMapView: UIView {
 
 	/// 轨迹专用色（与 `TrackingMapConfig.default.routeColor` 一致）
 	private static let routeColor = UIColor(red: 0.45, green: 0.51, blue: 0.98, alpha: 1)
-	private static let routeWidth: CGFloat = 5
+	private static let routeWidth: CGFloat = 8
 	private static let markerSize: CGFloat = 24
 	private static let cursorRadius: Double = 8
+	private static let playbackMapStyle = MapStyle.standardSatellite(
+		showPointOfInterestLabels: true,
+		showTransitLabels: false,
+		showPlaceLabels: true,
+		showRoadLabels: true
+	)
+	private static let storePointOfInterestClasses = [
+		"commercial_services",
+		"food_and_drink",
+		"food_and_drink_stores",
+		"lodging",
+		"motorist",
+		"store_like",
+	]
+	private static let storePointOfInterestFilter = Exp(.inExpression) {
+		Exp(.get) { "class" }
+		Exp(.literal) { storePointOfInterestClasses }
+	}
+	private static let storePointOfInterestExpressionID: UInt = 1
+	private static let snapshotMapStyle = MapStyle.standard(
+		showPointOfInterestLabels: false,
+		showTransitLabels: false,
+		showPlaceLabels: true,
+		showRoadLabels: true,
+		showIndoorLabels: false,
+		showLandmarkIconLabels: false,
+		showLandmarkIcons: false
+	)
 	private static let introDuration: TimeInterval = 1.0
-	private static let endFocusDuration: TimeInterval = 0.6
+	private static let endFocusDuration: TimeInterval = 1.2
 	private static let replayCameraDuration: TimeInterval = 0.6
 	/// 进场先在起点特写停顿的时长
 	private static let holdDuration: TimeInterval = 1.0
-	private static let defaultPlaybackPitch: CGFloat = 78
-	/// 进场起点特写缩放（街道门店级），可调
+	/// 播放过程使用固定俯仰角，首次及结束镜头仍保持俯视视角
+	private static let playbackPitch: CGFloat = 70
+	/// 进场起点特写缩放（街道级），可调
 	private static let introZoom: CGFloat = 17.5
 	/// 播放镜头必须比起点特写至少远一级
 	private static let maximumPlaybackZoom = introZoom - 1
@@ -96,17 +125,17 @@ final class TrackPlaybackMapView: UIView {
 
 	private var cameraPhase: CameraPhase = .idle
 	private var playbackBearing: CLLocationDirection = 0
-	/// 播放锁定视角
-	private var playbackPitch = TrackPlaybackMapView.defaultPlaybackPitch
 	private var raisedCamera: CameraOptions?
-	/// 进场起点特写：聚焦起点、街道门店级缩放、平视展示周边门店信息
+	/// 进场起点特写：聚焦起点、街道级缩放、俯视展示周边道路与城市信息
 	private var introStartCamera: CameraOptions?
-	/// 播放结束视角：平视聚焦整条轨迹，水平取景宽度为屏幕的 2/3
+	/// 播放结束视角：俯视聚焦整条轨迹，水平取景宽度为屏幕的 2/3
 	private var endCamera: CameraOptions?
 	/// 进场特写停顿计时器
 	private var introHoldTimer: Timer?
 	private var introCompletion: (() -> Void)?
 	private var introAnimationGeneration = 0
+	/// Recenter / 结束聚焦动画代次，防止旧动画完成回调解锁新动画的手势
+	private var lockedCameraAnimationGeneration = 0
 
 	private var cancellables = Set<AnyCancellable>()
 	/// 进行中的 Snapshotter（保引用防提前释放，支持并发出图）
@@ -114,11 +143,11 @@ final class TrackPlaybackMapView: UIView {
 
 	private lazy var mapView: MapView = {
 		let options = MapInitOptions(
+			mapStyle: Self.playbackMapStyle,
 			cameraOptions: CameraOptions(
 				center: CLLocationCoordinate2D(latitude: 37.3861, longitude: -122.0839),
 				zoom: 14
-			),
-			styleURI: .satelliteStreets
+			)
 		)
 		return MapView(frame: .zero, mapInitOptions: options)
 	}()
@@ -154,11 +183,47 @@ final class TrackPlaybackMapView: UIView {
 		// 用户手势脱离锁定视角
 		mapView.gestures.delegate = self
 
+		mapView.mapboxMap.onStyleLoaded.observeNext { [weak self] _ in
+			guard let self else { return }
+			configureClearSky()
+			configurePointOfInterestVisibility()
+		}.store(in: &cancellables)
+
 		mapView.mapboxMap.onMapLoaded.observeNext { [weak self] _ in
 			guard let self else { return }
 			isMapLoaded = true
 			onMapLoaded?()
 		}.store(in: &cancellables)
+	}
+
+	private func configureClearSky() {
+		let atmosphere = Atmosphere()
+			.color(UIColor(hexString: "#B9E2FF"))
+			.highColor(UIColor(hexString: "#72BFFF"))
+			.spaceColor(UIColor(hexString: "#4A9FE8"))
+			.horizonBlend(0.2)
+			.starIntensity(0)
+		do {
+			try mapView.mapboxMap.setAtmosphere(atmosphere)
+		} catch {
+			BUDLog("TrackPlayback clear sky atmosphere failed: \(error)")
+		}
+	}
+
+	private func configurePointOfInterestVisibility() {
+		Task { @MainActor [weak self] in
+			guard let self else { return }
+			do {
+				try await mapView.mapboxMap.setFeatureStateExpression(
+					expressionId: Self.storePointOfInterestExpressionID,
+					featureset: FeaturesetDescriptor<StandardPoiFeature>.standardPoi,
+					expression: Self.storePointOfInterestFilter,
+					state: StandardPoiFeature.State(hide: true)
+				)
+			} catch {
+				BUDLog("TrackPlayback POI visibility failed: \(error)")
+			}
+		}
 	}
 
 	// MARK: - Playback Setup
@@ -220,22 +285,7 @@ final class TrackPlaybackMapView: UIView {
 		}
 	}
 
-#if DEBUG
-	internal var debugPlaybackPitch: CGFloat {
-		playbackPitch
-	}
-
-	internal func updateDebugPlaybackPitch(
-		_ pitch: CGFloat,
-		viewport: PlaybackViewport,
-		shouldApplyCamera: Bool
-	) {
-		playbackPitch = min(85, max(0, pitch))
-		updatePlaybackViewport(viewport, shouldApplyCamera: shouldApplyCamera)
-	}
-#endif
-
-	/// 进场：聚焦起点特写（街道门店级）先停顿 1s，再约 1s 缩小拉远到播放锁定取景（斜视 60°/1/2 屏宽），结束回调开始绘制。
+	/// 进场：聚焦起点街道级特写先停顿 1s，再约 1s 缩小拉远到播放锁定取景（斜视 70°/1/2 屏宽），结束回调开始绘制。
 	/// 停顿与拉远期间锁死地图交互，拉远结束后恢复。
 	func playIntro(completion: @escaping () -> Void) {
 		guard raisedCamera != nil else {
@@ -332,26 +382,62 @@ final class TrackPlaybackMapView: UIView {
 		try? mapView.mapboxMap.addLayer(layer)
 	}
 
-	/// 播放结束后切到整条轨迹取景。
-	func focusEntireTrack() {
-		guard let endCamera else { return }
+	/// 播放结束后切到整条轨迹取景，并返回镜头是否完整到达目标位置。
+	func focusEntireTrack(completion: @escaping (Bool) -> Void) {
 		cameraPhase = .finished
-		mapView.camera.ease(
+		guard let endCamera else {
+			completion(false)
+			return
+		}
+		animateLockedCamera(
 			to: endCamera,
 			duration: Self.endFocusDuration,
-			curve: .easeInOut
+			completion: completion
 		)
 	}
 
-	/// 重新回到锁定视角（Recenter）
-	func recenter() {
-		guard let raisedCamera else { return }
-		mapView.camera.ease(to: raisedCamera, duration: 0.5)
+	/// 重新回到当前阶段的锁定视角（Recenter）
+	func recenter(completion: @escaping (Bool) -> Void) {
+		let targetCamera: CameraOptions?
+		switch cameraPhase {
+		case .finished:
+			targetCamera = endCamera
+		case .idle, .introHolding:
+			targetCamera = introStartCamera
+		case .introAnimating, .playback:
+			targetCamera = raisedCamera
+		}
+		guard let targetCamera else {
+			completion(false)
+			return
+		}
+		animateLockedCamera(to: targetCamera, duration: 0.5, completion: completion)
+	}
+
+	private func animateLockedCamera(
+		to camera: CameraOptions,
+		duration: TimeInterval,
+		completion: @escaping (Bool) -> Void
+	) {
+		lockedCameraAnimationGeneration += 1
+		let generation = lockedCameraAnimationGeneration
+		mapView.camera.cancelAnimations()
+		setGesturesEnabled(false)
+		mapView.camera.ease(
+			to: camera,
+			duration: duration,
+			curve: .easeInOut
+		) { [weak self] position in
+			guard let self, generation == lockedCameraAnimationGeneration else { return }
+			setGesturesEnabled(true)
+			completion(position == .end)
+		}
 	}
 
 	/// 重播前复位，并动画回到正式播放镜头。
 	func resetForReplay(completion: @escaping () -> Void) {
 		introAnimationGeneration += 1
+		lockedCameraAnimationGeneration += 1
 		introHoldTimer?.invalidate()
 		introHoldTimer = nil
 		introCompletion = nil
@@ -382,7 +468,7 @@ final class TrackPlaybackMapView: UIView {
 	// MARK: - Layers
 
 	private func registerMarkerImages() {
-		addMarkerImage(asset: "activity-track-start", id: ImageID.start)
+		addMarkerImage(asset: "activity-track-replay-start", id: ImageID.start)
 		addMarkerImage(asset: "activity-track-end", id: ImageID.end)
 	}
 
@@ -462,16 +548,20 @@ final class TrackPlaybackMapView: UIView {
 			padding: playbackPadding,
 			zoom: playbackZoom,
 			bearing: playbackBearing,
-			pitch: playbackPitch
-		)
-		introStartCamera = CameraOptions(
-			center: startCoordinate,
-			padding: cameraPadding(for: viewport.focusPoint, in: viewport.size),
-			zoom: Self.introZoom,
-			bearing: playbackBearing,
-			pitch: 0
+			pitch: Self.playbackPitch
 		)
 		endCamera = calculateEndCamera(coordinates: coordinates, viewport: viewport)
+		let introFocusPoint = projectedPoint(
+			for: startCoordinate,
+			camera: endCamera
+		) ?? viewport.focusPoint
+		introStartCamera = CameraOptions(
+			center: startCoordinate,
+			padding: cameraPadding(for: introFocusPoint, in: viewport.size),
+			zoom: Self.introZoom,
+			bearing: 0,
+			pitch: 0
+		)
 	}
 
 	private func calculateEndCamera(
@@ -522,6 +612,19 @@ final class TrackPlaybackMapView: UIView {
 		)
 	}
 
+	private func projectedPoint(
+		for coordinate: CLLocationCoordinate2D,
+		camera: CameraOptions?
+	) -> CGPoint? {
+		guard let camera else { return nil }
+		let currentCamera = CameraOptions(cameraState: mapView.mapboxMap.cameraState)
+		mapView.mapboxMap.setCamera(to: camera)
+		let point = mapView.mapboxMap.point(for: coordinate)
+		mapView.mapboxMap.setCamera(to: currentCamera)
+		guard point.x.isFinite, point.y.isFinite else { return nil }
+		return point
+	}
+
 	private func calculatePlaybackZoom(
 		coordinates: [CLLocationCoordinate2D],
 		startCoordinate: CLLocationCoordinate2D,
@@ -540,7 +643,7 @@ final class TrackPlaybackMapView: UIView {
 				padding: padding,
 				zoom: candidateZoom,
 				bearing: playbackBearing,
-				pitch: playbackPitch
+				pitch: Self.playbackPitch
 			)
 			mapView.mapboxMap.setCamera(to: candidate)
 			let fitsViewport = coordinates.allSatisfy { coordinate in
@@ -661,7 +764,7 @@ final class TrackPlaybackMapView: UIView {
 			showsAttribution: false
 		)
 		let snapshotter = Snapshotter(options: snapshotterOptions)
-		snapshotter.styleURI = .streets
+		snapshotter.mapStyle = Self.snapshotMapStyle
 
 		var cameraOptions: CameraOptions
 		if useDefaultLocation {
