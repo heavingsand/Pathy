@@ -28,6 +28,7 @@ class NavigationController: UINavigationController,
         if #available(iOS 26.0, *) {
             interactiveContentPopGestureRecognizer?.isEnabled = true
         }
+        setNeedsUpdateOfSupportedInterfaceOrientations()
     }
 
     override var prefersStatusBarHidden: Bool {
