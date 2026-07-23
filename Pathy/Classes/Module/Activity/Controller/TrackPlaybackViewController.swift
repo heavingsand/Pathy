@@ -18,11 +18,22 @@ final class TrackPlaybackViewController: BUDViewController {
 	/// 详情页透传的活动数据（含已解码的 clSegments）；deeplink 无 ctx 时为 nil，按 id 兜底拉取
 	private var viewModel: ActivityDetailViewModel?
 
-	/// 当前倍速（1...5，默认 1x）；对播放总时长的映射随播放实现
+	/// 轨迹动画驱动器（数据+地图就绪后创建）
+	private var engine: TrackPlaybackEngine?
+	/// 是否已启动过播放（避免 data / mapLoaded 双回调重复启动）
+	private var playbackStarted = false
+	/// 地图图层与播放相机是否已完成首次准备
+	private var playbackPrepared = false
+	/// 是否正在从结束镜头过渡到重播镜头
+	private var isPreparingReplay = false
+	/// 上一次应用的播放视口，避免重复布局时反复计算相机
+	private var playbackViewport: TrackPlaybackMapView.PlaybackViewport?
+
+	/// 当前倍速（1...5，默认 1x）
 	private var speedMultiplier = 1
 	/// HUD 副数据（速度/海拔/距离）是否显示，默认显示
 	private var showStats = true
-	/// 是否自动跟随（手势解除 → false，Recenter → true）
+	/// 是否处于锁定视角（手势解除 → false，Recenter → true）
 	private var isFollowing = true
 
 	// 倍速气泡浮层（展示时非 nil）
@@ -53,7 +64,7 @@ final class TrackPlaybackViewController: BUDViewController {
 	private lazy var controlBar = TrackPlaybackControlBarView().then {
 		$0.onTransport = { [weak self] in self?.handleTransportTapped() }
 		$0.onSpeedTapped = { [weak self] in self?.handleSpeedTapped() }
-		// onSeek 本期不接播放
+		$0.onSeek = { [weak self] progress in self?.handleSeek(progress) }
 	}
 
 	private lazy var recenterButton: UIButton = {
@@ -80,6 +91,46 @@ final class TrackPlaybackViewController: BUDViewController {
 		return button
 	}()
 
+#if DEBUG
+	private lazy var pitchDebugButton: UIButton = {
+		var config = UIButton.Configuration.filled()
+		config.image = UIImage(systemName: "slider.horizontal.3")
+		config.title = "Pitch \(Int(mapView.debugPlaybackPitch))°"
+		config.imagePadding = 6
+		config.baseForegroundColor = .black
+		config.background.backgroundColor = .white
+		config.background.cornerRadius = 16
+		config.contentInsets = NSDirectionalEdgeInsets(top: 7, leading: 10, bottom: 7, trailing: 12)
+		let button = UIButton(configuration: config)
+		button.addTarget(self, action: #selector(togglePitchDebugPanel), for: .touchUpInside)
+		return button
+	}()
+
+	private lazy var pitchDebugPanel = UIView().then {
+		$0.backgroundColor = .white
+		$0.layer.cornerRadius = 12
+		$0.layer.shadowColor = UIColor.black.cgColor
+		$0.layer.shadowOpacity = 0.18
+		$0.layer.shadowRadius = 8
+		$0.layer.shadowOffset = CGSize(width: 0, height: 2)
+		$0.isHidden = true
+	}
+
+	private lazy var pitchDebugLabel = UILabel().then {
+		$0.text = "Playback Pitch: \(Int(mapView.debugPlaybackPitch))°"
+		$0.font = .bud.medium(size: 14)
+		$0.textColor = .black
+	}
+
+	private lazy var pitchDebugSlider = UISlider().then {
+		$0.minimumValue = 60
+		$0.maximumValue = 85
+		$0.value = Float(mapView.debugPlaybackPitch)
+		$0.isContinuous = true
+		$0.addTarget(self, action: #selector(handlePitchDebugChanged(_:)), for: .valueChanged)
+	}
+#endif
+
 	// MARK: - Initialization
 
 	init(activityId: String, viewModel: ActivityDetailViewModel?) {
@@ -98,6 +149,27 @@ final class TrackPlaybackViewController: BUDViewController {
 		super.viewDidLoad()
 		commonInit()
 		loadTrackIfNeeded()
+	}
+
+	override func viewDidLayoutSubviews() {
+		super.viewDidLayoutSubviews()
+		updatePlaybackViewportIfNeeded()
+	}
+
+	override func viewWillTransition(
+		to size: CGSize,
+		with coordinator: any UIViewControllerTransitionCoordinator
+	) {
+		super.viewWillTransition(to: size, with: coordinator)
+		coordinator.animate(alongsideTransition: nil) { [weak self] _ in
+			guard let self else { return }
+			view.layoutIfNeeded()
+			updatePlaybackViewportIfNeeded()
+		}
+	}
+
+	override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
+		UIDevice.current.userInterfaceIdiom == .pad ? .all : .allButUpsideDown
 	}
 
 	/// 左上关闭：返回详情页
@@ -121,6 +193,12 @@ final class TrackPlaybackViewController: BUDViewController {
 		view.addSubview(hudView)
 		view.addSubview(controlBar)
 		view.addSubview(recenterButton)
+#if DEBUG
+		view.addSubview(pitchDebugPanel)
+		pitchDebugPanel.addSubview(pitchDebugLabel)
+		pitchDebugPanel.addSubview(pitchDebugSlider)
+		view.addSubview(pitchDebugButton)
+#endif
 	}
 
 	private func layoutSubviews() {
@@ -148,6 +226,26 @@ final class TrackPlaybackViewController: BUDViewController {
 			make.trailing.equalTo(controlBar.snp.trailing)
 			make.bottom.equalTo(controlBar.snp.top).offset(-21)
 		}
+#if DEBUG
+		pitchDebugButton.snp.makeConstraints { make in
+			make.leading.equalTo(controlBar.snp.leading)
+			make.bottom.equalTo(controlBar.snp.top).offset(-21)
+		}
+		pitchDebugPanel.snp.makeConstraints { make in
+			make.leading.equalTo(pitchDebugButton)
+			make.bottom.equalTo(pitchDebugButton.snp.top).offset(-8)
+			make.width.equalTo(240)
+			make.height.equalTo(78)
+		}
+		pitchDebugLabel.snp.makeConstraints { make in
+			make.top.leading.trailing.equalToSuperview().inset(12)
+		}
+		pitchDebugSlider.snp.makeConstraints { make in
+			make.leading.trailing.equalToSuperview().inset(12)
+			make.top.equalTo(pitchDebugLabel.snp.bottom).offset(4)
+			make.bottom.equalToSuperview().offset(-8)
+		}
+#endif
 	}
 
 	private func configure() {
@@ -164,7 +262,7 @@ final class TrackPlaybackViewController: BUDViewController {
 		])
 
 		mapView.onMapLoaded = { [weak self] in
-			self?.applyTrackToMap()
+			self?.startPlaybackIfReady()
 		}
 		mapView.onFollowingInterrupted = { [weak self] in
 			guard let self else { return }
@@ -186,7 +284,7 @@ final class TrackPlaybackViewController: BUDViewController {
 				let viewModel = try await ActivityDetailViewModel.fetch(activityId: activityId)
 				self.viewModel = viewModel
 				applyViewModel()
-				applyTrackToMap()
+				startPlaybackIfReady()
 			} catch {
 				BUDLog("Failed to fetch activity for playback: \(error)")
 				HUD.showError("Failed to load. Please try again.")
@@ -207,18 +305,158 @@ final class TrackPlaybackViewController: BUDViewController {
 		hudView.setStatsHidden(!showStats)
 	}
 
-	/// 地图加载完成且有数据时灌轨迹并取景
-	private func applyTrackToMap() {
-		guard let viewModel, mapView.isMapLoaded else { return }
-		mapView.updateTrack(viewModel.clSegments)
-		mapView.fitTrack(animated: false)
+	/// 数据 + 地图均就绪时：准备回放几何 → 进场抬相机 → 自动开始绘制
+	private func startPlaybackIfReady() {
+		guard let viewModel, mapView.isMapLoaded, !playbackStarted else { return }
+		playbackStarted = true
+
+		view.layoutIfNeeded()
+		guard let viewport = makePlaybackViewport() else {
+			playbackStarted = false
+			return
+		}
+		mapView.preparePlayback(
+			segments: viewModel.clSegments,
+			viewport: viewport
+		)
+		playbackViewport = viewport
+		playbackPrepared = true
+
+		let engine = TrackPlaybackEngine(
+			segments: viewModel.clSegments,
+			realDuration: viewModel.activity.duration,
+			useMiles: viewModel.useMiles
+		)
+		engine.setMultiplier(speedMultiplier)
+		engine.onFrame = { [weak self] frame in
+			guard let self else { return }
+			mapView.renderPlayback(
+				segmentIndex: frame.segmentIndex, distanceIntoSegment: frame.distanceIntoSegment)
+			hudView.updateValues(speed: frame.speed, elevation: frame.elevation, distance: frame.distance)
+			controlBar.setProgress(frame.progress)
+		}
+		engine.onFinished = { [weak self] in
+			guard let self else { return }
+			isFollowing = true
+			recenterButton.isHidden = true
+			mapView.showEndMarker()
+			mapView.focusEntireTrack()
+			controlBar.setState(.ended)
+		}
+		self.engine = engine
+
+		mapView.playIntro { [weak self] in
+			guard let self else { return }
+			self.engine?.play()
+			controlBar.setState(.playing)
+		}
+	}
+
+	private func makePlaybackViewport() -> TrackPlaybackMapView.PlaybackViewport? {
+		let startPoint = CGPoint(
+			x: view.bounds.midX,
+			y: controlBar.frame.minY - 120
+		)
+		let horizontalInset: CGFloat = 16
+		let contentTop = hudView.frame.maxY
+		let contentBottom = controlBar.frame.minY
+		let focusPoint = CGPoint(
+			x: view.bounds.midX,
+			y: (contentTop + contentBottom) / 2
+		)
+		let contentFrame = CGRect(
+			x: view.bounds.minX + horizontalInset,
+			y: contentTop,
+			width: view.bounds.width - horizontalInset * 2,
+			height: contentBottom - contentTop
+		)
+		guard view.bounds.width > 0,
+			view.bounds.height > 0,
+			contentFrame.width > 0,
+			contentFrame.height > 0,
+			contentFrame.contains(startPoint),
+			contentFrame.contains(focusPoint) else {
+			return nil
+		}
+		return TrackPlaybackMapView.PlaybackViewport(
+			size: view.bounds.size,
+			startPoint: startPoint,
+			focusPoint: focusPoint,
+			contentFrame: contentFrame
+		)
+	}
+
+	private func updatePlaybackViewportIfNeeded() {
+		guard playbackPrepared,
+			let viewport = makePlaybackViewport(),
+			viewport != playbackViewport else {
+			return
+		}
+		playbackViewport = viewport
+		mapView.updatePlaybackViewport(viewport, shouldApplyCamera: isFollowing)
 	}
 
 	// MARK: - Actions
 
+#if DEBUG
+	@objc private func togglePitchDebugPanel() {
+		pitchDebugPanel.isHidden.toggle()
+	}
+
+	@objc private func handlePitchDebugChanged(_ slider: UISlider) {
+		let pitch = CGFloat(round(slider.value))
+		slider.value = Float(pitch)
+		updatePitchDebugText(pitch)
+		guard pitch != mapView.debugPlaybackPitch, let playbackViewport else { return }
+		isFollowing = true
+		recenterButton.isHidden = true
+		mapView.updateDebugPlaybackPitch(
+			pitch,
+			viewport: playbackViewport,
+			shouldApplyCamera: true
+		)
+	}
+
+	private func updatePitchDebugText(_ pitch: CGFloat) {
+		pitchDebugLabel.text = "Playback Pitch: \(Int(pitch))°"
+		var config = pitchDebugButton.configuration
+		config?.title = "Pitch \(Int(pitch))°"
+		pitchDebugButton.configuration = config
+	}
+#endif
+
+	/// 左侧图标：结束态→重播，播放中→暂停，暂停中→继续
 	private func handleTransportTapped() {
-		// 播放推进本期占位，仅切换图标演示状态
-		controlBar.setState(.playing)
+		guard let engine, !isPreparingReplay else { return }
+		if engine.isFinished {
+			isFollowing = true
+			recenterButton.isHidden = true
+			isPreparingReplay = true
+			controlBar.setProgress(0)
+			mapView.resetForReplay { [weak self] in
+				guard let self else { return }
+				isPreparingReplay = false
+				self.engine?.replay()
+				controlBar.setState(.playing)
+			}
+		} else if engine.isPlaying {
+			engine.pause()
+			controlBar.setState(.paused)
+		} else {
+			engine.play()
+			controlBar.setState(.playing)
+		}
+	}
+
+	/// 拖动进度条：实时跳转，地图/圆点/HUD/已走线随之更新
+	private func handleSeek(_ progress: Double) {
+		guard let engine else { return }
+		engine.seek(toProgress: progress)
+		if engine.isFinished {
+			controlBar.setState(.ended)
+		} else if !engine.isPlaying {
+			controlBar.setState(.paused)
+		}
 	}
 
 	private func handleRecenterTapped() {
@@ -278,6 +516,7 @@ final class TrackPlaybackViewController: BUDViewController {
 			guard let self else { return }
 			speedMultiplier = value
 			controlBar.setSpeedTitle("\(value)x")
+			engine?.setMultiplier(value)
 			dismissSpeedMenu()
 		}
 		view.addSubview(backdrop)

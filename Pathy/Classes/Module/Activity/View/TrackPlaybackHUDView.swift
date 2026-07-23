@@ -41,9 +41,9 @@ final class TrackPlaybackHUDView: UIView {
 			if !statsHidden {
 				titleLabel
 				HStack(alignment: .top, spacing: 12) {
-					speedColumn.frame(maxWidth: .infinity)
-					elevationColumn.frame(maxWidth: .infinity)
-					distanceColumn.frame(maxWidth: .infinity)
+					speedColumn.resizable(axis: .horizontal).frame(maxWidth: .infinity)
+					elevationColumn.resizable(axis: .horizontal).frame(maxWidth: .infinity)
+					distanceColumn.resizable(axis: .horizontal).frame(maxWidth: .infinity)
 				}
 				.frame(maxWidth: .infinity)
 			}
@@ -73,6 +73,13 @@ final class TrackPlaybackHUDView: UIView {
 		distanceColumn.configure(title: "Distance", value: "0.0", unit: distanceUnit)
 		setNeedsLayout()
 		invalidateIntrinsicContentSize()
+	}
+
+	/// 播放中实时更新三列数值（已格式化字符串）。仅改文本、不触发重排，适合逐帧调用
+	func updateValues(speed: String, elevation: String, distance: String) {
+		speedColumn.setValue(speed)
+		elevationColumn.setValue(elevation)
+		distanceColumn.setValue(distance)
 	}
 
 	/// 显隐整个 HUD（标题 + 三列）
@@ -115,8 +122,11 @@ private final class PlaybackStatColumn: UIView {
 	var body: Layout {
 		VStack(spacing: 4) {
 			titleLabel
+				.fixedSize(axis: .vertical)
 			valueLabel
+				.fixedSize(axis: .vertical)
 			unitLabel
+				.fixedSize(axis: .vertical)
 		}
 	}
 
@@ -125,5 +135,10 @@ private final class PlaybackStatColumn: UIView {
 		valueLabel.text = value
 		unitLabel.text = unit
 		setNeedsLayout()
+	}
+
+	/// 仅更新数值文本（列宽等分固定，无需重排）
+	func setValue(_ value: String) {
+		valueLabel.text = value
 	}
 }
