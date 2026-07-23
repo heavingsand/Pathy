@@ -57,7 +57,7 @@ final class TrackPlaybackControlBarView: UIView {
 	override init(frame: CGRect) {
 		super.init(frame: frame)
 		backgroundColor = .white
-		layer.cornerRadius = 20.5
+		layer.cornerRadius = 10
 	}
 
 	required init?(coder: NSCoder) {
@@ -72,7 +72,8 @@ final class TrackPlaybackControlBarView: UIView {
 			trackControl.resizable().frame(maxWidth: .infinity, minHeight: 22, maxHeight: 22)
 			speedButton.frame(width: 28, height: 22)
 		}
-		.padding(.horizontal, 14)
+		.padding(.leading, 14)
+		.padding(.trailing, 19)
 		.frame(maxWidth: .infinity, minHeight: 41, maxHeight: 41)
 	}
 
@@ -132,7 +133,7 @@ private final class PlaybackTrackControl: UIView {
 	private static let knobSize: CGFloat = 10
 
 	private lazy var backgroundTrack = UIView().then {
-		$0.backgroundColor = UIColor.black.withAlphaComponent(0.12)
+		$0.backgroundColor = UIColor(red: 0.76, green: 0.76, blue: 0.73, alpha: 1)
 		$0.layer.cornerRadius = Self.trackHeight / 2
 	}
 

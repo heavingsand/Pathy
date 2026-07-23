@@ -15,14 +15,6 @@ final class TrackPlaybackHUDView: UIView {
 
 	// MARK: - Properties
 
-	/// 是否隐藏副数据（Speed/Elevation/Distance 三列）
-	private var statsHidden = false {
-		didSet {
-			guard oldValue != statsHidden else { return }
-			refresh()
-		}
-	}
-
 	private lazy var titleLabel = UILabel().then {
 		$0.font = .bud.heavy(size: 14)
 		$0.textColor = .white
@@ -37,16 +29,13 @@ final class TrackPlaybackHUDView: UIView {
 
 	var body: Layout {
 		VStack(spacing: 24) {
-			// 隐藏时标题与三列一并不显示（整个 HUD 收起）
-			if !statsHidden {
-				titleLabel
-				HStack(alignment: .top, spacing: 12) {
-					speedColumn.resizable(axis: .horizontal).frame(maxWidth: .infinity)
-					elevationColumn.resizable(axis: .horizontal).frame(maxWidth: .infinity)
-					distanceColumn.resizable(axis: .horizontal).frame(maxWidth: .infinity)
-				}
-				.frame(maxWidth: .infinity)
+			titleLabel
+			HStack(alignment: .top, spacing: 12) {
+				speedColumn.resizable(axis: .horizontal).frame(maxWidth: .infinity)
+				elevationColumn.resizable(axis: .horizontal).frame(maxWidth: .infinity)
+				distanceColumn.resizable(axis: .horizontal).frame(maxWidth: .infinity)
 			}
+			.frame(maxWidth: .infinity)
 		}
 		.frame(maxWidth: .infinity)
 	}
@@ -84,12 +73,8 @@ final class TrackPlaybackHUDView: UIView {
 
 	/// 显隐整个 HUD（标题 + 三列）
 	func setStatsHidden(_ hidden: Bool) {
-		statsHidden = hidden
-	}
-
-	private func refresh() {
-		setNeedsLayout()
-		invalidateIntrinsicContentSize()
+		isHidden = hidden
+		accessibilityElementsHidden = hidden
 	}
 }
 
@@ -100,13 +85,13 @@ final class TrackPlaybackHUDView: UIView {
 private final class PlaybackStatColumn: UIView {
 
 	private lazy var titleLabel = UILabel().then {
-		$0.font = .bud.medium(size: 10)
-		$0.textColor = UIColor.white.withAlphaComponent(0.8)
+		$0.font = .bud.heavy(size: 10)
+		$0.textColor = UIColor.white
 		$0.textAlignment = .center
 	}
 
 	private lazy var valueLabel = UILabel().then {
-		$0.font = .bud.heavy(size: 28)
+		$0.font = .bud.black(size: 30)
 		$0.textColor = .white
 		$0.textAlignment = .center
 		$0.adjustsFontSizeToFitWidth = true
@@ -114,8 +99,8 @@ private final class PlaybackStatColumn: UIView {
 	}
 
 	private lazy var unitLabel = UILabel().then {
-		$0.font = .bud.medium(size: 12)
-		$0.textColor = UIColor.white.withAlphaComponent(0.8)
+		$0.font = .bud.heavy(size: 12)
+		$0.textColor = UIColor.white
 		$0.textAlignment = .center
 	}
 
@@ -123,10 +108,14 @@ private final class PlaybackStatColumn: UIView {
 		VStack(spacing: 4) {
 			titleLabel
 				.fixedSize(axis: .vertical)
-			valueLabel
-				.fixedSize(axis: .vertical)
-			unitLabel
-				.fixedSize(axis: .vertical)
+
+			VStack(spacing: -4) {
+				valueLabel
+					.resizable(axis: .horizontal)
+					.frame(maxWidth: .infinity)
+				unitLabel
+					.fixedSize(axis: .vertical)
+			}
 		}
 	}
 

@@ -22,9 +22,13 @@ final class TrackPlaybackSpeedMenuView: UIView {
 	init(current: Int) {
 		rows = Self.options.map { SpeedOptionRow(value: $0) }
 		super.init(frame: .zero)
-		backgroundColor = UIColor.black.withAlphaComponent(0.7)
-		layer.cornerRadius = 10
-		layer.masksToBounds = true
+		backgroundColor = .white
+		layer.cornerRadius = 6
+		layer.cornerCurve = .continuous
+		layer.shadowColor = UIColor.black.cgColor
+		layer.shadowOpacity = 0.05
+		layer.shadowOffset = .zero
+		layer.shadowRadius = 4
 		for row in rows {
 			row.isSelected = row.value == current
 			row.onTap = { [weak self] value in
@@ -43,8 +47,8 @@ final class TrackPlaybackSpeedMenuView: UIView {
 				row.resizable().frame(maxWidth: .infinity)
 			}
 		}
-		.padding(.vertical, 10)
-		.frame(width: 52)
+		.padding(.vertical, 5)
+		.frame(width: 52, height: 110)
 	}
 
 	override var intrinsicContentSize: CGSize {
@@ -65,7 +69,12 @@ private final class SpeedOptionRow: UIView {
 	var onTap: ((Int) -> Void)?
 
 	var isSelected = false {
-		didSet { checkView.isHidden = !isSelected }
+		didSet {
+			checkView.isHidden = !isSelected
+			label.textColor = isSelected
+				? UIColor(hexString: "#2A2A2A")
+				: UIColor(hexString: "#A4A4A4")
+		}
 	}
 
 	private lazy var checkView = UIImageView(
@@ -76,8 +85,9 @@ private final class SpeedOptionRow: UIView {
 	}
 
 	private lazy var label = UILabel().then {
-		$0.font = .bud.medium(size: 12)
-		$0.textColor = .white
+		$0.font = .bud.medium(size: 10)
+		$0.textColor = UIColor(hexString: "#A4A4A4")
+		$0.textAlignment = .center
 	}
 
 	init(value: Int) {
@@ -93,9 +103,11 @@ private final class SpeedOptionRow: UIView {
 	}
 
 	var body: Layout {
-		HStack(spacing: 4) {
-			checkView.frame(width: 10, height: 10)
+		HStack(spacing: 2) {
+			checkView.resizable().frame(width: 10, height: 10)
 			label
+				.resizable()
+				.frame(width: 22, height: 10)
 			Spacer()
 		}
 		.padding(.horizontal, 6)
