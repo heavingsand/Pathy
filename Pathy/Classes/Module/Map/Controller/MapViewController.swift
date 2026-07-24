@@ -31,6 +31,8 @@ final class MapViewController: BUDViewController {
   private var wasAuthorized = false
   /// 当前气泡状态（nil = 隐藏），用于去重与选择显隐/切换动画
   private var bubbleState: MapStatusBubbleView.State?
+  /// 加载结束后镜头变化的动画时长（慢速过渡）
+  private static let loadedCameraDuration: TimeInterval = 1.5
 
   private lazy var mapView = HeatmapMapView()
 
@@ -305,7 +307,8 @@ final class MapViewController: BUDViewController {
       hasAppliedTracksCamera = true
       mapView.fitAllTrips(
         fallbackCenter: viewModel.recentTripEndpoint,
-        animated: hasAppliedInitialCamera
+        animated: true,
+        duration: Self.loadedCameraDuration
       )
       return
     }
@@ -320,11 +323,12 @@ final class MapViewController: BUDViewController {
       // 无权限但有记录：街道级居中最近一条 trip 终点
       mapView.center(on: endpoint, zoom: HeatmapMapView.streetZoom, animated: false)
       hasAppliedInitialCamera = true
-    } else if !hasAppliedRegionFallbackCamera {
-      // 尚无任何定位/轨迹锚点（含已授权但首个 fix 未到）：先落设备地区国家级视野；
+    } else if !hasAppliedRegionFallbackCamera, viewModel.loadState != .loading {
+      // 仅在加载结束（成功但空数据 / 失败）且无任何定位/轨迹锚点时，
+      // 才落设备地区国家级兜底视野；加载中保持初始相机不动。
       // 不标记 hasAppliedInitialCamera，定位/轨迹就绪后仍会接管
       hasAppliedRegionFallbackCamera = true
-      mapView.centerOnDeviceRegion(animated: false)
+      mapView.centerOnDeviceRegion(animated: true, duration: Self.loadedCameraDuration)
     }
   }
 

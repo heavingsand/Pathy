@@ -275,11 +275,12 @@ final class HeatmapMapView: UIView {
   func center(
     on coordinate: CLLocationCoordinate2D,
     zoom: CGFloat = HeatmapMapView.cityZoom,
-    animated: Bool = true
+    animated: Bool = true,
+    duration: TimeInterval = 0.5
   ) {
     let options = CameraOptions(center: coordinate, zoom: zoom, pitch: 0)
     if animated {
-      mapView.camera.ease(to: options, duration: 0.5)
+      mapView.camera.ease(to: options, duration: duration)
     } else {
       mapView.mapboxMap.setCamera(to: options)
     }
@@ -289,15 +290,15 @@ final class HeatmapMapView: UIView {
   /// 无定位权限时唯一无需额外授权的"用户大概率所在国家"信号（非 GPS / 非 IP）。
   /// 首选内置离线目录（即时、无网络依赖）；未收录的地区降级 CLGeocoder 在线解析；
   /// 都拿不到退回洛杉矶城市级
-  func centerOnDeviceRegion(animated: Bool = true) {
+  func centerOnDeviceRegion(animated: Bool = true, duration: TimeInterval = 0.5) {
     guard let regionCode = Locale.current.region?.identifier else {
-      center(on: Self.defaultCenter, animated: animated)
+      center(on: Self.defaultCenter, animated: animated, duration: duration)
       return
     }
 
     // 离线目录命中：直接取景，无需网络
     if let region = CountryRegionCatalog.circularRegion(for: regionCode) {
-      fit(circularRegion: region, animated: animated)
+      fit(circularRegion: region, animated: animated, duration: duration)
       return
     }
 
@@ -309,16 +310,20 @@ final class HeatmapMapView: UIView {
       Task { @MainActor [weak self] in
         guard let self else { return }
         guard let region = placemarks?.first?.region as? CLCircularRegion else {
-          center(on: Self.defaultCenter, animated: animated)
+          center(on: Self.defaultCenter, animated: animated, duration: duration)
           return
         }
-        fit(circularRegion: region, animated: animated)
+        fit(circularRegion: region, animated: animated, duration: duration)
       }
     }
   }
 
   /// 取景一个圆形地理区域（国家范围），bearing/pitch 回正
-  private func fit(circularRegion region: CLCircularRegion, animated: Bool) {
+  private func fit(
+    circularRegion region: CLCircularRegion,
+    animated: Bool,
+    duration: TimeInterval = 0.5
+  ) {
     let regionCenter = region.center
     let latitudeCosine = cos(regionCenter.latitude * .pi / 180)
     let deltaLatitude = region.radius / 111_320
@@ -344,13 +349,13 @@ final class HeatmapMapView: UIView {
         offset: nil
       )
       if animated {
-        mapView.camera.ease(to: camera, duration: 0.5)
+        mapView.camera.ease(to: camera, duration: duration)
       } else {
         mapView.mapboxMap.setCamera(to: camera)
       }
     } catch {
       BUDLog("Heatmap fit region fail: \(error)")
-      center(on: regionCenter, animated: animated)
+      center(on: regionCenter, animated: animated, duration: duration)
     }
   }
 
@@ -358,7 +363,11 @@ final class HeatmapMapView: UIView {
   /// 轨迹最大水平跨度 ≤ 屏宽 - 60、最大竖直跨度 ≤ 屏高 - 100；bearing/pitch 回正。
   /// 实现：把全部轨迹点关于中心点做镜像后一起取景，包围盒中心即为该点，
   /// zoom 由 SDK 算出同时满足两轴跨度约束（两者都没有时退化为包围盒居中）
-  func fitAllTrips(fallbackCenter: CLLocationCoordinate2D? = nil, animated: Bool = true) {
+  func fitAllTrips(
+    fallbackCenter: CLLocationCoordinate2D? = nil,
+    animated: Bool = true,
+    duration: TimeInterval = 0.5
+  ) {
     guard isMapLoaded else { return }
     let coordinates = trips.flatMap { $0 }.flatMap { $0 }.map(\.coordinate)
     guard !coordinates.isEmpty else { return }
@@ -373,7 +382,7 @@ final class HeatmapMapView: UIView {
       }
     }
     guard fitCoordinates.count > 1 else {
-      center(on: fitCoordinates[0], zoom: Self.streetZoom, animated: animated)
+      center(on: fitCoordinates[0], zoom: Self.streetZoom, animated: animated, duration: duration)
       return
     }
 
@@ -392,7 +401,7 @@ final class HeatmapMapView: UIView {
         offset: nil
       )
       if animated {
-        mapView.camera.ease(to: camera, duration: 0.5)
+        mapView.camera.ease(to: camera, duration: duration)
       } else {
         mapView.mapboxMap.setCamera(to: camera)
       }
