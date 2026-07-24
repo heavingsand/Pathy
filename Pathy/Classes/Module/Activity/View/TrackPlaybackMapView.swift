@@ -167,8 +167,10 @@ final class TrackPlaybackMapView: UIView {
 	private func commonInit() {
 		mapView.ornaments.options.scaleBar.visibility = .hidden
 		mapView.ornaments.options.compass.visibility = .hidden
-		mapView.ornaments.options.logo.margins = CGPoint(x: 8, y: 8)
-		mapView.ornaments.options.attributionButton.margins = CGPoint(x: 8, y: 8)
+		// 去掉地图水印：logo/attribution 的 visibility 受 @_spi 保护不可直接访问，
+		// 用超大 margin 把它们顶出可视区域
+		mapView.ornaments.options.logo.margins = CGPoint(x: 10000, y: 10000)
+		mapView.ornaments.options.attributionButton.margins = CGPoint(x: 10000, y: 10000)
 		mapView.location.options = LocationOptions(
 			puckType: nil,
 			puckBearing: .heading,
