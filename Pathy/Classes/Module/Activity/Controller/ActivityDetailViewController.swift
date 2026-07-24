@@ -19,6 +19,10 @@ final class ActivityDetailViewController: BUDViewController {
 	private var viewModel: ActivityDetailViewModel?
 
 	private lazy var mapView = TrackingMapView()
+	/// 加载期覆盖地图的纯色块：让用户看不到底层地图样式，地图仍在后台正常加载
+	private lazy var mapCoverView = UIView().then {
+		$0.backgroundColor = UIColor(red: 0.93, green: 0.93, blue: 0.93, alpha: 1)
+	}
 	private lazy var sheetView = ActivityDetailSheetView()
 	/// 轨迹回放入口：地图右下角悬浮播放按钮（42×42 白底圆形）
 	private lazy var playButton: UIButton = {
@@ -118,7 +122,9 @@ final class ActivityDetailViewController: BUDViewController {
 	private func addSubviews() {
 		// 地图垫底、面板居中，保证 navBarContainer 始终在最上层可点击
 		view.insertSubview(mapView, at: 0)
-		view.insertSubview(sheetView, aboveSubview: mapView)
+		// 加载期色块盖在地图之上、面板之下，遮住地图但不遮挡面板与骨架屏
+		view.insertSubview(mapCoverView, aboveSubview: mapView)
+		view.insertSubview(sheetView, aboveSubview: mapCoverView)
 		// 播放按钮浮在面板之上、navBarContainer 之下，保证可点击且不被面板遮挡
 		view.insertSubview(playButton, aboveSubview: sheetView)
 		sheetView.scrollView.addSubview(contentView)
@@ -131,6 +137,9 @@ final class ActivityDetailViewController: BUDViewController {
 
 	private func layoutSubviews() {
 		mapView.snp.makeConstraints { make in
+			make.edges.equalToSuperview()
+		}
+		mapCoverView.snp.makeConstraints { make in
 			make.edges.equalToSuperview()
 		}
 		sheetView.snp.makeConstraints { make in
@@ -275,8 +284,10 @@ final class ActivityDetailViewController: BUDViewController {
 		contentView.isHidden = false
 		UIView.animate(withDuration: 0.25) {
 			self.skeletonView.alpha = 0
+			self.mapCoverView.alpha = 0
 		} completion: { _ in
 			self.skeletonView.removeFromSuperview()
+			self.mapCoverView.removeFromSuperview()
 		}
 	}
 
