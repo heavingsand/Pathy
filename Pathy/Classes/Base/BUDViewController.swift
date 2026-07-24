@@ -9,9 +9,6 @@ import Combine
 import UIKit
 
 class BUDViewController: UIViewController {
-	override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
-		UIDevice.current.userInterfaceIdiom == .pad ? .all : .portrait
-	}
 
 	// MARK: - Lazyload
 

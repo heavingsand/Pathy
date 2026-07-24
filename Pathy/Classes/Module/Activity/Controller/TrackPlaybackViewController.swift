@@ -152,10 +152,6 @@ final class TrackPlaybackViewController: BUDViewController {
 		}
 	}
 
-	override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
-		UIDevice.current.userInterfaceIdiom == .pad ? .all : .allButUpsideDown
-	}
-
 	/// 左上关闭：返回详情页
 	override func handleBack() {
 		navigationController?.popViewController(animated: true)

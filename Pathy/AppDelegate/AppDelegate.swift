@@ -23,7 +23,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         _ application: UIApplication,
         supportedInterfaceOrientationsFor window: UIWindow?
     ) -> UIInterfaceOrientationMask {
-        UIDevice.current.userInterfaceIdiom == .pad ? .all : .allButUpsideDown
+				UIDevice.current.userInterfaceIdiom == .pad ? .all : .portrait
     }
 
     // MARK: UISceneSession Lifecycle
