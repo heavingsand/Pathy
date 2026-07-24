@@ -24,8 +24,8 @@ class HomeEmptyView: UIView {
 	/// 提示标签
 	private lazy var titleLabel: UILabel = {
 		let label = UILabel()
-		label.text = "You haven't logged any routes yet."
-		label.font = .bud.roman(size: 12)
+		label.text = "Tap + to add your drive"
+		label.font = .bud.heavy(size: 14)
 		label.textColor = UIColor(red: 0, green: 0, blue: 0, alpha: 1)
 		label.textAlignment = .center
 		return label
@@ -34,7 +34,7 @@ class HomeEmptyView: UIView {
 	/// 副提示标签
 	private lazy var subtitleLabel: UILabel = {
 		let label = UILabel()
-		label.text = "Start your first track now!"
+		label.text = ""
 		label.font = .bud.roman(size: 12)
 		label.textColor = UIColor(red: 0, green: 0, blue: 0, alpha: 1)
 		label.textAlignment = .center
@@ -84,14 +84,14 @@ class HomeEmptyView: UIView {
 		}
 
 		titleLabel.snp.makeConstraints { make in
-			make.top.equalTo(imageView.snp.bottom).offset(26)
+			make.top.equalTo(imageView.snp.bottom).offset(10)
 			make.centerX.equalToSuperview()
 			make.leading.greaterThanOrEqualToSuperview().offset(20)
 			make.trailing.lessThanOrEqualToSuperview().offset(-20)
 		}
 
 		subtitleLabel.snp.makeConstraints { make in
-			make.top.equalTo(titleLabel.snp.bottom)
+			make.top.equalTo(titleLabel.snp.bottom).offset(-2)
 			make.centerX.equalToSuperview()
 			make.leading.greaterThanOrEqualToSuperview().offset(20)
 			make.trailing.lessThanOrEqualToSuperview().offset(-20)
