@@ -10,6 +10,7 @@
 		50D2533A60DF6F2049907E7C /* Pods_Pathy.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A448342529EC80958498BD68 /* Pods_Pathy.framework */; };
 		562DD4E22FF4F6F000827F59 /* BUDRouterKit in Frameworks */ = {isa = PBXBuildFile; productRef = 562DD4E12FF4F6F000827F59 /* BUDRouterKit */; };
 		5642A0402FFB5E880073850C /* IAPKit in Frameworks */ = {isa = PBXBuildFile; productRef = 5642A03F2FFB5E880073850C /* IAPKit */; };
+		564A813E3011EEA00004D18A /* README.md in Resources */ = {isa = PBXBuildFile; fileRef = 564A813D3011EEA00004D18A /* README.md */; };
 		56741B4D2FF7873C00C8AFC5 /* BUDWebKit in Frameworks */ = {isa = PBXBuildFile; productRef = 56741B4C2FF7873C00C8AFC5 /* BUDWebKit */; };
 		56C15DF92FF3885B00C2D8E6 /* FastResultBuilder in Frameworks */ = {isa = PBXBuildFile; productRef = 56C15DF82FF3885B00C2D8E6 /* FastResultBuilder */; };
 		56C15DFB2FF3885B00C2D8E6 /* QuickLayout in Frameworks */ = {isa = PBXBuildFile; productRef = 56C15DFA2FF3885B00C2D8E6 /* QuickLayout */; };
@@ -31,6 +32,7 @@
 
 /* Begin PBXFileReference section */
 		3BA499912EE9658A0051184E /* Pathy.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Pathy.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		564A813D3011EEA00004D18A /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = "<group>"; };
 		567375042FFE184C00A7A460 /* CLAUDE.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = CLAUDE.md; sourceTree = "<group>"; };
 		7572610B27F21D11BE9E179A /* Pods-Pathy.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Pathy.release.xcconfig"; path = "Target Support Files/Pods-Pathy/Pods-Pathy.release.xcconfig"; sourceTree = "<group>"; };
 		A448342529EC80958498BD68 /* Pods_Pathy.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_Pathy.framework; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -88,6 +90,7 @@
 			isa = PBXGroup;
 			children = (
 				567375042FFE184C00A7A460 /* CLAUDE.md */,
+				564A813D3011EEA00004D18A /* README.md */,
 				3BA499932EE9658A0051184E /* Pathy */,
 				3BA499922EE9658A0051184E /* Products */,
 				85B52088F5A70E930E98A8AE /* Pods */,
@@ -184,6 +187,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				564A813E3011EEA00004D18A /* README.md in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
