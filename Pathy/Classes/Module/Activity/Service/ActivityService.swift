@@ -7,8 +7,15 @@
 
 import BUDNetworking
 import CoreLocation
+import Defaults
 import Foundation
 import UIKit
+
+/// 一条已完成活动的轨迹（供 Map 热力按 id 增量更新）：活动 id + 暂停切分的分段点
+struct CompletedTrackTrip {
+	let activityId: String
+	let segments: [[CLLocation]]
+}
 
 enum ActivityService {
 
@@ -138,6 +145,44 @@ enum ActivityService {
 		}
 	}
 
+	/// 拉取当前用户全部数据充足的活动轨迹（服务端已按口径过滤：≥2 点、≥0.1m、≥3s），
+	/// 按创建倒序返回（[0] 最近），按 trip 分组（携带 activityId + 分段点）；
+	/// 成功写入 FileCache，网络失败降级读缓存，缓存也没有才抛错。供 Map 页个人热力使用
+	static func fetchAllCompletedTracks() async throws -> [CompletedTrackTrip] {
+		#if DEBUG
+		// DEBUG：设置页「Mock 热力轨迹」开启时，返回 100 条 mock 轨迹验证热力叠加效果
+		if Defaults[.debugMockHeatmapTracks] {
+			return generateMockHeatmapTracks()
+		}
+		#endif
+		let tracks = try await loadActivityTracks()
+		return tracks.map { track in
+			CompletedTrackTrip(
+				activityId: track.activityId,
+				segments: decodeTrackDataJSON(track.trackDataJSON).map { $0.map(\.clLocation) }
+			)
+		}
+	}
+
+	/// 拉取全部有效轨迹的原始承载（网络优先并写缓存，失败降级读缓存）
+	private static func loadActivityTracks() async throws -> [ActivityTrack] {
+		do {
+			let res: ActivityTracksRes = try await ActivityAPI.tracks.perform()
+			let activities = res.activities ?? []
+			await FileCache.default.save(
+				data: activities,
+				for: FileCacheKey.activityTracks
+			)
+			return activities
+		} catch let error as DecodingError {
+			// 与 fetchList 一致：无记录时服务端可能返回 data 为 null，解码错误是确定性的，降级为空数组
+			BUDLog("Failed to decode activity tracks: \(error)")
+			return []
+		} catch {
+			return try await FileCache.default.load(for: FileCacheKey.activityTracks)
+		}
+	}
+
 	/// 解码 trackDataJSON 为轨迹分段（镜像编码端的 .secondsSince1970 策略）；
 	/// 解码失败返回空数组，由调用方做占位展示
 	static func decodeTrackDataJSON(_ json: String) -> [[TrackPoint]] {
@@ -233,6 +278,89 @@ enum ActivityService {
 	private static func isValidSpeed(_ speed: Double) -> Bool {
 		speed.isFinite && speed > 0
 	}
+
+	#if DEBUG
+
+	// MARK: - DEBUG Mock（热力图叠加验证）
+
+	/// 生成 100 条 mock 轨迹验证「越走越深」：
+	/// 50 条基本重合（逐点抖动 ~5m）、25 条完全一样、12 条完全一样、5 条完全一样，其余 8 条完全不同。
+	/// 全部围绕当前位置（无定位时用默认坐标）生成，便于相机居中后可见。
+	private static func generateMockHeatmapTracks() -> [CompletedTrackTrip] {
+		let center = LocationManager.shared.currentLocation?.coordinate
+			?? CLLocationCoordinate2D(latitude: 37.3861, longitude: -122.0839)
+
+		// 4 条不同方向的基准路线，分别重复 50 / 25 / 12 / 5 次
+		let route1 = mockRoute(from: center, seedHeading: 20)
+		let route2 = mockRoute(from: center, seedHeading: 110)
+		let route3 = mockRoute(from: center, seedHeading: 200)
+		let route4 = mockRoute(from: center, seedHeading: 290)
+
+		var segments: [[[CLLocation]]] = []
+		// 50 条基本重合（每个点抖动 ~5m，轨迹整体重叠）
+		segments += (0..<50).map { _ in [jittered(route1, meters: 5)] }
+		// 25 条完全一样
+		segments += (0..<25).map { _ in [route2.map(mockLocation)] }
+		// 12 条完全一样
+		segments += (0..<12).map { _ in [route3.map(mockLocation)] }
+		// 5 条完全一样
+		segments += (0..<5).map { _ in [route4.map(mockLocation)] }
+		// 8 条完全不同（随机方向）
+		segments += (0..<8).map { _ in
+			[mockRoute(from: center, seedHeading: Double.random(in: 0..<360)).map(mockLocation)]
+		}
+		return segments.enumerated().map { index, segs in
+			CompletedTrackTrip(activityId: "mock-\(index)", segments: segs)
+		}
+	}
+
+	/// 从 center 出发、直行+偶尔转弯的一条 mock 路线（约 40 点 / 2.4km）
+	private static func mockRoute(
+		from center: CLLocationCoordinate2D,
+		seedHeading: Double,
+		points: Int = 40
+	) -> [CLLocationCoordinate2D] {
+		var latitude = center.latitude
+		var longitude = center.longitude
+		var heading = seedHeading
+		var straightRemaining = Int.random(in: 6...12)
+		let stepMeters = 60.0
+		var coordinates: [CLLocationCoordinate2D] = [center]
+		for _ in 0..<points {
+			straightRemaining -= 1
+			if straightRemaining <= 0 {
+				heading += ([90.0, -90.0, 45.0, -45.0].randomElement() ?? 90) + .random(in: -6...6)
+				straightRemaining = Int.random(in: 6...12)
+			} else {
+				heading += .random(in: -1.5...1.5)
+			}
+			let radians = heading * .pi / 180
+			latitude += stepMeters * cos(radians) / 111_320
+			longitude += stepMeters * sin(radians) / (111_320 * cos(latitude * .pi / 180))
+			coordinates.append(CLLocationCoordinate2D(latitude: latitude, longitude: longitude))
+		}
+		return coordinates
+	}
+
+	/// 对一条路线逐点做 ±meters 的随机抖动，模拟「基本重合但每点略有不同」
+	private static func jittered(_ coordinates: [CLLocationCoordinate2D], meters: Double) -> [CLLocation] {
+		coordinates.map { coordinate in
+			let dLat = Double.random(in: -meters...meters) / 111_320
+			let dLon = Double.random(in: -meters...meters) / (111_320 * cos(coordinate.latitude * .pi / 180))
+			return mockLocation(
+				CLLocationCoordinate2D(
+					latitude: coordinate.latitude + dLat,
+					longitude: coordinate.longitude + dLon
+				)
+			)
+		}
+	}
+
+	private static func mockLocation(_ coordinate: CLLocationCoordinate2D) -> CLLocation {
+		CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
+	}
+
+	#endif
 }
 
 extension Notification.Name {
