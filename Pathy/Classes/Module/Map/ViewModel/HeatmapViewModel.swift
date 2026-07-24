@@ -88,8 +88,7 @@ final class HeatmapViewModel: ObservableObject {
     loadTask = Task { [weak self] in
       guard let self else { return }
       do {
-        let trips = [CompletedTrackTrip]()
-//        let trips = try await ActivityService.fetchAllCompletedTracks()
+        let trips = try await ActivityService.fetchAllCompletedTracks()
         if Task.isCancelled { return }
         self.trips = trips
         hasRecords = trips.contains { $0.segments.contains { $0.count >= 2 } }
