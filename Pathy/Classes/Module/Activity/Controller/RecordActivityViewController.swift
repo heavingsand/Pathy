@@ -17,7 +17,7 @@ final class RecordActivityViewController: BUDViewController {
 	// MARK: - Properties
 
 	/// 视图模型
-	private let viewModel = MapViewModel()
+	private let viewModel = RecordActivityViewModel()
 
 	/// 订阅存储
 	private var cancellables = Set<AnyCancellable>()

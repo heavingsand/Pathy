@@ -1,5 +1,5 @@
 //
-//  MapViewModel.swift
+//  RecordActivityViewModel.swift
 //  Pathy
 //
 //  Created by Pan on 2025/12/17.
@@ -11,7 +11,7 @@ import CoreLocation
 import Defaults
 
 /// 地图页面的ViewModel - 管理追踪状态、统计数据
-final class MapViewModel: ObservableObject {
+final class RecordActivityViewModel: ObservableObject {
     
     // MARK: - Published Properties
     
@@ -367,6 +367,9 @@ nonisolated extension Defaults.Keys {
 
     /// DEBUG：保存 Activity 时使用 mock 轨迹（轨迹/时长/距离全部 mock，无法实测真实轨迹时用）
     static let debugMockActivitySave = Key<Bool>("debugMockActivitySave", default: false)
+
+    /// DEBUG：Map 页热力图使用 mock 的 100 条轨迹（验证「越走越深」叠加效果）
+    static let debugMockHeatmapTracks = Key<Bool>("debugMockHeatmapTracks", default: false)
 }
 
 extension ActivityType {
