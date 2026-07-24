@@ -12,5 +12,6 @@ nonisolated enum ProfileItemType: Hashable, Sendable {
 	case copyUID
 	case debugActivityType
 	case debugMockActivitySave
+	case debugMockHeatmapTracks
 		// === DEBUG类型 ==
 }

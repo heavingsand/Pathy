@@ -161,8 +161,15 @@ extension ProfileItem {
 				type: .debugMockActivitySave,
 				image: .profilePrivacyPolicy,
 				title: "Mock 保存轨迹",
-				cornerRadii: .init(top: 0, bottom: 8),
+				cornerRadii: .init(top: 0, bottom: 0),
 				desc: Defaults[.debugMockActivitySave] ? "开" : "关"
+			),
+			ProfileItem.init(
+				type: .debugMockHeatmapTracks,
+				image: .profilePrivacyPolicy,
+				title: "Mock 热力轨迹(100条)",
+				cornerRadii: .init(top: 0, bottom: 8),
+				desc: Defaults[.debugMockHeatmapTracks] ? "开" : "关"
 			),
 		]
 	}
