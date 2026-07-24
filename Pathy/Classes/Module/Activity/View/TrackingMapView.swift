@@ -235,8 +235,12 @@ final class TrackingMapView: UIView {
   }
 
   private func addMarkerImages() {
-    // 起点：强调色圆点带半透明光环（自绘）
-    if let startImage = createStartMarkerImage(color: config.routeColor) {
+    // 起点：图标资源（与详情页/导出图一致），24×24 渲染
+    if let startAsset = UIImage(named: Self.startMarkerAssetName) {
+      let size = CGSize(width: 24, height: 24)
+      let startImage = UIGraphicsImageRenderer(size: size).image { _ in
+        startAsset.draw(in: CGRect(origin: .zero, size: size))
+      }
       try? mapView.mapboxMap.addImage(startImage, id: ImageID.startMarker)
     }
 
@@ -247,25 +251,6 @@ final class TrackingMapView: UIView {
         endAsset.draw(in: CGRect(origin: .zero, size: size))
       }
       try? mapView.mapboxMap.addImage(endImage, id: ImageID.endMarker)
-    }
-  }
-
-  /// 创建起点标记图片：28pt 半透明光环 + 18pt 实心圆核（设计稿规格）
-  private func createStartMarkerImage(color: UIColor, size: CGFloat = 28) -> UIImage? {
-    let coreSize = size * 18 / 28
-    let renderer = UIGraphicsImageRenderer(size: CGSize(width: size, height: size))
-    return renderer.image { context in
-      color.withAlphaComponent(0.25).setFill()
-      context.cgContext.fillEllipse(in: CGRect(x: 0, y: 0, width: size, height: size))
-
-      color.setFill()
-      context.cgContext.fillEllipse(
-        in: CGRect(
-          x: (size - coreSize) / 2,
-          y: (size - coreSize) / 2,
-          width: coreSize,
-          height: coreSize
-        ))
     }
   }
 
@@ -1236,6 +1221,8 @@ final class UserLocationAnnotationView: UIView {
     layer.addSublayer(pulseLayer)
 
     coreLayer.backgroundColor = locationColor.cgColor
+    coreLayer.borderColor = UIColor.white.cgColor
+    coreLayer.borderWidth = 2
     layer.addSublayer(coreLayer)
 
     NotificationCenter.default.addObserver(
