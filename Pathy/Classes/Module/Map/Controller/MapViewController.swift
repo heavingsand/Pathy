@@ -25,6 +25,8 @@ final class MapViewController: BUDViewController {
   private var hasAppliedTracksCamera = false
   /// 是否已应用过设备地区国家级过渡视野（无定位/轨迹锚点期间仅落一次）
   private var hasAppliedRegionFallbackCamera = false
+  /// 首次取景后轨迹数据发生过变更（activity 增删），下次进入页面时重新取景
+  private var needsTracksCameraRefreshOnAppear = false
   /// 上一次是否已授权（用于识别「设置里开启定位」的权限跃迁）
   private var wasAuthorized = false
   /// 当前气泡状态（nil = 隐藏），用于去重与选择显隐/切换动画
@@ -72,6 +74,12 @@ final class MapViewController: BUDViewController {
   override func viewWillAppear(_ animated: Bool) {
     super.viewWillAppear(animated)
     startLocationIfAuthorized()
+    // 离屏期间轨迹发生过增删：重新取景到最新的全部轨迹
+    if needsTracksCameraRefreshOnAppear {
+      needsTracksCameraRefreshOnAppear = false
+      hasAppliedTracksCamera = false
+      applyDefaultCamera(animated: true)
+    }
   }
 
   override func viewWillDisappear(_ animated: Bool) {
@@ -161,6 +169,10 @@ final class MapViewController: BUDViewController {
       .sink { [weak self] trips in
         guard let self else { return }
         mapView.setTrips(trips.map(\.segments))
+        // 首次取景完成后轨迹再变（activity 增删的静默刷新）：下次进入页面重新取景
+        if hasAppliedTracksCamera {
+          needsTracksCameraRefreshOnAppear = true
+        }
         applyDefaultCamera()
       }
       .store(in: &cancellables)
