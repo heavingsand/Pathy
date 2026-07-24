@@ -52,7 +52,7 @@
          </BuildableReference>
       </BuildableProductRunnable>
       <StoreKitConfigurationFileReference
-         identifier = "../../../Pathy/Classes/Module/Paywall/Resources/Pathy: Drive Route Tracker.storekit">
+         identifier = "../Pathy/Classes/Module/Paywall/Resources/Pathy: Drive Route Tracker.storekit">
       </StoreKitConfigurationFileReference>
    </LaunchAction>
    <ProfileAction
