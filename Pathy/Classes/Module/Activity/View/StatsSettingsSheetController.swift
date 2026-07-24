@@ -23,7 +23,7 @@ final class StatsSettingsSheetController: UIViewController {
 	private static let fallbackBottomInset: CGFloat = 8
 
 	private lazy var dimmingView = UIView().then {
-		$0.backgroundColor = UIColor.black.withAlphaComponent(0.2)
+		$0.backgroundColor = UIColor.black.withAlphaComponent(0.5)
 		$0.alpha = 0
 		let tap = UITapGestureRecognizer(target: self, action: #selector(handleBackgroundTap))
 		$0.addGestureRecognizer(tap)
