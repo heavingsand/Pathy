@@ -57,7 +57,7 @@ final class MainViewController: UITabBarController {
 			ovalIn: CGRect(x: 0, y: 0, width: 50, height: 50)
 		).cgPath
 		$0.bud.addAction { [weak self] _ in
-			self?.startAddRecordFlow()
+			self?.handleAddTapped()
 		}
 	}
 
@@ -150,6 +150,30 @@ final class MainViewController: UITabBarController {
 		tabBar.layer.shadowOffset = .zero
 	}
 
+	/// 达人包弹二选一菜单，商店包直接走原记录流程
+	private func handleAddTapped() {
+		if SubscriptionManager.isExpert {
+			presentExpertAddMenu()
+		} else {
+			startAddRecordFlow()
+		}
+	}
+
+	/// 达人包专属：真实记录 / 模拟行程生成 二选一
+	private func presentExpertAddMenu() {
+		let actionColor = UIColor(red: 0, green: 0.48, blue: 1, alpha: 1)
+		presentHomeMenu(actions: [
+			ActionSheetAction(title: "Record a Drive", textColor: actionColor) { [weak self] in
+				self?.startAddRecordFlow()
+			},
+			ActionSheetAction(title: "Generate Trip", textColor: actionColor) { [weak self] in
+				guard let self else { return }
+				Task { await self.view.window?.bud.router?.open(route: .generateActivity) }
+			},
+			ActionSheetAction(title: "Cancel", style: .cancel, textColor: UIColor(hexString: "#8F8F8F")),
+		])
+	}
+
 	/// 添加记录流程：付费墙 → 全屏 present 地图页（不切换选中 tab）
 	private func startAddRecordFlow() {
 		Task { [weak self] in
@@ -174,7 +198,7 @@ extension MainViewController: UITabBarControllerDelegate {
 			return true
 		}
 		// 添加 tab 无对应页面：不切换选中态，直接走添加流程
-		startAddRecordFlow()
+		handleAddTapped()
 		return false
 	}
 
