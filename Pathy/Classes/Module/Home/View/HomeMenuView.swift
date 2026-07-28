@@ -142,7 +142,7 @@ private final class ActionSheetController: UIViewController {
 	private let dimmingColor: UIColor
 	private var isDismissing = false
 
-	private static let animationDuration: TimeInterval = 0.25
+	private static let animationDuration: TimeInterval = 0.5
 	/// 无底部安全区设备（无 Home 指示条）的兜底下边距
 	private static let fallbackBottomInset: CGFloat = 8
 
@@ -203,7 +203,7 @@ private final class ActionSheetController: UIViewController {
 
 	override func viewDidAppear(_ animated: Bool) {
 		super.viewDidAppear(animated)
-		UIView.animate(withDuration: Self.animationDuration) {
+		UIView.spring(duration: Self.animationDuration) {
 			self.dimmingView.alpha = 1
 			self.sheetView.transform = .identity
 		}
@@ -217,7 +217,7 @@ private final class ActionSheetController: UIViewController {
 	private func dismissSheet(then handler: (() -> Void)?) {
 		guard !isDismissing else { return }
 		isDismissing = true
-		UIView.animate(withDuration: Self.animationDuration) {
+		UIView.spring(duration: Self.animationDuration) {
 			self.dimmingView.alpha = 0
 			self.sheetView.transform = CGAffineTransform(
 				translationX: 0,
