@@ -83,7 +83,7 @@ final class StatsSettingsSheetController: UIViewController {
 	@objc private func handleBackgroundTap() {
 		guard !isDismissing else { return }
 		isDismissing = true
-		UIView.animate(withDuration: Self.animationDuration) {
+		UIView.spring {
 			self.dimmingView.alpha = 0
 			self.sheetView.transform = CGAffineTransform(
 				translationX: 0,
