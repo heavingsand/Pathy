@@ -17,10 +17,23 @@ class AccentWheelPickerView: UIView {
 	/// 某列选中行变化（已停稳）
 	var onSelect: ((_ component: Int, _ row: Int) -> Void)?
 
-	/// 列数据，赋值后整体刷新
+	/// 列数据，赋值后整体刷新；已选行超出新列数时钳制
 	var columns: [[String]] = [] {
-		didSet { pickerView.reloadAllComponents() }
+		didSet {
+			if selectedRows.count != columns.count {
+				selectedRows = Array(repeating: 0, count: columns.count)
+			}
+			for (component, column) in columns.enumerated()
+			where selectedRows[component] >= column.count {
+				selectedRows[component] = max(0, column.count - 1)
+			}
+			pickerView.reloadAllComponents()
+		}
 	}
+
+	/// 自己维护选中行：picker 未上屏时 `selectRow` 不生效、`selectedRow` 不可信，
+	/// 渲染行样式（白字加粗）必须以此为准，上屏时再重放给系统
+	private var selectedRows: [Int] = []
 
 	static let rowHeight: CGFloat = 34
 	private static let totalHeight: CGFloat = 170
@@ -65,15 +78,26 @@ class AccentWheelPickerView: UIView {
 		CGSize(width: UIView.noIntrinsicMetric, height: Self.totalHeight)
 	}
 
+	/// 上屏时重放选中并刷新样式（未上屏期间的 selectRow 会被系统忽略）
+	override func didMoveToWindow() {
+		super.didMoveToWindow()
+		guard window != nil else { return }
+		for (component, row) in selectedRows.enumerated() where !columns[component].isEmpty {
+			pickerView.selectRow(row, inComponent: component, animated: false)
+		}
+		pickerView.reloadAllComponents()
+	}
+
 	// MARK: - Public
 
 	func selectRow(_ row: Int, inComponent component: Int, animated: Bool) {
+		selectedRows[component] = row
 		pickerView.selectRow(row, inComponent: component, animated: animated)
 		pickerView.reloadAllComponents()
 	}
 
 	func selectedRow(inComponent component: Int) -> Int {
-		pickerView.selectedRow(inComponent: component)
+		selectedRows.indices.contains(component) ? selectedRows[component] : 0
 	}
 
 	func reloadComponent(_ component: Int) {
@@ -121,13 +145,14 @@ extension AccentWheelPickerView: UIPickerViewDataSource, UIPickerViewDelegate {
 		let label = (view as? UILabel) ?? UILabel()
 		label.text = columns[component][row]
 		label.textAlignment = .center
-		let isSelected = row == pickerView.selectedRow(inComponent: component)
+		let isSelected = row == selectedRow(inComponent: component)
 		label.font = isSelected ? .bud.heavy(size: 16) : .bud.regular(size: 14)
 		label.textColor = isSelected ? .white : UIColor.black
 		return label
 	}
 
 	func pickerView(_ pickerView: UIPickerView, didSelectRow row: Int, inComponent component: Int) {
+		selectedRows[component] = row
 		// 停稳后刷新样式（选中行白字加粗）
 		pickerView.reloadAllComponents()
 		onSelect?(component, row)
@@ -265,7 +290,8 @@ final class DateWheelPickerView: AccentWheelPickerView {
 
 // MARK: - TimeWheelPickerView
 
-/// 时间滚轮（时 / 分 / AM-PM），选择结果不允许超过当前时间（超出自动回滚）
+/// 时间滚轮（时 / 分 / AM-PM），选择结果不允许超过当前时间：
+/// date 为今天时按当前时间截断各列（AM/PM、时、分逐级联动），超出兜底回滚
 final class TimeWheelPickerView: AccentWheelPickerView {
 
 	/// 钳制后的时间变化回调（保留原 date 的年月日）
@@ -275,6 +301,11 @@ final class TimeWheelPickerView: AccentWheelPickerView {
 
 	private let calendar = Calendar.current
 
+	/// 时列按时钟序 12,1,2...11 排列（12 是该段起点），截断才能按前缀进行
+	private static let hourTitles = ["12"] + (1...11).map(String.init)
+	private static let minuteTitles = (0...59).map { String(format: "%02d", $0) }
+	private static let meridiemTitles = ["AM", "PM"]
+
 	private enum Component: Int {
 		case hour = 0, minute, meridiem
 	}
@@ -283,12 +314,9 @@ final class TimeWheelPickerView: AccentWheelPickerView {
 
 	override init(frame: CGRect) {
 		super.init(frame: frame)
-		columns = [
-			(1...12).map(String.init),
-			(0...59).map { String(format: "%02d", $0) },
-			["AM", "PM"],
-		]
+		columns = [Self.hourTitles, Self.minuteTitles, Self.meridiemTitles]
 		onSelect = { [weak self] _, _ in self?.handleSelectionChange() }
+		setDate(Date(), animated: false)
 	}
 
 	required init?(coder: NSCoder) {
@@ -303,15 +331,61 @@ final class TimeWheelPickerView: AccentWheelPickerView {
 		let comps = calendar.dateComponents([.hour, .minute], from: date)
 		guard let hour24 = comps.hour, let minute = comps.minute else { return }
 		let hour12 = (hour24 + 11) % 12 + 1
-		selectRow(hour12 - 1, inComponent: Component.hour.rawValue, animated: animated)
-		selectRow(minute, inComponent: Component.minute.rawValue, animated: animated)
 		selectRow(hour24 >= 12 ? 1 : 0, inComponent: Component.meridiem.rawValue, animated: animated)
+		reloadTruncatedColumns()
+		selectRow(Self.hourIndex(of: hour12), inComponent: Component.hour.rawValue, animated: animated)
+		reloadTruncatedColumns()
+		selectRow(minute, inComponent: Component.minute.rawValue, animated: animated)
 	}
 
 	// MARK: - Private
 
+	private static func hour12(atIndex index: Int) -> Int {
+		index == 0 ? 12 : index
+	}
+
+	private static func hourIndex(of hour12: Int) -> Int {
+		hour12 == 12 ? 0 : hour12
+	}
+
+	/// date 为今天时按当前时间逐级截断三列：
+	/// AM/PM（上午隐藏 PM）→ 时（同段截到当前时）→ 分（同段同时截到当前分）
+	private func reloadTruncatedColumns() {
+		let now = Date()
+		let isToday = calendar.isDate(date, inSameDayAs: now)
+		let nowComps = calendar.dateComponents([.hour, .minute], from: now)
+		let nowHour24 = nowComps.hour ?? 23
+		let nowMinute = nowComps.minute ?? 59
+		let nowIsPM = nowHour24 >= 12
+		let nowHour12 = (nowHour24 + 11) % 12 + 1
+
+		let meridiemCount = (isToday && !nowIsPM) ? 1 : 2
+		updateColumn(.meridiem, count: meridiemCount, titles: Self.meridiemTitles)
+
+		let isPM = selectedRow(inComponent: Component.meridiem.rawValue) == 1
+		let sameMeridiem = isToday && isPM == nowIsPM
+		let hourCount = sameMeridiem ? Self.hourIndex(of: nowHour12) + 1 : 12
+		updateColumn(.hour, count: hourCount, titles: Self.hourTitles)
+
+		let hour12 = Self.hour12(atIndex: selectedRow(inComponent: Component.hour.rawValue))
+		let minuteCount = (sameMeridiem && hour12 == nowHour12) ? nowMinute + 1 : 60
+		updateColumn(.minute, count: minuteCount, titles: Self.minuteTitles)
+	}
+
+	/// 截断列到前 count 个，已选行超出时动画钳到最后一个合法值
+	private func updateColumn(_ component: Component, count: Int, titles: [String]) {
+		guard columns[component.rawValue].count != count else { return }
+		let selected = selectedRow(inComponent: component.rawValue)
+		columns[component.rawValue] = Array(titles.prefix(count))
+		reloadComponent(component.rawValue)
+		if selected >= count {
+			selectRow(count - 1, inComponent: component.rawValue, animated: true)
+		}
+	}
+
 	private func handleSelectionChange() {
-		let hour12 = selectedRow(inComponent: Component.hour.rawValue) + 1
+		reloadTruncatedColumns()
+		let hour12 = Self.hour12(atIndex: selectedRow(inComponent: Component.hour.rawValue))
 		let minute = selectedRow(inComponent: Component.minute.rawValue)
 		let isPM = selectedRow(inComponent: Component.meridiem.rawValue) == 1
 		let hour24 = hour12 % 12 + (isPM ? 12 : 0)
