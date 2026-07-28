@@ -208,7 +208,7 @@ final class ActivityDetailViewModel {
 			elevationRaw.map { ($0.0 * distanceFactor, $0.1 * elevationFactor) }
 		)
 		speedSamples = Self.chartSamples(
-			speedRaw.map { ($0.0 * distanceFactor, $0.1 * speedFactor) }
+			Self.smoothedForChart(speedRaw).map { ($0.0 * distanceFactor, $0.1 * speedFactor) }
 		)
 
 		formattedStartTime = activity.startTime.map {
@@ -344,6 +344,35 @@ final class ActivityDetailViewModel {
 		}
 
 		return speeds
+	}
+
+	/// 速度曲线展示用平滑：居中滑动平均（前缀和实现）。
+	/// 瞬时 GPS 速度只做坏点剔除（despikedSpeeds）不做平滑，逐点噪声在最多 500 个采样
+	/// 挤进 ~340pt 绘图区时呈现为锯齿，cubicBezier 在亚像素点距下无平滑效果；
+	/// 均值先于降采样也消除了隔点抽取的混叠。只影响曲线形态与按压气泡读数，
+	/// Top Speed / 速度分布 / 保存数据均用未平滑值。
+	/// - Note: 窗宽取降采样桶宽（每个绘图点 ≈ 桶内均值即可抗混叠），不能按总点数
+	///   比例取——长途轨迹上万点时窗口会宽达 ±3km，起步/刹车/红灯全被抹平；
+	///   边界处窗口对称收窄，否则 0km 处的起步低速会被后方巡航速度平均掉
+	private static func smoothedForChart(_ raw: [(Double, Double)]) -> [(Double, Double)] {
+		let count = raw.count
+		let bucketStride = max(1, count / 500)
+		let halfWindow = max(2, bucketStride)
+		guard count > halfWindow * 2 else { return raw }
+		var prefixSums: [Double] = [0]
+		prefixSums.reserveCapacity(count + 1)
+		var runningSum = 0.0
+		for point in raw {
+			runningSum += point.1
+			prefixSums.append(runningSum)
+		}
+		return raw.enumerated().map { index, point in
+			let edgeLimitedHalfWindow = min(halfWindow, index, count - 1 - index)
+			let lower = index - edgeLimitedHalfWindow
+			let upper = index + edgeLimitedHalfWindow
+			let sum = prefixSums[upper + 1] - prefixSums[lower]
+			return (point.0, sum / Double(upper - lower + 1))
+		}
 	}
 
 	/// 生成图表采样：x 去重保证严格递增（DGCharts 要求），并降采样至 maxCount 以内
