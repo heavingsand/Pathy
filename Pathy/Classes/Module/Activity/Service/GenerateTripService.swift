@@ -32,8 +32,11 @@ enum GenerateTripService {
 	/// 动力学内部积分步长。必须远小于采样间隔：显式欧拉在刹车包络上的
 	/// 过冲量与步长成正比，1s 步长会带着整秒的速度冲进停靠点（到站残速 5~7 m/s）
 	private static let integrationStep: TimeInterval = 0.25
-	/// TrackPoint 的 speed 必须为有限正数，存储下限
-	private static let minimumSpeed: Double = 0.5
+	/// TrackPoint 的 speed 必须为有限正数（create 校验 > 0，等于 0 会被丢点），存储下限
+	private static let minimumSpeed: Double = 0.1
+	/// 起步初速 / 到站与终点刹停残速的随机区间（m/s，0 ~ 约 6 km/h）：
+	/// 真实 GPS 首末点带随机低速残值，恒为同一个值反而假
+	private static let boundarySpeedRange = 0.0...1.7
 
 	// MARK: - 动力学参数
 
@@ -173,10 +176,10 @@ enum GenerateTripService {
 		// 上界：全程按最低巡航速度爬完 + 全部停留 + 余量，防数值意外死循环
 		let timeCap = total / minimumCruiseSpeed + stops.reduce(0) { $0 + $1.dwell } + 600
 
-		var samples: [Sample] = [Sample(time: 0, s: 0, v: 0)]
+		var v = Double.random(in: boundarySpeedRange)
+		var samples: [Sample] = [Sample(time: 0, s: 0, v: v)]
 		var time: TimeInterval = 0
 		var s: Double = 0
-		var v: Double = 0
 		var noise: Double = 0
 		var wander: Double = 0
 		var lastGridV: Double = 0
@@ -190,13 +193,14 @@ enum GenerateTripService {
 			if stopIndex < stops.count, s >= stops[stopIndex].s - 0.5 {
 				let stop = stops[stopIndex]
 				stopIndex += 1
-				// 到站时间 = 把窗口残速按减速度刹完的时间（保持物理减速率，不出现瞬时急刹）
+				// 到站时间 = 把窗口残速按减速度刹完的时间（保持物理减速率，不出现瞬时急刹）；
+				// 到站残速随机取低值（缓行压线），不恒为下限
 				time += max(v / deceleration, dt)
 				s = stop.s
-				v = 0
+				v = Double.random(in: boundarySpeedRange)
 				noise = 0
-				lastGridV = 0
-				samples.append(Sample(time: time, s: s, v: 0, isKeyframe: true))
+				lastGridV = v
+				samples.append(Sample(time: time, s: s, v: v, isKeyframe: true))
 				if stop.dwell > 0 {
 					time += stop.dwell
 				}
@@ -253,7 +257,12 @@ enum GenerateTripService {
 		if let last = samples.last, !(last.isKeyframe && last.s >= total - 0.5) {
 			let residual = max(total - last.s, 0)
 			let tailTime = max(residual / max(last.v, minimumSpeed), last.v / deceleration, dt)
-			samples.append(Sample(time: last.time + tailTime, s: total, v: 0, isKeyframe: true))
+			samples.append(Sample(
+				time: last.time + tailTime,
+				s: total,
+				v: Double.random(in: boundarySpeedRange),
+				isKeyframe: true
+			))
 		}
 		return samples
 	}
