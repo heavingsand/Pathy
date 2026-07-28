@@ -2,12 +2,15 @@
 
 达人包「Generate Trip」功能：用户在表单页选择起点、终点和出发时间，客户端生成一条走真实道路、带真实海拔的模拟行程，保存后跳转详情页。
 
-**设计原则：后端不参与业务计算，只做 Mapbox API 中转站。** 行程创建复用现有 `POST /activity/create`（零改动）；采样点生成、海拔（MapboxMaps SDK 本地取）、时间戳、速度、标题、缩略图全部在客户端完成。后端只需新增 **1 个代理接口**。
+**设计原则：后端不参与业务计算，只做 Mapbox API 中转站。** 行程创建复用现有 `POST /activity/create`（零改动）；采样点生成、海拔（MapboxMaps SDK 本地取）、时间戳、速度、标题、缩略图全部在客户端完成。后端只需新增 **2 个代理接口**：地点搜索、路线规划。
 
 ## 调用时序
 
 ```
 客户端表单（起点 / 终点 / 出发时间）
+  │
+  ├─ 0. GET /mapbox/search ────────────→ 后端 ──→ Mapbox Search Box API
+  │      ← 地点搜索结果（表单选起点 / 终点时调用）
   │
   ├─ 1. GET /mapbox/directions ────────→ 后端 ──→ Mapbox Directions API
   │      ← 路径 geometry + distance + duration
@@ -23,7 +26,71 @@
   └─ 5. 跳转详情页（现有路由）
 ```
 
-## 接口 1：路线规划中转
+## 接口 1：地点搜索中转
+
+```
+GET /mapbox/search
+```
+
+表单页选择起点 / 终点时的文本搜索。上游用 Mapbox **Search Box API** 的 forward 端点（单次文本检索，无需 session token），相比 Geocoding API 额外覆盖 POI 名称搜索（如 "Starbucks"、"Golden Gate Bridge"）。
+
+### 请求
+
+无 body，query 参数：
+
+| 参数 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `q` | string | 是 | 搜索文本，UTF-8，URL encode |
+| `proximity` | string | 否 | 偏好中心 `经度,纬度`（传用户当前位置，结果按距离加权），如 `-122.0839,37.3861` |
+| `limit` | int | 否 | 返回条数，默认 10，上限 10（Mapbox 上限） |
+
+### 后端行为
+
+转调 Mapbox Search Box API（参数原样透传，token 用服务端 token）：
+
+```
+GET https://api.mapbox.com/search/searchbox/v1/forward
+    ?q={q}&limit={limit}&proximity={proximity}
+    &access_token={SERVER_TOKEN}
+```
+
+取响应 `features[]`，每条映射三个字段透传（`properties.name` / `properties.full_address` / `properties.coordinates`）。
+
+```bash
+curl "https://api.mapbox.com/search/searchbox/v1/forward?q=Golden%20Gate%20Bridge&limit=5&access_token=$MAPBOX_TOKEN"
+```
+
+### 响应 200
+
+```json
+{
+  "data": {
+    "places": [
+      {
+        "name": "Golden Gate Bridge",
+        "address": "San Francisco, California 94129, United States",
+        "coordinate": [-122.4783, 37.8199]
+      }
+    ]
+  }
+}
+```
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `places` | array | 搜索结果，按 Mapbox 相关性排序；无结果时为空数组（仍是 200） |
+| `name` | string | 地点名（= `properties.name`） |
+| `address` | string | 完整地址（= `properties.full_address`，Mapbox 可能缺省，缺省时给 `""`） |
+| `coordinate` | [number, number] | `[经度, 纬度]`（= `properties.coordinates` 的 longitude/latitude），直接用于接口 2 的 `origin` / `destination` |
+
+### 错误
+
+| 场景 | HTTP status |
+|---|---|
+| `q` 缺失或为空 | 400 |
+| Mapbox 5xx / 超时 | 502 |
+
+## 接口 2：路线规划中转
 
 ```
 GET /mapbox/directions
@@ -112,7 +179,7 @@ if let elevation = mapboxMap.elevation(at: coordinate) {
 
 ## 客户端生成口径（后端无需实现，供联调对齐）
 
-- **基准速度**：`v = distance ÷ duration`（接口 1 返回值），仅内部计算用，用户不输入速度。
+- **基准速度**：`v = distance ÷ duration`（接口 2 返回值），仅内部计算用，用户不输入速度。
 - **采样密度**：与真实驾驶记录一致（真实录制 = driving 10m 距离过滤 + GPS 1Hz 封顶）。采样间距 = `max(10m, v × 1s)`，沿 geometry 按弧长等距插值。
 - **轨迹点结构**：与真实行程完全一致的 `[[TrackPoint]]` JSON 字符串（`trackDataJSON`），单段（无暂停）：
 
@@ -128,12 +195,12 @@ if let elevation = mapboxMap.elevation(at: coordinate) {
 
 ## 后端改动清单
 
-1. 新增 `GET /mapbox/directions`（Directions API 中转）。
-2. 配置服务端 Mapbox access token（服务端持有，不下发；现有客户端 pk token 不动）。
-3. `POST /activity/create` 及其余现有接口**零改动**。
-4. 限流建议：达人包与商店包同 bundle id，服务端无法区分，代理接口按 `uid` 限流（如 60 次/小时）防滥用。
+1. 新增 `GET /mapbox/search`（Search Box API 中转）。
+2. 新增 `GET /mapbox/directions`（Directions API 中转）。
+3. 配置服务端 Mapbox access token（服务端持有，不下发；现有客户端 pk token 不动）。
+4. `POST /activity/create` 及其余现有接口**零改动**。
+5. 限流建议：达人包与商店包同 bundle id，服务端无法区分，两个代理接口按 `uid` 限流（搜索接口用户逐字输入时调用较频繁，可放宽到如 600 次/小时，directions 60 次/小时）防滥用。
 
 ## 备注
 
-- `/mapbox/` 命名空间预留给后续表单页的地点搜索（Mapbox Geocoding / Search Box API 中转）。
 - 生成的行程走现有 create 落库后，列表 / 详情 / 回放 / 热力图 / Trends 全链路无需感知「模拟」属性，自然可用。
