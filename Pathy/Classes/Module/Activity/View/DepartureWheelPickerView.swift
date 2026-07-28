@@ -66,7 +66,10 @@ class AccentWheelPickerView: UIView {
 		addSubview(pickerView)
 		capsuleView.snp.makeConstraints { make in
 			make.centerY.equalToSuperview()
-			make.leading.trailing.equalToSuperview().inset(Self.capsuleInset)
+			// 999：本视图由 QuickLayout 按 frame 布局，展开瞬间有宽度为 0 的过渡帧，
+			// autoresizing 的 width==0 与左右 inset 24（隐含最小宽 48）冲突刷警告；
+			// 降为高优先级让系统在过渡帧静默让步，真实 frame 到位后无差别
+			make.leading.trailing.equalToSuperview().inset(Self.capsuleInset).priority(999)
 			make.height.equalTo(Self.rowHeight)
 		}
 		pickerView.snp.makeConstraints { make in
