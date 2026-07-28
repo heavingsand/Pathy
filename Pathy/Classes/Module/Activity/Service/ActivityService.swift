@@ -271,6 +271,13 @@ enum ActivityService {
 		let distance = endLocation.distance(from: startLocation)
 		guard distance.isFinite, distance > 0 else { return nil }
 
+		// 精度门槛：两点间距的最坏误差 ≈ 两误差圆半径之和（三角不等式）。
+		// 位移未显著超出该误差时，差分结果由定位噪声主导（如等灯时两个 ±20m 的
+		// fix 相距 40m → 假 144km/h），不产出速度，走 resolvedSpeed 的邻点降级链
+		let combinedAccuracy =
+			max(0, startLocation.horizontalAccuracy) + max(0, endLocation.horizontalAccuracy)
+		guard distance > combinedAccuracy else { return nil }
+
 		let speed = distance / duration
 		return isValidSpeed(speed) ? speed : nil
 	}
