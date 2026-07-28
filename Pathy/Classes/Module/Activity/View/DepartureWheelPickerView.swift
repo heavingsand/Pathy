@@ -31,7 +31,7 @@ class AccentWheelPickerView: UIView {
 		$0.layer.cornerRadius = 8
 	}
 
-	private lazy var pickerView = UIPickerView().then {
+	private lazy var pickerView = PlainSelectionPickerView().then {
 		$0.dataSource = self
 		$0.delegate = self
 	}
@@ -65,18 +65,6 @@ class AccentWheelPickerView: UIView {
 		CGSize(width: UIView.noIntrinsicMetric, height: Self.totalHeight)
 	}
 
-	override func layoutSubviews() {
-		super.layoutSubviews()
-		hideSystemSelectionBackground()
-	}
-
-	/// iOS 14+ 系统会给选中行加灰色圆角高亮，置透明让自定义胶囊生效
-	private func hideSystemSelectionBackground() {
-		for subview in pickerView.subviews where subview.bounds.height <= Self.rowHeight + 1 {
-			subview.backgroundColor = .clear
-		}
-	}
-
 	// MARK: - Public
 
 	func selectRow(_ row: Int, inComponent component: Int, animated: Bool) {
@@ -90,6 +78,21 @@ class AccentWheelPickerView: UIView {
 
 	func reloadComponent(_ component: Int) {
 		pickerView.reloadComponent(component)
+	}
+}
+
+// MARK: - PlainSelectionPickerView
+
+/// 去掉系统选中高亮的 UIPickerView：iOS 14+ 会给中间行加灰色圆角背景，
+/// 且该高亮视图懒创建、时机不定，只能在 picker 自己的每次布局后清理。
+/// 滚轮内容子视图本身是透明背景，整层清空是安全的。
+private final class PlainSelectionPickerView: UIPickerView {
+
+	override func layoutSubviews() {
+		super.layoutSubviews()
+		for subview in subviews {
+			subview.backgroundColor = .clear
+		}
 	}
 }
 
@@ -120,7 +123,7 @@ extension AccentWheelPickerView: UIPickerViewDataSource, UIPickerViewDelegate {
 		label.textAlignment = .center
 		let isSelected = row == pickerView.selectedRow(inComponent: component)
 		label.font = isSelected ? .bud.heavy(size: 16) : .bud.regular(size: 14)
-		label.textColor = isSelected ? .white : UIColor(hexString: "#B0B0B0")
+		label.textColor = isSelected ? .white : UIColor.black
 		return label
 	}
 
