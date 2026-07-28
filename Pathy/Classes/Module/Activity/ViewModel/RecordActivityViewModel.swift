@@ -63,9 +63,9 @@ final class RecordActivityViewModel: ObservableObject {
     
     // MARK: - Static Methods
     
-    /// 根据当前时间生成行程名称
-    static func generateTripName() -> String {
-        let hour = Calendar.current.component(.hour, from: Date())
+    /// 根据指定时间（默认当前）所在时段生成行程名称
+    static func generateTripName(for date: Date = Date()) -> String {
+        let hour = Calendar.current.component(.hour, from: date)
         
         switch hour {
         case 5...7:
