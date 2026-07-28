@@ -19,15 +19,19 @@ public struct ActionSheetAction {
 
 	public let title: String
 	public let style: Style
+	/// 非 nil 时覆盖 style 的默认文本颜色
+	public let textColor: UIColor?
 	public let handler: (() -> Void)?
 
 	public init(
 		title: String,
 		style: Style = .default,
+		textColor: UIColor? = nil,
 		handler: (() -> Void)? = nil
 	) {
 		self.title = title
 		self.style = style
+		self.textColor = textColor
 		self.handler = handler
 	}
 }
@@ -118,6 +122,9 @@ private final class ActionSheetView: UIView {
 			case .cancel:
 				$0.backgroundColor = .white
 				$0.setTitleColor(UIColor(hexString: "#007AFF"), for: .normal)
+			}
+			if let textColor = action.textColor {
+				$0.setTitleColor(textColor, for: .normal)
 			}
 		}
 	}
