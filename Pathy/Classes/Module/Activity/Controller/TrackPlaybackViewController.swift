@@ -309,10 +309,6 @@ final class TrackPlaybackViewController: BUDViewController {
 	}
 
 	private func makePlaybackViewport() -> TrackPlaybackMapView.PlaybackViewport? {
-		let startPoint = CGPoint(
-			x: view.bounds.midX,
-			y: controlBar.frame.minY - 120
-		)
 		let horizontalInset: CGFloat = 16
 		let contentTop = hudView.frame.maxY
 		let contentBottom = controlBar.frame.minY
@@ -330,13 +326,11 @@ final class TrackPlaybackViewController: BUDViewController {
 			view.bounds.height > 0,
 			contentFrame.width > 0,
 			contentFrame.height > 0,
-			contentFrame.contains(startPoint),
 			contentFrame.contains(focusPoint) else {
 			return nil
 		}
 		return TrackPlaybackMapView.PlaybackViewport(
 			size: view.bounds.size,
-			startPoint: startPoint,
 			focusPoint: focusPoint,
 			contentFrame: contentFrame
 		)

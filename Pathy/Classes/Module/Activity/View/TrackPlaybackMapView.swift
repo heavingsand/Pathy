@@ -17,7 +17,6 @@ import UIKit
 final class TrackPlaybackMapView: UIView {
 	struct PlaybackViewport: Equatable {
 		let size: CGSize
-		let startPoint: CGPoint
 		let focusPoint: CGPoint
 		let contentFrame: CGRect
 	}
@@ -69,16 +68,12 @@ final class TrackPlaybackMapView: UIView {
 	private static let introDuration: TimeInterval = 1.0
 	private static let endFocusDuration: TimeInterval = 1.2
 	private static let replayCameraDuration: TimeInterval = 0.6
-	/// 进场先在起点特写停顿的时长
+	/// 进场先在平视播放镜头停顿的时长
 	private static let holdDuration: TimeInterval = 1.0
-	/// 播放过程使用固定俯仰角，首次及结束镜头仍保持俯视视角
+	/// 播放过程使用固定俯仰角，进场从 0° 抬升到该角度
 	private static let playbackPitch: CGFloat = 70
-	/// 进场起点特写缩放（街道级），可调
-	private static let introZoom: CGFloat = 17.5
-	/// 播放镜头必须比起点特写至少远一级
-	private static let maximumPlaybackZoom = introZoom - 1
-	private static let minimumPlaybackZoom: CGFloat = 0
-	private static let cameraFitIterations = 14
+	/// 结束镜头计算失败时的最大缩放级别
+	private static let maximumPlaybackZoom: CGFloat = 16.5
 	private static let bearingScoreTolerance = 0.001
 
 	private enum SourceID {
@@ -126,11 +121,11 @@ final class TrackPlaybackMapView: UIView {
 	private var cameraPhase: CameraPhase = .idle
 	private var playbackBearing: CLLocationDirection = 0
 	private var raisedCamera: CameraOptions?
-	/// 进场起点特写：聚焦起点、街道级缩放、俯视展示周边道路与城市信息
+	/// 进场平视镜头：直接使用结束镜头（pitch = 0）
 	private var introStartCamera: CameraOptions?
 	/// 播放结束视角：俯视聚焦整条轨迹，水平取景宽度为屏幕的 2/3
 	private var endCamera: CameraOptions?
-	/// 进场特写停顿计时器
+	/// 进场平视镜头停顿计时器
 	private var introHoldTimer: Timer?
 	private var introCompletion: (() -> Void)?
 	private var introAnimationGeneration = 0
@@ -230,7 +225,7 @@ final class TrackPlaybackMapView: UIView {
 
 	// MARK: - Playback Setup
 
-	/// 准备回放：建立轨迹图层，并根据当前屏幕布局计算固定起点的播放相机。
+	/// 准备回放：建立轨迹图层，播放镜头直接复用结束镜头并只改变 pitch。
 	func preparePlayback(
 		segments: [[CLLocation]],
 		viewport: PlaybackViewport
@@ -287,8 +282,8 @@ final class TrackPlaybackMapView: UIView {
 		}
 	}
 
-	/// 进场：聚焦起点街道级特写先停顿 1s，再约 1s 缩小拉远到播放锁定取景（斜视 70°/1/2 屏宽），结束回调开始绘制。
-	/// 停顿与拉远期间锁死地图交互，拉远结束后恢复。
+	/// 进场：平视播放镜头停顿 1s，再用约 1s 仅将 pitch 抬到 70°，结束回调开始绘制。
+	/// 停顿与抬升期间锁死地图交互，抬升结束后恢复。
 	func playIntro(completion: @escaping () -> Void) {
 		guard raisedCamera != nil else {
 			completion()
@@ -537,33 +532,23 @@ final class TrackPlaybackMapView: UIView {
 
 	private func rebuildPlaybackCameras(for viewport: PlaybackViewport) {
 		let coordinates = trackSegments.flatMap { $0 }.map(\.coordinate)
-		guard let startCoordinate = trackSegments.first?.first?.coordinate, !coordinates.isEmpty else { return }
-		let playbackPadding = cameraPadding(for: viewport.startPoint, in: viewport.size)
-		let playbackZoom = calculatePlaybackZoom(
-			coordinates: coordinates,
-			startCoordinate: startCoordinate,
-			padding: playbackPadding,
-			viewport: viewport
-		)
-		raisedCamera = CameraOptions(
-			center: startCoordinate,
-			padding: playbackPadding,
-			zoom: playbackZoom,
-			bearing: playbackBearing,
-			pitch: Self.playbackPitch
-		)
+		guard !coordinates.isEmpty else {
+			endCamera = nil
+			introStartCamera = nil
+			raisedCamera = nil
+			return
+		}
 		endCamera = calculateEndCamera(coordinates: coordinates, viewport: viewport)
-		let introFocusPoint = projectedPoint(
-			for: startCoordinate,
-			camera: endCamera
-		) ?? viewport.focusPoint
-		introStartCamera = CameraOptions(
-			center: startCoordinate,
-			padding: cameraPadding(for: introFocusPoint, in: viewport.size),
-			zoom: Self.introZoom,
-			bearing: 0,
-			pitch: 0
-		)
+		guard let endCamera else {
+			introStartCamera = nil
+			raisedCamera = nil
+			return
+		}
+
+		introStartCamera = endCamera
+		var playbackCamera = endCamera
+		playbackCamera.pitch = Self.playbackPitch
+		raisedCamera = playbackCamera
 	}
 
 	private func calculateEndCamera(
@@ -612,53 +597,6 @@ final class TrackPlaybackMapView: UIView {
 			bottom: max(0, -verticalDifference),
 			right: max(0, -horizontalDifference)
 		)
-	}
-
-	private func projectedPoint(
-		for coordinate: CLLocationCoordinate2D,
-		camera: CameraOptions?
-	) -> CGPoint? {
-		guard let camera else { return nil }
-		let currentCamera = CameraOptions(cameraState: mapView.mapboxMap.cameraState)
-		mapView.mapboxMap.setCamera(to: camera)
-		let point = mapView.mapboxMap.point(for: coordinate)
-		mapView.mapboxMap.setCamera(to: currentCamera)
-		guard point.x.isFinite, point.y.isFinite else { return nil }
-		return point
-	}
-
-	private func calculatePlaybackZoom(
-		coordinates: [CLLocationCoordinate2D],
-		startCoordinate: CLLocationCoordinate2D,
-		padding: UIEdgeInsets,
-		viewport: PlaybackViewport
-	) -> CGFloat {
-		var minimumZoom = Self.minimumPlaybackZoom
-		var maximumZoom = Self.maximumPlaybackZoom
-		let markerInset = Self.markerSize / 2
-		let visibleFrame = viewport.contentFrame.insetBy(dx: markerInset, dy: markerInset)
-
-		for _ in 0..<Self.cameraFitIterations {
-			let candidateZoom = (minimumZoom + maximumZoom) / 2
-			let candidate = CameraOptions(
-				center: startCoordinate,
-				padding: padding,
-				zoom: candidateZoom,
-				bearing: playbackBearing,
-				pitch: Self.playbackPitch
-			)
-			mapView.mapboxMap.setCamera(to: candidate)
-			let fitsViewport = coordinates.allSatisfy { coordinate in
-				let point = mapView.mapboxMap.point(for: coordinate)
-				return point.x >= 0 && point.y >= 0 && visibleFrame.contains(point)
-			}
-			if fitsViewport {
-				minimumZoom = candidateZoom
-			} else {
-				maximumZoom = candidateZoom
-			}
-		}
-		return minimumZoom
 	}
 
 	private func calculatePlaybackBearing() -> CLLocationDirection {
