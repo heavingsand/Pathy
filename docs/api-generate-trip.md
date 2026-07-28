@@ -2,7 +2,7 @@
 
 达人包「Generate Trip」功能：用户在表单页选择起点、终点和出发时间，客户端生成一条走真实道路、带真实海拔的模拟行程，保存后跳转详情页。
 
-**设计原则：后端不参与业务计算，只做 Mapbox API 中转站。** 行程创建复用现有 `POST /activity/create`（零改动）；采样点生成、时间戳、速度、标题、缩略图全部在客户端完成。后端只需新增 **2 个代理接口**。
+**设计原则：后端不参与业务计算，只做 Mapbox API 中转站。** 行程创建复用现有 `POST /activity/create`（零改动）；采样点生成、海拔（MapboxMaps SDK 本地取）、时间戳、速度、标题、缩略图全部在客户端完成。后端只需新增 **1 个代理接口**。
 
 ## 调用时序
 
@@ -12,17 +12,15 @@
   ├─ 1. GET /mapbox/directions ────────→ 后端 ──→ Mapbox Directions API
   │      ← 路径 geometry + distance + duration
   │
-  ├─ 2. 客户端沿 geometry 重采样出采样点序列
+  ├─ 2. 客户端沿 geometry 重采样出采样点序列，
+  │      逐点用 MapboxMaps SDK `mapboxMap.elevation(at:)` 取海拔（无后端参与）
   │
-  ├─ 3. GET /mapbox/terrain-tile/{z}/{x}/{y}（若干张）──→ 后端 ──→ Mapbox Terrain-DEM
-  │      ← 高程瓦片 PNG，客户端本地解码出各采样点海拔
+  ├─ 3. 客户端组装 trackDataJSON，离屏地图快照传 S3 得 trackImageURL
   │
-  ├─ 4. 客户端组装 trackDataJSON，离屏地图快照传 S3 得 trackImageURL
-  │
-  ├─ 5. POST /activity/create（现有接口，原样）
+  ├─ 4. POST /activity/create（现有接口，原样）
   │      ← activityId
   │
-  └─ 6. 跳转详情页（现有路由）
+  └─ 5. 跳转详情页（现有路由）
 ```
 
 ## 接口 1：路线规划中转
@@ -91,57 +89,26 @@ curl "https://api.mapbox.com/directions/v5/mapbox/driving/-122.0839,37.3861;-122
 
 错误必须用非 2xx status 表达（客户端网络层只认 HTTP status，忽略 body 里的 code/msg）。
 
-## 接口 2：高程瓦片透传
+## 海拔：客户端本地获取，无后端接口
 
-```
-GET /mapbox/terrain-tile/{z}/{x}/{y}
-```
+海拔不走后端。客户端已集成 MapboxMaps SDK（Info.plist 内置 pk token），在离屏 `MapView` 上挂 Terrain-DEM 地形源后，用 `mapboxMap.elevation(at:)` 逐采样点取真实地形高程：
 
-后端**零计算**，原样透传瓦片字节；海拔解码在客户端完成，因此没有点数上限，任意长度的行程都能取全海拔。
+```swift
+// style 加载完成后挂载地形源
+var demSource = RasterDemSource(id: "mapbox-dem")
+demSource.url = "mapbox://mapbox.mapbox-terrain-dem-v1"
+demSource.tileSize = 514
+demSource.maxzoom = 14
+try mapboxMap.addSource(demSource)
+try mapboxMap.setTerrain(Terrain(sourceId: demSource.id))
 
-### 请求
-
-无 body，路径参数：
-
-| 参数 | 类型 | 说明 |
-|---|---|---|
-| `z` | int | 瓦片缩放级别，客户端固定传 14（Terrain-DEM 最高精度层级） |
-| `x` / `y` | int | Slippy Map 瓦片坐标，客户端由经纬度算出 |
-
-客户端瓦片坐标换算（后端无需关心，仅备查）：
-
-```
-x = floor((lon + 180) / 360 × 2^z)
-y = floor((1 − ln(tan(latRad) + sec(latRad)) / π) / 2 × 2^z)
+// 高程瓦片加载完成后逐点查询
+if let elevation = mapboxMap.elevation(at: coordinate) {
+    // 地面海拔（米）
+}
 ```
 
-### 后端行为
-
-```
-GET https://api.mapbox.com/v4/mapbox.mapbox-terrain-dem-v1/{z}/{x}/{y}.pngraw
-    ?access_token={SERVER_TOKEN}
-```
-
-响应字节原样返回。**强烈建议按 `z/x/y` 做服务端缓存**（地形数据几乎不变，可长期缓存；同一条路线的采样点会大量命中相同瓦片）。
-
-```bash
-curl -o tile.png "https://api.mapbox.com/v4/mapbox.mapbox-terrain-dem-v1/14/2621/6333.pngraw?access_token=$MAPBOX_TOKEN"
-```
-
-### 响应 200
-
-**二进制 PNG**（512×512 Terrain-DEM 瓦片），`Content-Type: image/png`，建议带 `Cache-Control: max-age=86400`。
-
-> 注意：这是唯一**不走** `{"data": ...}` JSON 包装的接口，返回原始二进制。
-
-客户端解码方式（备查）：读像素 RGB，`height = -10000 + (R × 256² + G × 256 + B) × 0.1`，单位米。
-
-### 错误
-
-| 场景 | HTTP status |
-|---|---|
-| Mapbox 404（海洋等无数据区域） | 透传 404，客户端该区域海拔按 0 处理 |
-| Mapbox 5xx / 超时 | 502 |
+注意（客户端实现细节，后端无需关心）：`elevation(at:)` 返回 `nil` 表示该位置的高程瓦片尚未加载或不在当前相机可视范围内——需要先把相机 fit 到整条路径、等待瓦片加载完成再批量取值；长路线可分段移动相机取值，取不到的点海拔填 0 兜底。
 
 ## 客户端生成口径（后端无需实现，供联调对齐）
 
@@ -154,7 +121,7 @@ curl -o tile.png "https://api.mapbox.com/v4/mapbox.mapbox-terrain-dem-v1/14/2621
      "speed": 13.9, "altitude": 30.5, "horizontalAccuracy": 5, "verticalAccuracy": 5}]]
   ```
 
-  每点 `speed = v`（恒为有限正数）；`altitude` 由接口 2 瓦片解码；`timestamp` 为 unix 秒，首点 = startTime、末点 = startTime + duration、按序均匀分布（严格递增）。
+  每点 `speed = v`（恒为有限正数）；`altitude` 由客户端 MapboxMaps SDK `elevation(at:)` 本地取值（见上节）；`timestamp` 为 unix 秒，首点 = startTime、末点 = startTime + duration、按序均匀分布（严格递增）。
 - **出发时间**：Custom = 用户所选（表单校验 `所选时间 + duration ≤ 当前`）；Now = 行程视为「刚结束」，`startTime = 提交时刻 − duration`——两种情况下结束时间都不晚于当前，**现有 `/activity/create` 的时间校验无需任何放宽**。
 - **标题**：复用现有「按时段自动生成标题」逻辑（Early morning / Morning / Midday / Afternoon / Evening / Night / Late night / Midnight drive），以 startTime 在用户时区的小时为准。
 - **缩略图**：客户端离屏地图快照 → S3 直传 → `trackImageURL`，与真实记录一致。
@@ -162,10 +129,9 @@ curl -o tile.png "https://api.mapbox.com/v4/mapbox.mapbox-terrain-dem-v1/14/2621
 ## 后端改动清单
 
 1. 新增 `GET /mapbox/directions`（Directions API 中转）。
-2. 新增 `GET /mapbox/terrain-tile/{z}/{x}/{y}`（Terrain-DEM 瓦片透传 + 缓存）。
-3. 配置服务端 Mapbox access token（服务端持有，不下发；现有客户端 pk token 不动）。
-4. `POST /activity/create` 及其余现有接口**零改动**。
-5. 限流建议：达人包与商店包同 bundle id，服务端无法区分，两个代理接口按 `uid` 限流（如 60 次/小时）防滥用。
+2. 配置服务端 Mapbox access token（服务端持有，不下发；现有客户端 pk token 不动）。
+3. `POST /activity/create` 及其余现有接口**零改动**。
+4. 限流建议：达人包与商店包同 bundle id，服务端无法区分，代理接口按 `uid` 限流（如 60 次/小时）防滥用。
 
 ## 备注
 
