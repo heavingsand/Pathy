@@ -90,9 +90,22 @@ enum ActivityService {
 		)
 	}
 
-	/// 按 activityId 拉取单条活动详情（含完整轨迹 trackDataJSON），仅能读取自己的活动
+	/// 按 activityId 拉取单条活动详情（含完整轨迹 trackDataJSON），仅能读取自己的活动；
+	/// 成功写入 FileCache，网络失败降级读缓存，缓存也没有才抛错
 	static func fetchActivity(activityId: String) async throws -> ActivityDetail {
-		try await ActivityAPI.detail(activityId: activityId).perform()
+		do {
+			let detail: ActivityDetail = try await ActivityAPI.detail(activityId: activityId)
+				.perform()
+			await FileCache.default.save(
+				data: detail,
+				for: FileCacheKey.activityDetail(activityId: activityId)
+			)
+			return detail
+		} catch {
+			return try await FileCache.default.load(
+				for: FileCacheKey.activityDetail(activityId: activityId)
+			)
+		}
 	}
 
 	/// 按天拉取活动列表：成功写入 FileCache；网络失败降级读缓存，缓存也没有才抛错

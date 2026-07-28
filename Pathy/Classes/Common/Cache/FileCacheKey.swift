@@ -22,6 +22,9 @@ nonisolated enum FileCacheKey: RawRepresentable {
     /// 某日期范围的活动趋势（关联值为范围两端用户时区 0 点 unix 秒）
     case activityTrends(startDate: Int, endDate: Int)
 
+    /// 单条活动详情（关联值为 activityId）
+    case activityDetail(activityId: String)
+
     /// 当前用户全部有效轨迹（Map 页个人热力）
     case activityTracks
 
@@ -34,6 +37,8 @@ nonisolated enum FileCacheKey: RawRepresentable {
             return Self.fileName("activity/list-\(timestamp)")
         case .activityTrends(let startDate, let endDate):
             return Self.fileName("activity/trends-\(startDate)-\(endDate)")
+        case .activityDetail(let activityId):
+            return Self.fileName("activity/detail-\(activityId)")
         case .activityTracks:
             return Self.fileName("activity/tracks")
         case .userInfo:
