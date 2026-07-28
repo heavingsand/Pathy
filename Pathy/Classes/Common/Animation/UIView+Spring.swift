@@ -16,7 +16,7 @@ extension UIView {
 	///   - animations: 动画闭包
 	///   - completion: 动画结束回调
 	static func spring(
-		duration: TimeInterval = 0.5,
+		duration: TimeInterval = 0.35,
 		bounce: CGFloat = 0,
 		animations: @escaping () -> Void,
 		completion: ((Bool) -> Void)? = nil
