@@ -6,12 +6,10 @@
 //
 
 import Combine
-import CoreLocation
 import SnapKit
 import UIKit
 
-/// Map 一级 Tab 页面：全屏浅色地图 + 个人热力轨迹叠加，常驻用户位置点（含 heading），
-/// 按定位权限/记录有无处理默认视野与空状态。
+/// Map 一级 Tab 页面：全屏浅色地图 + 个人热力轨迹叠加。
 final class MapViewController: BUDViewController {
 
   // MARK: - Properties
@@ -19,16 +17,12 @@ final class MapViewController: BUDViewController {
   private let viewModel = HeatmapViewModel()
   private var cancellables = Set<AnyCancellable>()
 
-  /// 是否已应用过默认视野（避免每次位置更新都重置相机）
-  private var hasAppliedInitialCamera = false
   /// 是否已按全部轨迹取景（数据到达后仅取景一次）
   private var hasAppliedTracksCamera = false
-  /// 是否已应用过设备地区国家级过渡视野（无定位/轨迹锚点期间仅落一次）
-  private var hasAppliedRegionFallbackCamera = false
-  /// 首次取景后轨迹数据发生过变更（activity 增删），下次进入页面时重新取景
-  private var needsTracksCameraRefreshOnAppear = false
-  /// 上一次是否已授权（用于识别「设置里开启定位」的权限跃迁）
-  private var wasAuthorized = false
+  /// 离屏期间轨迹发生变化，进入页面并完成布局后再刷新镜头。
+  private var needsTracksCameraRefresh = false
+  /// 仅在页面已显示时执行镜头动画，避免离屏动画不生效。
+  private var isMapVisible = false
   /// 当前气泡状态（nil = 隐藏），用于去重与选择显隐/切换动画
   private var bubbleState: MapStatusBubbleView.State?
   /// 加载结束后镜头变化的动画时长（慢速过渡）
@@ -42,7 +36,7 @@ final class MapViewController: BUDViewController {
     $0.onTap = { [weak self] in self?.viewModel.retry() }
   }
 
-  /// 回到当前位置按钮（胶囊：准星图标 + Recenter；仅已授权可见）
+  /// 重新取景全部轨迹按钮（胶囊：准星图标 + Recenter）
   private lazy var recenterButton: UIButton = {
     var config = UIButton.Configuration.plain()
     config.image = Self.resizedIcon(named: "home-map-focus", size: 15)
@@ -73,20 +67,19 @@ final class MapViewController: BUDViewController {
     commonInit()
   }
 
-  override func viewWillAppear(_ animated: Bool) {
-    super.viewWillAppear(animated)
-    startLocationIfAuthorized()
-    // 离屏期间轨迹发生过增删：重新取景到最新的全部轨迹
-    if needsTracksCameraRefreshOnAppear {
-      needsTracksCameraRefreshOnAppear = false
-      hasAppliedTracksCamera = false
-      applyDefaultCamera(animated: true)
+  override func viewDidAppear(_ animated: Bool) {
+    super.viewDidAppear(animated)
+    isMapVisible = true
+    if needsTracksCameraRefresh {
+      requestTracksCameraUpdate()
+    } else {
+      fitAllTripsIfNeeded()
     }
   }
 
   override func viewWillDisappear(_ animated: Bool) {
     super.viewWillDisappear(animated)
-    LocationManager.shared.stopUpdatingCurrentLocation()
+    isMapVisible = false
   }
 
   // MARK: - Setup
@@ -126,44 +119,13 @@ final class MapViewController: BUDViewController {
     mapView.onMapLoaded = { [weak self] in
       guard let self else { return }
       mapView.setTrips(viewModel.trips.map(\.segments))
-      applyDefaultCamera()
+      fitAllTripsIfNeeded()
     }
-    bindLocation()
     bindViewModel()
-    observeForeground()
     viewModel.load()
   }
 
   // MARK: - Bindings
-
-  private func bindLocation() {
-    let manager = LocationManager.shared
-
-    manager.$authorizationStatus
-      .receive(on: DispatchQueue.main)
-      .sink { [weak self] status in
-        self?.handleAuthorizationChange(status)
-      }
-      .store(in: &cancellables)
-
-    manager.$currentLocation
-      .receive(on: DispatchQueue.main)
-      .sink { [weak self] location in
-        guard let self, let location else { return }
-        guard LocationManager.shared.authorizationStatus.isAuthorized else { return }
-        mapView.updateUserLocation(location.coordinate)
-        applyDefaultCamera()
-      }
-      .store(in: &cancellables)
-
-    manager.$currentHeading
-      .receive(on: DispatchQueue.main)
-      .sink { [weak self] heading in
-        guard let self, let heading else { return }
-        mapView.updateUserHeading(heading)
-      }
-      .store(in: &cancellables)
-  }
 
   private func bindViewModel() {
     viewModel.$trips
@@ -171,11 +133,11 @@ final class MapViewController: BUDViewController {
       .sink { [weak self] trips in
         guard let self else { return }
         mapView.setTrips(trips.map(\.segments))
-        // 首次取景完成后轨迹再变（activity 增删的静默刷新）：下次进入页面重新取景
+        // 页面可见时立即取景；离屏期间只记录刷新，进入页面完成布局后再执行。
         if hasAppliedTracksCamera {
-          needsTracksCameraRefreshOnAppear = true
+          requestTracksCameraUpdate()
         }
-        applyDefaultCamera()
+        fitAllTripsIfNeeded()
       }
       .store(in: &cancellables)
 
@@ -187,7 +149,7 @@ final class MapViewController: BUDViewController {
         applyStatus(loadState)
         // fetch 先赋 trips 再切 loadState，$trips 触发时还在 loading，
         // 取景全部轨迹的时机由 loadState 变化兜底驱动
-        applyDefaultCamera()
+        fitAllTripsIfNeeded()
       }
       .store(in: &cancellables)
   }
@@ -252,99 +214,35 @@ final class MapViewController: BUDViewController {
     }
   }
 
-  private func observeForeground() {
-    NotificationCenter.default.addObserver(
-      self,
-      selector: #selector(handleDidBecomeActive),
-      name: UIApplication.didBecomeActiveNotification,
-      object: nil
-    )
-  }
-
-  // MARK: - Permission
-
-  private func startLocationIfAuthorized() {
-    // 无权限不弹权限（权限收敛在「+」记录流程）
-    guard LocationManager.shared.authorizationStatus.isAuthorized else { return }
-    LocationManager.shared.startUpdatingCurrentLocation()
-  }
-
-  /// 仅处理 UI 与相机，不在此调用 LocationManager 的启停：
-  /// startUpdatingCurrentLocation 内部会重设 authorizationStatus，@Published 再次触发本 sink，
-  /// 若在此启动定位会形成无限递归（日志刷屏 Started updating current location）。定位启停放在生命周期里。
-  private func handleAuthorizationChange(_ status: LocationAuthorizationStatus) {
-    let isAuthorized = status.isAuthorized
-    mapView.setUserLocationVisible(isAuthorized)
-    // Recenter 按钮无权限时也显示：点击仍可取景全部轨迹（无轨迹且无定位则无操作）
-
-    // 权限从无到有（如设置里开启后回前台）：按有权限口径重定位相机
-    if isAuthorized, !wasAuthorized {
-      hasAppliedInitialCamera = false
-      applyDefaultCamera(animated: true)
-    }
-    wasAuthorized = isAuthorized
-  }
-
-  @objc private func handleDidBecomeActive() {
-    guard view.window != nil else { return }
-    // 回前台重查权限（3c）：授权变化由 CLLocationManager 驱动 $authorizationStatus 更新 UI/相机；
-    // 这里负责在有权限时（重新）开启定位
-    startLocationIfAuthorized()
-  }
-
   // MARK: - Camera
 
-  /// 应用默认视野：
-  /// - 轨迹数据就绪且有轨迹 → 取景全部轨迹（水平跨度 ≤ 屏宽-60，安全区内居中），仅一次；
-  /// - 数据未就绪 → 街道级视野居中当前位置（无权限时居中最近 trip 终点），仅一次
-  private func applyDefaultCamera(animated: Bool = false) {
-    guard mapView.isMapLoaded else { return }
+  /// 轨迹数据就绪后取景全部轨迹，仅自动执行一次。
+  private func fitAllTripsIfNeeded() {
+    guard !hasAppliedTracksCamera else { return }
+    requestTracksCameraUpdate()
+  }
 
-    // 数据到达且有轨迹：取景全部轨迹（已有初始视野时动画过渡，否则直接落位）；
-    // 无定位权限时以最近一条 trip 终点为中心（2a 口径）
-    if viewModel.loadState == .loaded, viewModel.hasRecords {
-      guard !hasAppliedTracksCamera else { return }
-      hasAppliedTracksCamera = true
-      mapView.fitAllTrips(
-        fallbackCenter: viewModel.recentTripEndpoint,
-        animated: true,
-        duration: Self.loadedCameraDuration
-      )
+  private func requestTracksCameraUpdate() {
+    guard mapView.isMapLoaded, viewModel.loadState == .loaded else { return }
+    guard viewModel.hasRecords else {
+      needsTracksCameraRefresh = false
       return
     }
-    guard !hasAppliedTracksCamera, !hasAppliedInitialCamera else { return }
-
-    if LocationManager.shared.authorizationStatus.isAuthorized,
-      let coordinate = LocationManager.shared.currentLocation?.coordinate {
-      // 已授权且有定位：街道级居中当前位置
-      mapView.center(on: coordinate, zoom: HeatmapMapView.streetZoom, animated: animated)
-      hasAppliedInitialCamera = true
-    } else if let endpoint = viewModel.recentTripEndpoint {
-      // 无权限但有记录：街道级居中最近一条 trip 终点
-      mapView.center(on: endpoint, zoom: HeatmapMapView.streetZoom, animated: false)
-      hasAppliedInitialCamera = true
-    } else if !hasAppliedRegionFallbackCamera, viewModel.loadState != .loading {
-      // 仅在加载结束（成功但空数据 / 失败）且无任何定位/轨迹锚点时，
-      // 才落设备地区国家级兜底视野；加载中保持初始相机不动。
-      // 不标记 hasAppliedInitialCamera，定位/轨迹就绪后仍会接管
-      hasAppliedRegionFallbackCamera = true
-      mapView.centerOnDeviceRegion(animated: true, duration: Self.loadedCameraDuration)
+    guard isMapVisible else {
+      needsTracksCameraRefresh = true
+      return
     }
+
+    needsTracksCameraRefresh = false
+    hasAppliedTracksCamera = true
+    mapView.fitAllTrips(animated: true, duration: Self.loadedCameraDuration)
   }
 
   // MARK: - Actions
 
-  /// 复位回默认视野：有轨迹 → 全轨迹取景；无轨迹有定位 → 当前位置；
-  /// 无定位且无轨迹 → 设备地区（Locale.current.region）对应国家级视野
+  /// 复位到全部轨迹视野；无有效轨迹时保持当前镜头。
   @objc private func handleRecenter() {
-    if viewModel.hasRecords {
-      // 取景全部轨迹：用户位置（无权限时最近 trip 终点）居中，bearing/pitch 回正
-      mapView.fitAllTrips(fallbackCenter: viewModel.recentTripEndpoint, animated: true)
-    } else if let coordinate = LocationManager.shared.currentLocation?.coordinate {
-      mapView.center(on: coordinate, animated: true)
-    } else {
-      mapView.centerOnDeviceRegion(animated: true)
-    }
+    mapView.fitAllTrips(animated: true)
   }
 
   // MARK: - Helpers

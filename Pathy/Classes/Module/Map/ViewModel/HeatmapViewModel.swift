@@ -6,7 +6,6 @@
 //
 
 import Combine
-import CoreLocation
 import Foundation
 
 /// Map 页个人热力数据源：拉取用户全部有效轨迹，供地图叠加渲染、相机口径与空状态判定。
@@ -30,16 +29,6 @@ final class HeatmapViewModel: ObservableObject {
   @Published private(set) var hasRecords = false
   /// 加载态：初次/重试拉取驱动气泡；后台增量刷新不改此状态
   @Published private(set) var loadState: LoadState = .loading
-
-  /// 最近一条 trip 的终点（无定位权限时的相机居中口径）
-  var recentTripEndpoint: CLLocationCoordinate2D? {
-    for segment in trips.first?.segments.reversed() ?? [] {
-      if let last = segment.last {
-        return last.coordinate
-      }
-    }
-    return nil
-  }
 
   // MARK: - Private
 
