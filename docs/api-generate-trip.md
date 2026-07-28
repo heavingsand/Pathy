@@ -109,20 +109,21 @@ GET /mapbox/directions
 
 ### 后端行为
 
-转调 Mapbox Directions API v5（access token 用服务端 secret token，不下发客户端）：
+转调 Mapbox Directions API v5 **driving-traffic** profile（结合实时路况与历史交通；access token 用服务端 secret token，不下发客户端）：
 
 ```
-GET https://api.mapbox.com/directions/v5/mapbox/driving/{origin};{destination}
-    ?alternatives=false&geometries=geojson&overview=full&steps=false
+GET https://api.mapbox.com/directions/v5/mapbox/driving-traffic/{origin};{destination}
+    ?alternatives=false&geometries=geojson&overview=full&steps=true&depart_at=now
+    &annotations=distance,duration,speed,congestion
     &access_token={SERVER_TOKEN}
 ```
 
-取响应中 `routes[0]` 的 `distance` / `duration` / `geometry` 三个字段透传。
+从 `routes[0]` 映射以下字段透传（两点路线只有 1 个 leg）。
 
 验证参数用的 curl（token 换成任意有效 token 可直接跑通）：
 
 ```bash
-curl "https://api.mapbox.com/directions/v5/mapbox/driving/-122.0839,37.3861;-122.03,37.33?alternatives=false&geometries=geojson&overview=full&steps=false&access_token=$MAPBOX_TOKEN"
+curl "https://api.mapbox.com/directions/v5/mapbox/driving-traffic/-122.0839,37.3861;-122.03,37.33?alternatives=false&geometries=geojson&overview=full&steps=true&depart_at=now&annotations=distance,duration,speed,congestion&access_token=$MAPBOX_TOKEN"
 ```
 
 ### 响应 200
@@ -132,19 +133,32 @@ curl "https://api.mapbox.com/directions/v5/mapbox/driving/-122.0839,37.3861;-122
   "data": {
     "distance": 12345.6,
     "duration": 890.1,
+    "durationTypical": 820.3,
     "geometry": {
       "type": "LineString",
       "coordinates": [[-122.0839, 37.3861], [-122.0835, 37.3868]]
-    }
+    },
+    "annotation": {
+      "distance": [12.1, 9.8],
+      "duration": [1.4, 1.1],
+      "speed": [8.6, 8.9],
+      "congestion": ["low", "moderate"]
+    },
+    "trafficSignals": [
+      { "location": [-122.056, 37.352], "geometryIndex": 42 }
+    ]
   }
 }
 ```
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
-| `distance` | number | 路径总长度，单位米（= Mapbox `routes[0].distance`） |
-| `duration` | number | 预计行驶时长，单位秒（= Mapbox `routes[0].duration`）。**即该 trip 的总时长**，不由用户输入 |
-| `geometry` | GeoJSON LineString | 完整道路路径，`coordinates` 为 `[lon, lat]` 数组。`overview=full` 未做抽稀，客户端可直接重采样 |
+| `distance` | number | 路径总长度，单位米（= `routes[0].distance`） |
+| `duration` | number | 当前路况预计行驶时长，单位秒（= `routes[0].duration`）。**即该 trip 的行驶时长**，不由用户输入 |
+| `durationTypical` | number | 典型路况（不考虑实时交通）时长，秒（= `routes[0].duration_typical`） |
+| `geometry` | GeoJSON LineString | 完整道路路径，`coordinates` 为 `[lon, lat]` 数组。`overview=full` 未做抽稀 |
+| `annotation` | object | = `routes[0].legs[0].annotation` 四个数组**原样透传**，第 i 项对应 `coordinates[i] → coordinates[i+1]` 段：`distance[]`（米）/ `duration[]`（秒）/ `speed[]`（m/s）/ `congestion[]`（low/moderate/heavy/severe/unknown） |
+| `trafficSignals` | array | 路线上的交通信号灯：遍历 `legs[].steps[].intersections[]`，取 `traffic_signal == true` 的路口映射为 `{location: [lon, lat], geometryIndex}`（`geometry_index` 对应 `geometry.coordinates` 下标）。仅字段映射，**不透传庞大的 steps 全量** |
 
 ### 错误
 
@@ -179,17 +193,18 @@ if let elevation = mapboxMap.elevation(at: coordinate) {
 
 ## 客户端生成口径（后端无需实现，供联调对齐）
 
-- **基准速度**：`v = distance ÷ duration`（接口 2 返回值），仅内部计算用，用户不输入速度。
-- **采样密度**：与真实驾驶记录一致（真实录制 = driving 10m 距离过滤 + GPS 1Hz 封顶）。采样间距 = `max(10m, v × 1s)`，沿 geometry 按弧长等距插值。
-- **轨迹点结构**：与真实行程完全一致的 `[[TrackPoint]]` JSON 字符串（`trackDataJSON`），单段（无暂停）：
+- **分段插值（非匀速）**：不按总距离匀速，按 `annotation.duration[i]` 沿时间轴逐段推进（段内线性插值），拥堵段慢、畅通段快；每点 `speed` 取所在段的 `annotation.speed[i]`（下限 0.5 m/s 保证为有限正数）。`annotation` 缺失时退化为按段长比例分摊总时长的匀速。
+- **信号灯模拟停车**：从 `trafficSignals` 随机取约 40% 的信号灯，各插入 10~40s 随机停留。停车表现为时间空洞（该时段不产生轨迹点、时间戳跳过）——与真实录制静止时因距离过滤无新点的形态一致。**总时长 = duration + Σ停留**（停留时长是模拟值，Mapbox 不提供单灯的实时相位/等待时长）。
+- **采样密度**：与真实驾驶记录一致——时间轴 1Hz 推进 + 与上一保留点距离 ≥ 10m 才入轨（driving 距离过滤），末点必发。
+- **轨迹点结构**：与真实行程完全一致的 `[[TrackPoint]]` JSON 字符串（`trackDataJSON`），单段（无暂停分段）：
 
   ```json
   [[{"latitude": 37.3861, "longitude": -122.0839, "timestamp": 1753660800,
      "speed": 13.9, "altitude": 30.5, "horizontalAccuracy": 5, "verticalAccuracy": 5}]]
   ```
 
-  每点 `speed = v`（恒为有限正数）；`altitude` 由客户端 MapboxMaps SDK `elevation(at:)` 本地取值（见上节）；`timestamp` 为 unix 秒，首点 = startTime、末点 = startTime + duration、按序均匀分布（严格递增）。
-- **出发时间**：Custom = 用户所选（表单校验 `所选时间 + duration ≤ 当前`）；Now = 行程视为「刚结束」，`startTime = 提交时刻 − duration`——两种情况下结束时间都不晚于当前，**现有 `/activity/create` 的时间校验无需任何放宽**。
+  `altitude` 由客户端 MapboxMaps SDK `elevation(at:)` 本地取值（见上节）；`timestamp` 为 unix 秒、严格递增（停车处跳变）。
+- **出发时间**：Now = 行程视为「刚结束」，`startTime = 提交时刻 − 总时长`；Custom = 用户所选，若 `所选 + 总时长 > 当前` 则整体回退为「刚结束」——两种情况下结束时间都不晚于当前，**现有 `/activity/create` 的时间校验无需任何放宽**。
 - **标题**：复用现有「按时段自动生成标题」逻辑（Early morning / Morning / Midday / Afternoon / Evening / Night / Late night / Midnight drive），以 startTime 在用户时区的小时为准。
 - **缩略图**：客户端离屏地图快照 → S3 直传 → `trackImageURL`，与真实记录一致。
 

@@ -58,6 +58,11 @@
 			path = Pathy;
 			sourceTree = "<group>";
 		};
+		56C60C3230185C02004DEB4B /* docs */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = docs;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -91,6 +96,7 @@
 			children = (
 				567375042FFE184C00A7A460 /* CLAUDE.md */,
 				564A813D3011EEA00004D18A /* README.md */,
+				56C60C3230185C02004DEB4B /* docs */,
 				3BA499932EE9658A0051184E /* Pathy */,
 				3BA499922EE9658A0051184E /* Products */,
 				85B52088F5A70E930E98A8AE /* Pods */,
