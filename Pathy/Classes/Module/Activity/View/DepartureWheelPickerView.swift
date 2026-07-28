@@ -1,0 +1,299 @@
+//
+//  DepartureWheelPickerView.swift
+//  Pathy
+//
+//  Created by liujie on 2026/7/28.
+//
+
+import SnapKit
+import UIKit
+
+// MARK: - AccentWheelPickerView
+
+/// 主题色滚轮选择器：隐藏系统选中条，居中垫主题色胶囊，
+/// 选中行白字加粗、非选中灰字（边缘渐淡由 UIPickerView 自带透视提供）
+class AccentWheelPickerView: UIView {
+
+	/// 某列选中行变化（已停稳）
+	var onSelect: ((_ component: Int, _ row: Int) -> Void)?
+
+	/// 列数据，赋值后整体刷新
+	var columns: [[String]] = [] {
+		didSet { pickerView.reloadAllComponents() }
+	}
+
+	static let rowHeight: CGFloat = 34
+	private static let totalHeight: CGFloat = 170
+	private static let capsuleInset: CGFloat = 24
+
+	private lazy var capsuleView = UIView().then {
+		$0.backgroundColor = UIColor(hexString: "#686AF2")
+		$0.layer.cornerRadius = 8
+	}
+
+	private lazy var pickerView = UIPickerView().then {
+		$0.dataSource = self
+		$0.delegate = self
+	}
+
+	// MARK: - Initialization
+
+	override init(frame: CGRect) {
+		super.init(frame: frame)
+		commonInit()
+	}
+
+	required init?(coder: NSCoder) {
+		super.init(coder: coder)
+		commonInit()
+	}
+
+	private func commonInit() {
+		addSubview(capsuleView)
+		addSubview(pickerView)
+		capsuleView.snp.makeConstraints { make in
+			make.centerY.equalToSuperview()
+			make.leading.trailing.equalToSuperview().inset(Self.capsuleInset)
+			make.height.equalTo(Self.rowHeight)
+		}
+		pickerView.snp.makeConstraints { make in
+			make.edges.equalToSuperview()
+		}
+	}
+
+	override var intrinsicContentSize: CGSize {
+		CGSize(width: UIView.noIntrinsicMetric, height: Self.totalHeight)
+	}
+
+	override func layoutSubviews() {
+		super.layoutSubviews()
+		hideSystemSelectionBackground()
+	}
+
+	/// iOS 14+ 系统会给选中行加灰色圆角高亮，置透明让自定义胶囊生效
+	private func hideSystemSelectionBackground() {
+		for subview in pickerView.subviews where subview.bounds.height <= Self.rowHeight + 1 {
+			subview.backgroundColor = .clear
+		}
+	}
+
+	// MARK: - Public
+
+	func selectRow(_ row: Int, inComponent component: Int, animated: Bool) {
+		pickerView.selectRow(row, inComponent: component, animated: animated)
+		pickerView.reloadAllComponents()
+	}
+
+	func selectedRow(inComponent component: Int) -> Int {
+		pickerView.selectedRow(inComponent: component)
+	}
+
+	func reloadComponent(_ component: Int) {
+		pickerView.reloadComponent(component)
+	}
+}
+
+// MARK: - UIPickerViewDataSource & Delegate
+
+extension AccentWheelPickerView: UIPickerViewDataSource, UIPickerViewDelegate {
+
+	func numberOfComponents(in pickerView: UIPickerView) -> Int {
+		columns.count
+	}
+
+	func pickerView(_ pickerView: UIPickerView, numberOfRowsInComponent component: Int) -> Int {
+		columns[component].count
+	}
+
+	func pickerView(_ pickerView: UIPickerView, rowHeightForComponent component: Int) -> CGFloat {
+		Self.rowHeight
+	}
+
+	func pickerView(
+		_ pickerView: UIPickerView,
+		viewForRow row: Int,
+		forComponent component: Int,
+		reusing view: UIView?
+	) -> UIView {
+		let label = (view as? UILabel) ?? UILabel()
+		label.text = columns[component][row]
+		label.textAlignment = .center
+		let isSelected = row == pickerView.selectedRow(inComponent: component)
+		label.font = isSelected ? .bud.heavy(size: 16) : .bud.regular(size: 14)
+		label.textColor = isSelected ? .white : UIColor(hexString: "#B0B0B0")
+		return label
+	}
+
+	func pickerView(_ pickerView: UIPickerView, didSelectRow row: Int, inComponent component: Int) {
+		// 停稳后刷新样式（选中行白字加粗）
+		pickerView.reloadAllComponents()
+		onSelect?(component, row)
+	}
+}
+
+// MARK: - DateWheelPickerView
+
+/// 日期滚轮（月 / 日 / 年），选择结果不允许超过当前时间（超出自动回滚，仿 maximumDate）
+final class DateWheelPickerView: AccentWheelPickerView {
+
+	/// 钳制后的日期变化回调（保留原 date 的时分）
+	var onDateChange: ((Date) -> Void)?
+
+	private(set) var date = Date()
+
+	private let calendar = Calendar.current
+	private let months = Calendar.current.shortMonthSymbols
+	private let years: [Int]
+
+	private enum Component: Int {
+		case month = 0, day, year
+	}
+
+	// MARK: - Initialization
+
+	override init(frame: CGRect) {
+		let currentYear = Calendar.current.component(.year, from: Date())
+		years = Array((currentYear - 5)...currentYear)
+		super.init(frame: frame)
+		columns = [months, dayTitles(count: 31), years.map(String.init)]
+		onSelect = { [weak self] _, _ in self?.handleSelectionChange() }
+	}
+
+	required init?(coder: NSCoder) {
+		fatalError("init(coder:) has not been implemented")
+	}
+
+	// MARK: - Public
+
+	/// 同步滚轮到指定日期，不触发 onDateChange
+	func setDate(_ date: Date, animated: Bool) {
+		self.date = date
+		let comps = calendar.dateComponents([.year, .month, .day], from: date)
+		guard
+			let year = comps.year, let month = comps.month, let day = comps.day,
+			let yearIndex = years.firstIndex(of: year)
+		else { return }
+		reloadDayColumn(year: year, month: month)
+		selectRow(month - 1, inComponent: Component.month.rawValue, animated: animated)
+		selectRow(day - 1, inComponent: Component.day.rawValue, animated: animated)
+		selectRow(yearIndex, inComponent: Component.year.rawValue, animated: animated)
+	}
+
+	// MARK: - Private
+
+	private func dayTitles(count: Int) -> [String] {
+		(1...count).map(String.init)
+	}
+
+	/// 日列数随月/年联动，重建后钳制已选日
+	private func reloadDayColumn(year: Int, month: Int) {
+		let dayCount = daysIn(year: year, month: month)
+		guard columns[Component.day.rawValue].count != dayCount else { return }
+		let selectedDay = selectedRow(inComponent: Component.day.rawValue) + 1
+		columns[Component.day.rawValue] = dayTitles(count: dayCount)
+		reloadComponent(Component.day.rawValue)
+		if selectedDay > dayCount {
+			selectRow(dayCount - 1, inComponent: Component.day.rawValue, animated: false)
+		}
+	}
+
+	private func daysIn(year: Int, month: Int) -> Int {
+		let comps = DateComponents(year: year, month: month)
+		guard
+			let monthDate = calendar.date(from: comps),
+			let range = calendar.range(of: .day, in: .month, for: monthDate)
+		else { return 31 }
+		return range.count
+	}
+
+	private func handleSelectionChange() {
+		let year = years[selectedRow(inComponent: Component.year.rawValue)]
+		let month = selectedRow(inComponent: Component.month.rawValue) + 1
+		reloadDayColumn(year: year, month: month)
+		let day = selectedRow(inComponent: Component.day.rawValue) + 1
+
+		let timeComps = calendar.dateComponents([.hour, .minute], from: date)
+		var comps = DateComponents(year: year, month: month, day: day)
+		comps.hour = timeComps.hour
+		comps.minute = timeComps.minute
+		let candidate = calendar.date(from: comps) ?? date
+
+		let now = Date()
+		if candidate > now {
+			// 超过当前时间：钳制并回滚滚轮
+			setDate(now, animated: true)
+		} else {
+			date = candidate
+		}
+		onDateChange?(date)
+	}
+}
+
+// MARK: - TimeWheelPickerView
+
+/// 时间滚轮（时 / 分 / AM-PM），选择结果不允许超过当前时间（超出自动回滚）
+final class TimeWheelPickerView: AccentWheelPickerView {
+
+	/// 钳制后的时间变化回调（保留原 date 的年月日）
+	var onDateChange: ((Date) -> Void)?
+
+	private(set) var date = Date()
+
+	private let calendar = Calendar.current
+
+	private enum Component: Int {
+		case hour = 0, minute, meridiem
+	}
+
+	// MARK: - Initialization
+
+	override init(frame: CGRect) {
+		super.init(frame: frame)
+		columns = [
+			(1...12).map(String.init),
+			(0...59).map { String(format: "%02d", $0) },
+			["AM", "PM"],
+		]
+		onSelect = { [weak self] _, _ in self?.handleSelectionChange() }
+	}
+
+	required init?(coder: NSCoder) {
+		fatalError("init(coder:) has not been implemented")
+	}
+
+	// MARK: - Public
+
+	/// 同步滚轮到指定时间，不触发 onDateChange
+	func setDate(_ date: Date, animated: Bool) {
+		self.date = date
+		let comps = calendar.dateComponents([.hour, .minute], from: date)
+		guard let hour24 = comps.hour, let minute = comps.minute else { return }
+		let hour12 = (hour24 + 11) % 12 + 1
+		selectRow(hour12 - 1, inComponent: Component.hour.rawValue, animated: animated)
+		selectRow(minute, inComponent: Component.minute.rawValue, animated: animated)
+		selectRow(hour24 >= 12 ? 1 : 0, inComponent: Component.meridiem.rawValue, animated: animated)
+	}
+
+	// MARK: - Private
+
+	private func handleSelectionChange() {
+		let hour12 = selectedRow(inComponent: Component.hour.rawValue) + 1
+		let minute = selectedRow(inComponent: Component.minute.rawValue)
+		let isPM = selectedRow(inComponent: Component.meridiem.rawValue) == 1
+		let hour24 = hour12 % 12 + (isPM ? 12 : 0)
+
+		var comps = calendar.dateComponents([.year, .month, .day], from: date)
+		comps.hour = hour24
+		comps.minute = minute
+		let candidate = calendar.date(from: comps) ?? date
+
+		let now = Date()
+		if candidate > now {
+			// 超过当前时间：钳制并回滚滚轮
+			setDate(now, animated: true)
+		} else {
+			date = candidate
+		}
+		onDateChange?(date)
+	}
+}

@@ -170,21 +170,24 @@ private final class DepartureTimeSheetView: UIView {
 			guard let self else { return }
 			isCustom = index == 1
 			updateFieldRows()
+			collapseAllRows()
 		}
 	}
 
-	private lazy var dateRow = DepartureFieldRowView(title: "Date").then {
-		$0.onTap = { [weak self] in
-			guard self != nil else { return }
-			// TODO: - 日期选择器交互待定
-		}
+	private lazy var datePicker = DateWheelPickerView().then {
+		$0.onDateChange = { [weak self] newDate in self?.handlePicked(date: newDate) }
 	}
 
-	private lazy var timeRow = DepartureFieldRowView(title: "Time").then {
-		$0.onTap = { [weak self] in
-			guard self != nil else { return }
-			// TODO: - 时间选择器交互待定
-		}
+	private lazy var timePicker = TimeWheelPickerView().then {
+		$0.onDateChange = { [weak self] newDate in self?.handlePicked(date: newDate) }
+	}
+
+	private lazy var dateRow = DepartureFieldRowView(title: "Date", pickerView: datePicker).then {
+		$0.onToggle = { [weak self] in self?.handleRowToggle(isDate: true) }
+	}
+
+	private lazy var timeRow = DepartureFieldRowView(title: "Time", pickerView: timePicker).then {
+		$0.onToggle = { [weak self] in self?.handleRowToggle(isDate: false) }
 	}
 
 	private lazy var doneButton = StretchButton.bud.create(
@@ -253,6 +256,50 @@ private final class DepartureTimeSheetView: UIView {
 		dateRow.setEnabled(isCustom)
 		timeRow.setEnabled(isCustom)
 	}
+
+	/// 滚轮选择（已按「不晚于当前」钳制）写回，双滚轮与两行文案保持同步
+	private func handlePicked(date: Date) {
+		self.date = date
+		datePicker.setDate(date, animated: false)
+		timePicker.setDate(date, animated: false)
+		updateFieldRows()
+	}
+
+	/// 展开/收起一行（互斥：展开时收起另一行；点已展开行则收起）
+	private func handleRowToggle(isDate: Bool) {
+		let row = isDate ? dateRow : timeRow
+		let other = isDate ? timeRow : dateRow
+		let expanding = !row.isExpanded
+		if expanding {
+			// 展开前把滚轮同步到当前值
+			datePicker.setDate(date, animated: false)
+			timePicker.setDate(date, animated: false)
+		}
+		animateLayoutChange {
+			row.setExpanded(expanding)
+			other.setExpanded(false)
+		}
+	}
+
+	/// 切回 Now 段时收起所有已展开行
+	private func collapseAllRows() {
+		guard dateRow.isExpanded || timeRow.isExpanded else { return }
+		animateLayoutChange { [self] in
+			dateRow.setExpanded(false)
+			timeRow.setExpanded(false)
+		}
+	}
+
+	/// 展开/收起的弹簧动画：行内样式与布局变化 + sheet 高度联动（底边固定向上生长）
+	private func animateLayoutChange(_ changes: @escaping () -> Void) {
+		UIView.spring(duration: 0.35, bounce: 0) { [self] in
+			changes()
+			invalidateIntrinsicContentSize()
+			setNeedsLayout()
+			layoutIfNeeded()
+			superview?.layoutIfNeeded()
+		}
+	}
 }
 
 // MARK: - PillSegmentedControl
@@ -267,7 +314,7 @@ private final class PillSegmentedControl: UIView {
 
 	private let segments: [SegmentItemView]
 
-	private static let selectionAnimationDuration: TimeInterval = 0.25
+	private static let selectionAnimationDuration: TimeInterval = 0.35
 
 	/// 选中态滑块：白底 + 阴影，随 selectedIndex 在段间滑动
 	private lazy var thumbView = UIView().then {
@@ -332,7 +379,7 @@ private final class PillSegmentedControl: UIView {
 		guard index != selectedIndex else { return }
 		selectedIndex = index
 		updateSelection()
-		UIView.spring(duration: Self.selectionAnimationDuration, bounce: 0.2) {
+		UIView.spring(duration: Self.selectionAnimationDuration) {
 			self.setNeedsLayout()
 			self.layoutIfNeeded()
 		}
@@ -396,11 +443,84 @@ private final class SegmentItemView: UIView {
 
 // MARK: - DepartureFieldRowView
 
-/// Date / Time 字段行：标签 + 值 + 小箭头，Now 态整行置灰不可点
+/// Date / Time 可展开卡片：header（标签 + 值 + 箭头）点击切换展开内联滚轮，
+/// Now 态整卡置灰不可点
 @QuickLayout
 private final class DepartureFieldRowView: UIView {
 
+	/// 点击 header 请求切换展开状态（互斥与动画由父级统一协调）
+	var onToggle: (() -> Void)?
+
+	private(set) var isExpanded = false
+
+	private let headerView: DepartureFieldHeaderView
+	private let pickerView: UIView
+
+	private lazy var divider = UIView().then {
+		$0.backgroundColor = UIColor(hexString: "#EAEAEC")
+	}
+
+	// MARK: - Initialization
+
+	init(title: String, pickerView: UIView) {
+		self.headerView = DepartureFieldHeaderView(title: title)
+		self.pickerView = pickerView
+		super.init(frame: .zero)
+		backgroundColor = UIColor(hexString: "#F7F7F8")
+		layer.cornerRadius = 12
+		layer.masksToBounds = true
+		headerView.onTap = { [weak self] in self?.onToggle?() }
+	}
+
+	required init?(coder: NSCoder) {
+		fatalError("init(coder:) has not been implemented")
+	}
+
+	// MARK: - Layout
+
+	var body: Layout {
+		VStack(spacing: 0) {
+			headerView
+			if isExpanded {
+				divider.resizable().frame(maxWidth: .infinity, minHeight: 1, maxHeight: 1)
+				pickerView.resizable().frame(maxWidth: .infinity, minHeight: 170, maxHeight: 170)
+			}
+		}
+		.frame(maxWidth: .infinity)
+	}
+
+	// MARK: - Public
+
+	func setValue(_ text: String) {
+		headerView.setValue(text)
+	}
+
+	func setEnabled(_ enabled: Bool) {
+		alpha = enabled ? 1 : 0.6
+		isUserInteractionEnabled = enabled
+	}
+
+	/// 切换展开态并联动样式；布局刷新交给调用方的动画块
+	func setExpanded(_ expanded: Bool) {
+		guard expanded != isExpanded else { return }
+		isExpanded = expanded
+		backgroundColor = UIColor(hexString: expanded ? "#F2F2F3" : "#F7F7F8")
+		headerView.setExpanded(expanded)
+		setNeedsLayout()
+	}
+}
+
+// MARK: - DepartureFieldHeaderView
+
+/// 可展开卡片的 header 行：点击区域仅限本行（滚轮触摸不受影响），
+/// 展开态值文字与箭头变主题色、箭头转向下
+@QuickLayout
+private final class DepartureFieldHeaderView: UIView {
+
 	var onTap: (() -> Void)?
+
+	private static let accentColor = UIColor(hexString: "#696CF3")
+	private static let normalColor = UIColor(hexString: "#8E8E93")
 
 	private lazy var titleLabel = UILabel().then {
 		$0.font = .bud.regular(size: 15)
@@ -409,7 +529,16 @@ private final class DepartureFieldRowView: UIView {
 
 	private lazy var valueLabel = UILabel().then {
 		$0.font = .bud.medium(size: 15)
-		$0.textColor = UIColor(hexString: "#8E8E93")
+		$0.textColor = Self.normalColor
+	}
+
+	/// 箭头包一层容器：QuickLayout 只给容器定位，
+	/// 避免带旋转 transform 的视图被布局重设 frame 而形变
+	private lazy var chevronContainer = UIView().then {
+		$0.addSubview(chevronView)
+		chevronView.snp.makeConstraints { make in
+			make.center.equalToSuperview()
+		}
 	}
 
 	private lazy var chevronView = UIImageView(
@@ -418,7 +547,7 @@ private final class DepartureFieldRowView: UIView {
 			withConfiguration: UIImage.SymbolConfiguration(pointSize: 10, weight: .semibold)
 		)
 	).then {
-		$0.tintColor = UIColor(hexString: "#8E8E93")
+		$0.tintColor = Self.normalColor
 		$0.contentMode = .center
 	}
 
@@ -427,8 +556,6 @@ private final class DepartureFieldRowView: UIView {
 	init(title: String) {
 		super.init(frame: .zero)
 		titleLabel.text = title
-		backgroundColor = UIColor(hexString: "#F7F7F8")
-		layer.cornerRadius = 12
 		let tap = UITapGestureRecognizer(target: self, action: #selector(handleTap))
 		addGestureRecognizer(tap)
 	}
@@ -444,7 +571,7 @@ private final class DepartureFieldRowView: UIView {
 			titleLabel.fixedSize(axis: .vertical)
 			Spacer()
 			valueLabel.fixedSize()
-			chevronView.frame(width: 16, height: 16)
+			chevronContainer.resizable().frame(width: 16, height: 16)
 		}
 		.padding(14)
 		.frame(maxWidth: .infinity)
@@ -457,9 +584,11 @@ private final class DepartureFieldRowView: UIView {
 		setNeedsLayout()
 	}
 
-	func setEnabled(_ enabled: Bool) {
-		alpha = enabled ? 1 : 0.6
-		isUserInteractionEnabled = enabled
+	/// 展开态：值/箭头主题色，箭头右转 90° 指向下（transform 在动画块中调用即有转动过程）
+	func setExpanded(_ expanded: Bool) {
+		valueLabel.textColor = expanded ? Self.accentColor : Self.normalColor
+		chevronView.tintColor = expanded ? Self.accentColor : Self.normalColor
+		chevronView.transform = expanded ? CGAffineTransform(rotationAngle: .pi / 2) : .identity
 	}
 
 	// MARK: - Actions
