@@ -44,6 +44,9 @@ nonisolated extension Route {
 	/// 记录轨迹的地图页（全屏 present）
 	static let map = Route(path: "activity/map")
 
+	/// 达人包模拟行程生成表单页
+	static let generateActivity = Route(path: "activity/generate")
+
 	/// 活动详情，id 为服务端 activityId
 	static func activityDetail(
 		id: String,

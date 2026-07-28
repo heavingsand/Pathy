@@ -17,6 +17,12 @@ extension Router {
 			return vc
 		}
 
+		register(path: "activity/generate") { _, _ in
+			let vc = GenerateActivityViewController()
+			vc.BUD.setTransitionStyle(.push)
+			return vc
+		}
+
 		// 详情数据在控制器内加载（骨架屏过渡），路由只负责构建与转场
 		register(path: "activity/detail") { route, _ in
 			guard let id = route.parameters["id"], !id.isEmpty else { return nil }
