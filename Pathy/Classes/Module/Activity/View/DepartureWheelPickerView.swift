@@ -160,6 +160,7 @@ final class DateWheelPickerView: AccentWheelPickerView {
 		super.init(frame: frame)
 		columns = [months, dayTitles(count: 31), years.map(String.init)]
 		onSelect = { [weak self] _, _ in self?.handleSelectionChange() }
+		setDate(Date(), animated: false)
 	}
 
 	required init?(coder: NSCoder) {
@@ -176,6 +177,7 @@ final class DateWheelPickerView: AccentWheelPickerView {
 			let year = comps.year, let month = comps.month, let day = comps.day,
 			let yearIndex = years.firstIndex(of: year)
 		else { return }
+		reloadMonthColumn(year: year)
 		reloadDayColumn(year: year, month: month)
 		selectRow(month - 1, inComponent: Component.month.rawValue, animated: animated)
 		selectRow(day - 1, inComponent: Component.day.rawValue, animated: animated)
@@ -188,16 +190,44 @@ final class DateWheelPickerView: AccentWheelPickerView {
 		(1...count).map(String.init)
 	}
 
-	/// 日列数随月/年联动，重建后钳制已选日
+	/// 月列数随年联动：当前年只到当前月，重建后钳制已选月
+	private func reloadMonthColumn(year: Int) {
+		let monthCount = maxMonth(inYear: year)
+		guard columns[Component.month.rawValue].count != monthCount else { return }
+		let selectedMonth = selectedRow(inComponent: Component.month.rawValue) + 1
+		columns[Component.month.rawValue] = Array(months.prefix(monthCount))
+		reloadComponent(Component.month.rawValue)
+		if selectedMonth > monthCount {
+			selectRow(monthCount - 1, inComponent: Component.month.rawValue, animated: true)
+		}
+	}
+
+	/// 日列数随月/年联动：当前年当前月只到今天，重建后钳制已选日
 	private func reloadDayColumn(year: Int, month: Int) {
-		let dayCount = daysIn(year: year, month: month)
+		let dayCount = maxDay(inYear: year, month: month)
 		guard columns[Component.day.rawValue].count != dayCount else { return }
 		let selectedDay = selectedRow(inComponent: Component.day.rawValue) + 1
 		columns[Component.day.rawValue] = dayTitles(count: dayCount)
 		reloadComponent(Component.day.rawValue)
 		if selectedDay > dayCount {
-			selectRow(dayCount - 1, inComponent: Component.day.rawValue, animated: false)
+			selectRow(dayCount - 1, inComponent: Component.day.rawValue, animated: true)
 		}
+	}
+
+	/// 该年可选的最大月份（当前年截止到当前月）
+	private func maxMonth(inYear year: Int) -> Int {
+		let now = calendar.dateComponents([.year, .month], from: Date())
+		return year == now.year ? (now.month ?? 12) : 12
+	}
+
+	/// 该年月可选的最大日（当前年当前月截止到今天）
+	private func maxDay(inYear year: Int, month: Int) -> Int {
+		let days = daysIn(year: year, month: month)
+		let now = calendar.dateComponents([.year, .month, .day], from: Date())
+		if year == now.year, month == now.month, let today = now.day {
+			return min(days, today)
+		}
+		return days
 	}
 
 	private func daysIn(year: Int, month: Int) -> Int {
@@ -211,6 +241,7 @@ final class DateWheelPickerView: AccentWheelPickerView {
 
 	private func handleSelectionChange() {
 		let year = years[selectedRow(inComponent: Component.year.rawValue)]
+		reloadMonthColumn(year: year)
 		let month = selectedRow(inComponent: Component.month.rawValue) + 1
 		reloadDayColumn(year: year, month: month)
 		let day = selectedRow(inComponent: Component.day.rawValue) + 1
