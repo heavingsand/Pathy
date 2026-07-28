@@ -23,6 +23,14 @@ extension Router {
 			return vc
 		}
 
+		// 选中回调通过 ctx 透传，装配收敛在注册处
+		register(path: "activity/searchPlace") { _, ctx in
+			let vc = SearchPlaceViewController()
+			vc.onSelect = ctx as? (SearchPlace) -> Void
+			vc.BUD.setTransitionStyle(.push)
+			return vc
+		}
+
 		// 详情数据在控制器内加载（骨架屏过渡），路由只负责构建与转场
 		register(path: "activity/detail") { route, _ in
 			guard let id = route.parameters["id"], !id.isEmpty else { return nil }

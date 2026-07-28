@@ -47,6 +47,9 @@ nonisolated extension Route {
 	/// 达人包模拟行程生成表单页
 	static let generateActivity = Route(path: "activity/generate")
 
+	/// 搜索位置页（生成行程选起点/终点），选中回调通过 ctx 传 `(SearchPlace) -> Void`
+	static let searchPlace = Route(path: "activity/searchPlace")
+
 	/// 活动详情，id 为服务端 activityId
 	static func activityDetail(
 		id: String,
