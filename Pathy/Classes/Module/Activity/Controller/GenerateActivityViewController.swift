@@ -190,7 +190,7 @@ final class GenerateActivityViewController: BUDViewController {
 				)
 				await finishGenerating(errorMessage: nil)
 				await view.window?.bud.router?.open(
-					route: .activityDetail(id: activity.activityId)
+					route: .activityDetail(id: activity.activityId, automaticallyPresentsShare: true)
 				)
 			} catch {
 				BUDLog("Generate trip failed: \(error)")
