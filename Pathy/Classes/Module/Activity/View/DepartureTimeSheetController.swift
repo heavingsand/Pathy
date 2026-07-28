@@ -332,11 +332,7 @@ private final class PillSegmentedControl: UIView {
 		guard index != selectedIndex else { return }
 		selectedIndex = index
 		updateSelection()
-		UIView.animate(
-			withDuration: Self.selectionAnimationDuration,
-			delay: 0,
-			options: [.curveEaseInOut]
-		) {
+		UIView.spring(duration: Self.selectionAnimationDuration, bounce: 0.2) {
 			self.setNeedsLayout()
 			self.layoutIfNeeded()
 		}
