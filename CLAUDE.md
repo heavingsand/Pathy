@@ -3,6 +3,8 @@
 - 每次commit，如果修改了多个部分，分开commit。commit的消息尽量简短在10-20字内，如果过多，分开commit。
 - UIView用QuickLayout布局，UIViewController用SnapKit布局
 - 不要启动模拟器
+- 用AutoLayout的时候，除了图片，其他尽量不要给固定宽度/高度，因为QuickLayout会自己算出高度
+- 用mcp里的xcode工具进行构建，预览
 
 ## Xcode
 

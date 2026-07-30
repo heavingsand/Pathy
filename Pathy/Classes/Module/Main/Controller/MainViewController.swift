@@ -17,26 +17,31 @@ private final class TrendsNavigationController: NavigationController {}
 /// Profile 专用导航容器，理由同 `TrendsNavigationController`。
 private final class ProfileNavigationController: NavigationController {}
 
+/// Map 专用导航容器，理由同 `TrendsNavigationController`。
+private final class MapNavigationController: NavigationController {}
+
 final class MainViewController: UITabBarController {
 
 	// MARK: - Tab Index
 
 	private enum TabIndex: Int {
 		case home = 0
-		case trends = 1
-		case profile = 2
+		case map = 1
+		case add = 2
+		case trends = 3
+		case profile = 4
 	}
 
 	// MARK: - Properties
 
 	private let homeViewController = HomeViewController()
 
-	/// 加号按钮到底边的约束（偏移量随 tabBar 高度在布局期更新）
-	private var addButtonBottomConstraint: Constraint?
+	/// 添加 tab 的占位控制器（永不显示，选中被 delegate 拦截）
+	private let addPlaceholderViewController = UIViewController()
 
-	/// 加号按钮：悬浮在 tabBar 右上方，圆形背景 + 阴影用
+	/// 中间加号按钮：tab item 只能显示裸图标，圆形背景 + 阴影用
 	/// 原首页悬浮按钮的 prominentGlass 样式（iOS 26 为 Liquid Glass，
-	/// 以下降级渐变）
+	/// 以下降级渐变）覆盖在占位 tab 位置
 	private lazy var addButton = UIButton.bud.create(
 		using: .prominentGlass().normal({ style in
 			style.image = .homeAdd
@@ -52,7 +57,7 @@ final class MainViewController: UITabBarController {
 			ovalIn: CGRect(x: 0, y: 0, width: 50, height: 50)
 		).cgPath
 		$0.bud.addAction { [weak self] _ in
-			self?.startAddRecordFlow()
+			self?.handleAddTapped()
 		}
 	}
 
@@ -61,6 +66,7 @@ final class MainViewController: UITabBarController {
 	override func viewDidLoad() {
 		super.viewDidLoad()
 
+		delegate = self
 		setupTabs()
 		setupAddButton()
 		setupLegacyAppearanceIfNeeded()
@@ -74,6 +80,22 @@ final class MainViewController: UITabBarController {
 			title: "Home",
 			image: .mainTabHome,
 			selectedImage: .mainTabHomeActive
+		)
+
+		let mapNav = MapNavigationController(
+			rootViewController: MapViewController()
+		)
+		mapNav.tabBarItem = UITabBarItem(
+			title: "Map",
+			image: .mainTabMap,
+			selectedImage: .mainTabMapActive
+		)
+
+		// 占位 tab 只留空位，加号图标由悬浮按钮呈现
+		addPlaceholderViewController.tabBarItem = UITabBarItem(
+			title: nil,
+			image: nil,
+			selectedImage: nil
 		)
 
 		let trendsNav = TrendsNavigationController(
@@ -94,29 +116,20 @@ final class MainViewController: UITabBarController {
 			selectedImage: .mainTabProfileActive
 		)
 
-		viewControllers = [homeNav, trendsNav, profileNav]
+		viewControllers = [homeNav, mapNav, addPlaceholderViewController, trendsNav, profileNav]
 		if #available(iOS 18.0, *) {
 			self.mode = .tabSidebar
 		}
 	}
 
-	/// 加号悬浮按钮：悬浮在 tabBar 右上方，所有版本统一。
-	/// 不直接约束到 tabBar：`hidesBottomBarWhenPushed` 转场中 tabBar 是 frame 布局，
-	/// 布局解算若读到隐藏/转场中间态的 frame，按钮会被钉在错误位置
-	/// （iOS 26 以下 pop 回一级页面时跑到屏幕顶部）。改为钉在 view 底部，
-	/// 偏移量按 tabBar 高度（隐藏时 bounds 不变）在 `viewDidLayoutSubviews` 更新。
+	/// 中间加号悬浮按钮：盖在占位 tab 上方，所有版本统一
 	private func setupAddButton() {
-		view.addSubview(addButton)
+		tabBar.addSubview(addButton)
 		addButton.snp.makeConstraints { make in
-			addButtonBottomConstraint = make.bottom.equalToSuperview().constraint
-			make.right.equalToSuperview().offset(-15)
+			make.centerX.equalToSuperview()
+			make.top.equalToSuperview().offset(4)
 			make.width.height.equalTo(50)
 		}
-	}
-
-	override func viewDidLayoutSubviews() {
-		super.viewDidLayoutSubviews()
-		addButtonBottomConstraint?.update(offset: -(tabBar.bounds.height + 20))
 	}
 
 	/// iOS 26 以下无 Liquid Glass：tab bar 用白色不透明背景 + 外阴影
@@ -137,34 +150,28 @@ final class MainViewController: UITabBarController {
 		tabBar.layer.shadowOffset = .zero
 	}
 
-	/// 加号按钮仅在各 tab 的一级页面显示：push 进下级页面随转场淡出，
-	/// pop 回一级页面随转场淡入（由 `NavigationController` 的 willShow 委托触发）
-	func updateAddButtonVisibility(animated: Bool) {
-		let targetAlpha: CGFloat = isSelectedTabAtRoot ? 1 : 0
-		guard addButton.alpha != targetAlpha else { return }
-
-		let apply = { self.addButton.alpha = targetAlpha }
-		guard animated else {
-			apply()
-			return
-		}
-		if let coordinator = selectedViewController?.transitionCoordinator {
-			coordinator.animate(alongsideTransition: { _ in apply() }) { [weak self] _ in
-				// 交互式返回可能中途取消，转场结束后按真实栈深度校正
-				guard let self else { return }
-				addButton.alpha = isSelectedTabAtRoot ? 1 : 0
-			}
+	/// 达人包弹二选一菜单，商店包直接走原记录流程
+	private func handleAddTapped() {
+		if SubscriptionManager.isExpert {
+			presentExpertAddMenu()
 		} else {
-			UIView.animate(withDuration: 0.25, animations: apply)
+			startAddRecordFlow()
 		}
 	}
 
-	/// 当前选中 tab 的导航栈是否处于一级页面
-	private var isSelectedTabAtRoot: Bool {
-		guard let nav = selectedViewController as? UINavigationController else {
-			return true
-		}
-		return nav.viewControllers.count <= 1
+	/// 达人包专属：真实记录 / 模拟行程生成 二选一
+	private func presentExpertAddMenu() {
+		let actionColor = UIColor(red: 0, green: 0.48, blue: 1, alpha: 1)
+		presentHomeMenu(actions: [
+			ActionSheetAction(title: "Record a Drive", textColor: actionColor) { [weak self] in
+				self?.startAddRecordFlow()
+			},
+			ActionSheetAction(title: "Generate Trip", textColor: actionColor) { [weak self] in
+				guard let self else { return }
+				Task { await self.view.window?.bud.router?.open(route: .generateActivity) }
+			},
+			ActionSheetAction(title: "Cancel", style: .cancel, textColor: UIColor(hexString: "#8F8F8F")),
+		])
 	}
 
 	/// 添加记录流程：付费墙 → 全屏 present 地图页（不切换选中 tab）
@@ -175,6 +182,24 @@ final class MainViewController: UITabBarController {
 			guard await Paywall.tryPass(from: self) else { return }
 			await view.window?.bud.router?.open(route: .map)
 		}
+	}
+
+}
+
+// MARK: - UITabBarControllerDelegate
+
+extension MainViewController: UITabBarControllerDelegate {
+
+	func tabBarController(
+		_ tabBarController: UITabBarController,
+		shouldSelect viewController: UIViewController
+	) -> Bool {
+		guard viewController === addPlaceholderViewController else {
+			return true
+		}
+		// 添加 tab 无对应页面：不切换选中态，直接走添加流程
+		handleAddTapped()
+		return false
 	}
 
 }
