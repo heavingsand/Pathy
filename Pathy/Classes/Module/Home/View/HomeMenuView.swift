@@ -19,15 +19,19 @@ public struct ActionSheetAction {
 
 	public let title: String
 	public let style: Style
+	/// 非 nil 时覆盖 style 的默认文本颜色
+	public let textColor: UIColor?
 	public let handler: (() -> Void)?
 
 	public init(
 		title: String,
 		style: Style = .default,
+		textColor: UIColor? = nil,
 		handler: (() -> Void)? = nil
 	) {
 		self.title = title
 		self.style = style
+		self.textColor = textColor
 		self.handler = handler
 	}
 }
@@ -40,13 +44,15 @@ public extension UIViewController {
 	///   - message: 已废弃，同上
 	///   - sourceView: 已废弃，底部操作条全宽呈现，无需 popover 锚点
 	///   - actions: 操作项列表
+	///   - dimmingColor: 背景蒙层颜色
 	func presentHomeMenu(
 		title: String? = nil,
 		message: String? = nil,
 		sourceView: UIView? = nil,
-		actions: [ActionSheetAction]
+		actions: [ActionSheetAction],
+		dimmingColor: UIColor = UIColor.black.withAlphaComponent(0.6)
 	) {
-		let controller = ActionSheetController(actions: actions)
+		let controller = ActionSheetController(actions: actions, dimmingColor: dimmingColor)
 		present(controller, animated: false)
 	}
 }
@@ -119,6 +125,9 @@ private final class ActionSheetView: UIView {
 				$0.backgroundColor = .white
 				$0.setTitleColor(UIColor(hexString: "#007AFF"), for: .normal)
 			}
+			if let textColor = action.textColor {
+				$0.setTitleColor(textColor, for: .normal)
+			}
 		}
 	}
 }
@@ -130,14 +139,15 @@ private final class ActionSheetView: UIView {
 private final class ActionSheetController: UIViewController {
 
 	private let actions: [ActionSheetAction]
+	private let dimmingColor: UIColor
 	private var isDismissing = false
 
-	private static let animationDuration: TimeInterval = 0.25
+	private static let animationDuration: TimeInterval = 0.5
 	/// 无底部安全区设备（无 Home 指示条）的兜底下边距
 	private static let fallbackBottomInset: CGFloat = 8
 
 	private lazy var dimmingView = UIView().then {
-		$0.backgroundColor = UIColor.black.withAlphaComponent(0.2)
+		$0.backgroundColor = dimmingColor
 		$0.alpha = 0
 		let tap = UITapGestureRecognizer(target: self, action: #selector(handleBackgroundTap))
 		$0.addGestureRecognizer(tap)
@@ -149,8 +159,12 @@ private final class ActionSheetController: UIViewController {
 		}
 	}
 
-	init(actions: [ActionSheetAction]) {
+	init(
+		actions: [ActionSheetAction],
+		dimmingColor: UIColor = UIColor.black.withAlphaComponent(0.6)
+	) {
 		self.actions = actions
+		self.dimmingColor = dimmingColor
 		super.init(nibName: nil, bundle: nil)
 		modalPresentationStyle = .overFullScreen
 	}
@@ -189,7 +203,7 @@ private final class ActionSheetController: UIViewController {
 
 	override func viewDidAppear(_ animated: Bool) {
 		super.viewDidAppear(animated)
-		UIView.animate(withDuration: Self.animationDuration) {
+		UIView.spring(duration: Self.animationDuration) {
 			self.dimmingView.alpha = 1
 			self.sheetView.transform = .identity
 		}
@@ -203,7 +217,7 @@ private final class ActionSheetController: UIViewController {
 	private func dismissSheet(then handler: (() -> Void)?) {
 		guard !isDismissing else { return }
 		isDismissing = true
-		UIView.animate(withDuration: Self.animationDuration) {
+		UIView.spring(duration: Self.animationDuration) {
 			self.dimmingView.alpha = 0
 			self.sheetView.transform = CGAffineTransform(
 				translationX: 0,

@@ -21,6 +21,8 @@ enum ActivityAPI {
     case detail(activityId: String)
     /// 按日期范围拉取活动趋势（startDate/endDate 为用户时区当天 0 点 unix 秒，闭区间）
     case trends(startDate: Int, endDate: Int)
+    /// 拉取当前用户全部数据充足的活动轨迹（服务端已按口径过滤，按创建倒序）
+    case tracks
 }
 
 extension ActivityAPI: Request {
@@ -31,13 +33,14 @@ extension ActivityAPI: Request {
         case .list: return "/activity/list"
         case .detail(let activityId): return "/activity/\(activityId)"
         case .trends: return "/activity/trends"
+        case .tracks: return "/activity/tracks"
         }
     }
 
     var method: RestAPI.Verb {
         switch self {
         case .create, .delete: return .post
-        case .list, .detail, .trends: return .get
+        case .list, .detail, .trends, .tracks: return .get
         }
     }
 
@@ -49,6 +52,7 @@ extension ActivityAPI: Request {
         case .detail: return .plain
         case .trends(let startDate, let endDate):
             return .params(["startDate": "\(startDate)", "endDate": "\(endDate)"])
+        case .tracks: return .plain
         }
     }
 
@@ -56,7 +60,7 @@ extension ActivityAPI: Request {
     var plugins: [any RestAPIPlugin] {
         let apiPlugin: PathyAPIPlugin
         switch self {
-        case .trends: apiPlugin = PathyAPIPlugin(showsHUD: false)
+        case .trends, .tracks: apiPlugin = PathyAPIPlugin(showsHUD: false)
         default: apiPlugin = PathyAPIPlugin()
         }
         #if DEBUG
@@ -130,4 +134,22 @@ struct TrendActivity: Codable, Sendable {
 struct ActivityTrendsRes: Codable, Sendable {
     /// 与列表接口一致，声明为可选做解码容错
     let activities: [TrendActivity]?
+}
+
+/// 全部有效轨迹接口返回的单条活动（服务端已过滤数据充足者）
+struct ActivityTrack: Codable, Sendable {
+    /// 活动 id（后端字段名为 id）
+    let activityId: String
+    /// JSON 编码的 [[TrackPoint]]（外层为暂停切分的分段），解码用 ActivityService.decodeTrackDataJSON
+    let trackDataJSON: String
+
+    enum CodingKeys: String, CodingKey {
+        case activityId = "id"
+        case trackDataJSON
+    }
+}
+
+struct ActivityTracksRes: Codable, Sendable {
+    /// 无有效轨迹时服务端可能返回 null，声明为可选做解码容错
+    let activities: [ActivityTrack]?
 }

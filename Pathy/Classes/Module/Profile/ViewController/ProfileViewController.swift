@@ -23,7 +23,6 @@ class ProfileViewController: BUDViewController {
 		)
 		collectionView.backgroundColor = .clear
 		collectionView.showsVerticalScrollIndicator = false
-		collectionView.contentInset.bottom = 70
 		collectionView.delegate = self
 
 		collectionView
@@ -415,6 +414,12 @@ extension ProfileViewController {
 			 #else
 			 break
 			 #endif
+		 case .debugMockHeatmapTracks:
+			 #if DEBUG
+			 toggleMockHeatmapTracks()
+			 #else
+			 break
+			 #endif
 		 // == DEBUG ==
 		 }
 	 }
@@ -440,6 +445,15 @@ extension ProfileViewController {
 		Defaults[.debugMockActivitySave].toggle()
 		HUD.showMessage(
 			Defaults[.debugMockActivitySave] ? "Mock 保存轨迹：开" : "Mock 保存轨迹：关"
+		)
+		applySnapshot()
+	}
+
+	/// 切换 Map 页热力图是否用 mock 的 100 条轨迹（重开 Map 页生效）
+	private func toggleMockHeatmapTracks() {
+		Defaults[.debugMockHeatmapTracks].toggle()
+		HUD.showMessage(
+			Defaults[.debugMockHeatmapTracks] ? "Mock 热力轨迹：开" : "Mock 热力轨迹：关"
 		)
 		applySnapshot()
 	}

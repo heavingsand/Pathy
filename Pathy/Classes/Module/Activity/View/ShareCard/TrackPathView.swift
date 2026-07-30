@@ -20,7 +20,7 @@ final class TrackPathView: UIView {
 	private let lineWidthRatio: CGFloat = 0.055
 
 	/// 轨迹颜色（与地图轨迹 TrackingMapConfig.default.routeColor 一致）
-	private let trackColor = UIColor(red: 0.45, green: 0.51, blue: 0.98, alpha: 1)
+	private let trackColor = UIColor(red: 0.4, green: 0.4, blue: 0.95, alpha: 1)
 
 	// MARK: - Initialization
 

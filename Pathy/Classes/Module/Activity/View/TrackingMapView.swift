@@ -8,7 +8,8 @@
 import UIKit
 import Combine
 import CoreLocation
-import MapboxMaps
+// logo/attribution 的 visibility 选项在 Restricted SPI 内
+@_spi(Restricted) import MapboxMaps
 import SnapKit
 
 // MARK: - 地图配置
@@ -24,7 +25,7 @@ struct TrackingMapConfig {
 
   /// 默认配置
   static let `default` = TrackingMapConfig(
-    routeColor: UIColor(red: 0.45, green: 0.51, blue: 0.98, alpha: 1),
+    routeColor: UIColor(red: 0.4, green: 0.4, blue: 0.95, alpha: 1),
     routeWidth: 5.0,
     mapPadding: UIEdgeInsets(top: 80, left: 40, bottom: 300, right: 40)
   )
@@ -106,6 +107,16 @@ final class TrackingMapView: UIView {
     didSet {
       guard showsEndMarker != oldValue, isMapLoaded else { return }
       updateEndPointLayer()
+    }
+  }
+
+  /// 隐藏 Mapbox logo 与 attribution 角标（小尺寸预览场景）。
+  /// 必须走 options 的 visibility：直接改 ornament 视图的 isHidden 会被 updateOrnaments() 重置
+  var hidesMapboxOrnaments: Bool = false {
+    didSet {
+      let visibility: OrnamentVisibility = hidesMapboxOrnaments ? .hidden : .visible
+      mapView.ornaments.options.logo.visibility = visibility
+      mapView.ornaments.options.attributionButton.visibility = visibility
     }
   }
 
@@ -235,8 +246,12 @@ final class TrackingMapView: UIView {
   }
 
   private func addMarkerImages() {
-    // 起点：强调色圆点带半透明光环（自绘）
-    if let startImage = createStartMarkerImage(color: config.routeColor) {
+    // 起点：图标资源（与详情页/导出图一致），24×24 渲染
+    if let startAsset = UIImage(named: Self.startMarkerAssetName) {
+      let size = CGSize(width: 24, height: 24)
+      let startImage = UIGraphicsImageRenderer(size: size).image { _ in
+        startAsset.draw(in: CGRect(origin: .zero, size: size))
+      }
       try? mapView.mapboxMap.addImage(startImage, id: ImageID.startMarker)
     }
 
@@ -247,25 +262,6 @@ final class TrackingMapView: UIView {
         endAsset.draw(in: CGRect(origin: .zero, size: size))
       }
       try? mapView.mapboxMap.addImage(endImage, id: ImageID.endMarker)
-    }
-  }
-
-  /// 创建起点标记图片：28pt 半透明光环 + 18pt 实心圆核（设计稿规格）
-  private func createStartMarkerImage(color: UIColor, size: CGFloat = 28) -> UIImage? {
-    let coreSize = size * 18 / 28
-    let renderer = UIGraphicsImageRenderer(size: CGSize(width: size, height: size))
-    return renderer.image { context in
-      color.withAlphaComponent(0.25).setFill()
-      context.cgContext.fillEllipse(in: CGRect(x: 0, y: 0, width: size, height: size))
-
-      color.setFill()
-      context.cgContext.fillEllipse(
-        in: CGRect(
-          x: (size - coreSize) / 2,
-          y: (size - coreSize) / 2,
-          width: coreSize,
-          height: coreSize
-        ))
     }
   }
 
@@ -1236,6 +1232,8 @@ final class UserLocationAnnotationView: UIView {
     layer.addSublayer(pulseLayer)
 
     coreLayer.backgroundColor = locationColor.cgColor
+    coreLayer.borderColor = UIColor.white.cgColor
+    coreLayer.borderWidth = 2
     layer.addSublayer(coreLayer)
 
     NotificationCenter.default.addObserver(

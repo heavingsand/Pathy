@@ -12,8 +12,22 @@ extension Router {
 	func registerActivityRoutes() {
 		register(path: "activity/map") { route, _ in
 			class MapVC: NavigationController{}
-			let vc = MapVC(rootViewController: MapViewController())
+			let vc = MapVC(rootViewController: RecordActivityViewController())
 			vc.BUD.setTransitionStyle(.present(.fullScreen))
+			return vc
+		}
+
+		register(path: "activity/generate") { _, _ in
+			let vc = GenerateActivityViewController()
+			vc.BUD.setTransitionStyle(.push)
+			return vc
+		}
+
+		// 选中回调通过 ctx 透传，装配收敛在注册处
+		register(path: "activity/searchPlace") { _, ctx in
+			let vc = SearchPlaceViewController()
+			vc.onSelect = ctx as? (SearchPlace) -> Void
+			vc.BUD.setTransitionStyle(.push)
 			return vc
 		}
 
@@ -24,6 +38,17 @@ extension Router {
 			let vc = ActivityDetailViewController(
 				activityId: id,
 				automaticallyPresentsShare: automaticallyPresentsShare
+			)
+			vc.BUD.setTransitionStyle(.push)
+			return vc
+		}
+
+		// 回放数据（activity）通过 ctx 透传，避免二次网络请求；nil 时占位页按 id 兜底
+		register(path: "activity/playback") { route, ctx in
+			guard let id = route.parameters["id"], !id.isEmpty else { return nil }
+			let vc = TrackPlaybackViewController(
+				activityId: id,
+				viewModel: ctx as? ActivityDetailViewModel
 			)
 			vc.BUD.setTransitionStyle(.push)
 			return vc
