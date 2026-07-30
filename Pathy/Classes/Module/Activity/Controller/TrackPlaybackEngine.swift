@@ -9,11 +9,12 @@ import CoreLocation
 import Foundation
 import QuartzCore
 
-/// 轨迹回放时间轴驱动器（纯逻辑，不含 Mapbox）。
+/// 轨迹回放驱动器（纯逻辑，不含 Mapbox）。
 ///
-/// 把每段相邻点的播放时长设为 `距离 / max(速度, 下限)`（∝ 真实停留、带下限防冻结），
-/// 归一化到总时长 `T`（真实时长映射 6~25s）。`CADisplayLink` 逐帧推进播放时钟，
+/// 全程匀速：时钟以「已行距离（米）」为基准，每帧按 `playbackSpeed × 倍速` 推进，
+/// 与录制时的真实速度剖面无关（堵车段不再被拉长）。`CADisplayLink` 逐帧推进，
 /// 输出当前段索引、段内距离、进度与格式化的速度/海拔/距离，供地图/HUD/进度条消费。
+/// HUD 的速度仍取记录点的真实速度，因此数字会跳而光标匀速，属预期。
 final class TrackPlaybackEngine {
 
 	// MARK: - Frame
@@ -43,8 +44,11 @@ final class TrackPlaybackEngine {
 
 	// MARK: - Config（可调）
 
-	/// 速度下限（m/s），防止停车/慢速段时长发散、画笔冻结
-	private static let vFloor: Double = 0.5
+	/// 1x 下沿轨迹的固定推进速度（m/s）
+	static let defaultPlaybackSpeed: Double = 150
+
+	/// 当前推进速度（m/s）；DEBUG 步进控件可现场调整，改动下一帧生效
+	var playbackSpeed: Double = TrackPlaybackEngine.defaultPlaybackSpeed
 
 	private let speedFactor: Double
 	private let elevationFactor: Double
@@ -60,17 +64,16 @@ final class TrackPlaybackEngine {
 		let speed: Double
 		/// 海拔（米）
 		let altitude: Double
-		/// 累计已行距离（米，仅段内累加，不含跨段跳变）
+		/// 累计已行距离（米，仅段内累加，不含跨段跳变）；单调递增，即时间轴的查找键
 		let cumulativeDistance: Double
-		/// 该节点对应的播放时刻（0...T 秒）
-		let time: Double
 	}
 
 	private var nodes: [Node] = []
-	/// 1x 总时长 T（秒）
-	private let totalDuration: Double
+	/// 轨迹总长（米，跨段暂停不计）
+	private var totalDistance: Double = 0
 
-	private var clock: Double = 0
+	/// 播放时钟：已行距离（米）
+	private var travelled: Double = 0
 	private var multiplier: Double = 1
 
 	private var displayLink: CADisplayLink?
@@ -78,11 +81,10 @@ final class TrackPlaybackEngine {
 
 	// MARK: - Initialization
 
-	init(segments: [[CLLocation]], realDuration: TimeInterval, useMiles: Bool) {
+	init(segments: [[CLLocation]], useMiles: Bool) {
 		speedFactor = useMiles ? 2.237 : 3.6
 		elevationFactor = useMiles ? 3.28084 : 1
 		distanceFactor = useMiles ? 1 / 1609.34 : 1 / 1000
-		totalDuration = Self.mapDuration(realDuration)
 		buildTimeline(segments: segments)
 	}
 
@@ -92,52 +94,31 @@ final class TrackPlaybackEngine {
 
 	// MARK: - Timeline Build
 
-	/// 1x 总时长映射：真实越长越接近 25s，越短越接近 6s（12s≈6s）。曲线可调
-	private static func mapDuration(_ realDuration: TimeInterval) -> Double {
-		let m = max(0, realDuration - 12)
-		let t = 6 + 19 * (m / (m + 600))
-		return min(25, max(6, t))
-	}
-
+	/// 建立按累计距离索引的节点表；跨段暂停既不计距离也不耗播放时间
 	private func buildTimeline(segments: [[CLLocation]]) {
-		var raw: [Node] = []
-		var rawTime: Double = 0
+		var built: [Node] = []
 		var cumulativeDistance: Double = 0
 
 		for (segmentIndex, segment) in segments.enumerated() {
 			var distanceIntoSegment: Double = 0
 			for (index, location) in segment.enumerated() {
 				if index > 0 {
-					let previous = segment[index - 1]
-					let dd = location.distance(from: previous)
-					let v = max((max(0, previous.speed) + max(0, location.speed)) / 2, Self.vFloor)
-					rawTime += dd / v
+					let dd = location.distance(from: segment[index - 1])
 					distanceIntoSegment += dd
 					cumulativeDistance += dd
 				}
-				raw.append(Node(
+				built.append(Node(
 					segmentIndex: segmentIndex,
 					distanceIntoSegment: distanceIntoSegment,
 					speed: max(0, location.speed),
 					altitude: location.altitude,
-					cumulativeDistance: cumulativeDistance,
-					time: rawTime
+					cumulativeDistance: cumulativeDistance
 				))
 			}
 		}
 
-		// 归一化播放时刻到 [0, T]
-		let scale = rawTime > 0 ? totalDuration / rawTime : 0
-		nodes = raw.map {
-			Node(
-				segmentIndex: $0.segmentIndex,
-				distanceIntoSegment: $0.distanceIntoSegment,
-				speed: $0.speed,
-				altitude: $0.altitude,
-				cumulativeDistance: $0.cumulativeDistance,
-				time: $0.time * scale
-			)
-		}
+		nodes = built
+		totalDistance = built.last?.cumulativeDistance ?? 0
 	}
 
 	// MARK: - Transport
@@ -162,15 +143,15 @@ final class TrackPlaybackEngine {
 	func replay() {
 		stopDisplayLink()
 		isFinished = false
-		clock = 0
+		travelled = 0
 		emitFrame()
 		play()
 	}
 
-	/// 跳转到指定进度（0...1），实时刷新一帧
+	/// 跳转到指定进度（0...1），实时刷新一帧。匀速下进度即距离占比
 	func seek(toProgress progress: Double) {
 		let clamped = min(1, max(0, progress))
-		clock = clamped * totalDuration
+		travelled = clamped * totalDistance
 		isFinished = clamped >= 1
 		emitFrame()
 		if isFinished {
@@ -202,10 +183,11 @@ final class TrackPlaybackEngine {
 		let now = link.timestamp
 		let dt = lastTimestamp == 0 ? 0 : (now - lastTimestamp)
 		lastTimestamp = now
-		clock += dt * multiplier
+		// 匀速推进：每帧前进 速度 × 倍速 × dt（米）
+		travelled += dt * playbackSpeed * multiplier
 
-		if clock >= totalDuration {
-			clock = totalDuration
+		if travelled >= totalDistance {
+			travelled = totalDistance
 			emitFrame()
 			stopDisplayLink()
 			isPlaying = false
@@ -219,21 +201,21 @@ final class TrackPlaybackEngine {
 	// MARK: - Frame
 
 	private func emitFrame() {
-		guard let frame = frame(at: clock) else { return }
+		guard let frame = frame(atDistance: travelled) else { return }
 		onFrame?(frame)
 	}
 
-	private func frame(at time: Double) -> Frame? {
+	private func frame(atDistance distance: Double) -> Frame? {
 		guard !nodes.isEmpty else { return nil }
-		let progress = totalDuration > 0 ? time / totalDuration : 1
+		let progress = totalDistance > 0 ? distance / totalDistance : 1
 
-		// 取最后一个 time <= 当前时刻的节点（相等时刻取靠后者，天然跳到下一段起点）
+		// 取最后一个累计距离 <= 当前距离的节点（相等时取靠后者，天然跳到下一段起点）
 		var lo = 0
 		var hi = nodes.count - 1
 		var idx = 0
 		while lo <= hi {
 			let mid = (lo + hi) / 2
-			if nodes[mid].time <= time {
+			if nodes[mid].cumulativeDistance <= distance {
 				idx = mid
 				lo = mid + 1
 			} else {
@@ -246,12 +228,12 @@ final class TrackPlaybackEngine {
 			return frame(from: a, progress: progress)
 		}
 		let b = nodes[idx + 1]
-		let span = b.time - a.time
+		let span = b.cumulativeDistance - a.cumulativeDistance
 		// 同段内线性插值；跨段边界（span<=0 或不同段）直接用 a（已是段内定位）
 		guard span > 0, a.segmentIndex == b.segmentIndex else {
 			return frame(from: a, progress: progress)
 		}
-		let f = (time - a.time) / span
+		let f = (distance - a.cumulativeDistance) / span
 		return Frame(
 			segmentIndex: a.segmentIndex,
 			distanceIntoSegment: a.distanceIntoSegment + f * (b.distanceIntoSegment - a.distanceIntoSegment),

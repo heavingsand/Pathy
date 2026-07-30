@@ -97,6 +97,57 @@ final class TrackPlaybackViewController: BUDViewController {
 		return button
 	}()
 
+	#if DEBUG
+	/// 调参控件总开关：参数已定版，暂时藏起来；需要再调参时改回 true
+	private static let showsDebugSteppers = false
+
+	/// 调参用：现场增减跟随镜头的缩放级别 / 俯仰角 / 匀速推进速度 / 转向平滑
+	private static let debugZoomStep: CGFloat = 0.5
+	private static let debugZoomRange: ClosedRange<CGFloat> = 10...20
+	private static let debugPitchStep: CGFloat = 5
+	private static let debugPitchRange: ClosedRange<CGFloat> = 0...85
+	private static let debugSpeedStep: Double = 50
+	private static let debugSpeedRange: ClosedRange<Double> = 50...1000
+	private static let debugTurnStep: Double = 0.1
+	private static let debugTurnRange: ClosedRange<Double> = 0.1...5
+
+	/// engine 要等数据 + 地图就绪才创建，先在此存速度，创建后回灌
+	private var debugPlaybackSpeed: Double = TrackPlaybackEngine.defaultPlaybackSpeed
+
+	private lazy var debugZoomLabel = makeDebugValueLabel()
+	private lazy var debugPitchLabel = makeDebugValueLabel()
+	private lazy var debugSpeedLabel = makeDebugValueLabel()
+	private lazy var debugTurnLabel = makeDebugValueLabel()
+
+	private lazy var debugZoomStepper = makeDebugStepper(
+		label: debugZoomLabel,
+		onDecrease: { [weak self] in self?.adjustDebugZoom(by: -Self.debugZoomStep) },
+		onIncrease: { [weak self] in self?.adjustDebugZoom(by: Self.debugZoomStep) }
+	)
+
+	private lazy var debugPitchStepper = makeDebugStepper(
+		label: debugPitchLabel,
+		onDecrease: { [weak self] in self?.adjustDebugPitch(by: -Self.debugPitchStep) },
+		onIncrease: { [weak self] in self?.adjustDebugPitch(by: Self.debugPitchStep) }
+	)
+
+	private lazy var debugSpeedStepper = makeDebugStepper(
+		label: debugSpeedLabel,
+		onDecrease: { [weak self] in self?.adjustDebugSpeed(by: -Self.debugSpeedStep) },
+		onIncrease: { [weak self] in self?.adjustDebugSpeed(by: Self.debugSpeedStep) }
+	)
+
+	private lazy var debugTurnStepper = makeDebugStepper(
+		label: debugTurnLabel,
+		onDecrease: { [weak self] in self?.adjustDebugTurn(by: -Self.debugTurnStep) },
+		onIncrease: { [weak self] in self?.adjustDebugTurn(by: Self.debugTurnStep) }
+	)
+
+	private var debugSteppers: [UIStackView] {
+		[debugZoomStepper, debugPitchStepper, debugSpeedStepper, debugTurnStepper]
+	}
+	#endif
+
 	private lazy var immersiveTapGesture: UITapGestureRecognizer = {
 		let gesture = UITapGestureRecognizer(target: self, action: #selector(handleImmersiveTap))
 		gesture.cancelsTouchesInView = false
@@ -173,6 +224,9 @@ final class TrackPlaybackViewController: BUDViewController {
 		view.addSubview(hudView)
 		view.addSubview(controlBar)
 		view.addSubview(recenterButton)
+		#if DEBUG
+		debugSteppers.forEach { view.addSubview($0) }
+		#endif
 	}
 
 	private func layoutSubviews() {
@@ -200,6 +254,24 @@ final class TrackPlaybackViewController: BUDViewController {
 			make.trailing.equalTo(controlBar.snp.trailing)
 			make.bottom.equalTo(controlBar.snp.top).offset(-21)
 		}
+		#if DEBUG
+		debugZoomStepper.snp.makeConstraints { make in
+			make.trailing.equalTo(controlBar.snp.trailing)
+			make.bottom.equalTo(recenterButton.snp.top).offset(-12)
+		}
+		debugPitchStepper.snp.makeConstraints { make in
+			make.trailing.equalTo(controlBar.snp.trailing)
+			make.bottom.equalTo(debugZoomStepper.snp.top).offset(-8)
+		}
+		debugSpeedStepper.snp.makeConstraints { make in
+			make.trailing.equalTo(controlBar.snp.trailing)
+			make.bottom.equalTo(debugPitchStepper.snp.top).offset(-8)
+		}
+		debugTurnStepper.snp.makeConstraints { make in
+			make.trailing.equalTo(controlBar.snp.trailing)
+			make.bottom.equalTo(debugSpeedStepper.snp.top).offset(-8)
+		}
+		#endif
 	}
 
 	private func configure() {
@@ -224,6 +296,14 @@ final class TrackPlaybackViewController: BUDViewController {
 			isFollowing = false
 			recenterButton.isHidden = false
 		}
+
+		#if DEBUG
+		debugSteppers.forEach { $0.isHidden = !Self.showsDebugSteppers }
+		updateDebugZoomLabel()
+		updateDebugPitchLabel()
+		updateDebugSpeedLabel()
+		updateDebugTurnLabel()
+		#endif
 
 		applyViewModel()
 	}
@@ -279,10 +359,12 @@ final class TrackPlaybackViewController: BUDViewController {
 
 		let engine = TrackPlaybackEngine(
 			segments: viewModel.clSegments,
-			realDuration: viewModel.activity.duration,
 			useMiles: viewModel.useMiles
 		)
 		engine.setMultiplier(speedMultiplier)
+		#if DEBUG
+		engine.playbackSpeed = debugPlaybackSpeed
+		#endif
 		engine.onFrame = { [weak self] frame in
 			guard let self else { return }
 			mapView.renderPlayback(
@@ -547,6 +629,103 @@ final class TrackPlaybackViewController: BUDViewController {
 	}
 }
 
+// MARK: - Debug
+
+#if DEBUG
+extension TrackPlaybackViewController {
+	fileprivate func makeDebugValueLabel() -> UILabel {
+		UILabel().then {
+			$0.font = .bud.medium(size: 14)
+			$0.textColor = .black
+			$0.textAlignment = .center
+		}
+	}
+
+	fileprivate func makeDebugStepper(
+		label: UILabel,
+		onDecrease: @escaping () -> Void,
+		onIncrease: @escaping () -> Void
+	) -> UIStackView {
+		UIStackView(arrangedSubviews: [
+			makeDebugStepButton(title: "−", action: onDecrease),
+			label,
+			makeDebugStepButton(title: "＋", action: onIncrease),
+		]).then {
+			$0.axis = .horizontal
+			$0.alignment = .center
+			$0.spacing = 4
+			$0.isLayoutMarginsRelativeArrangement = true
+			$0.layoutMargins = UIEdgeInsets(top: 6, left: 10, bottom: 6, right: 10)
+			$0.backgroundColor = .white
+			$0.layer.cornerRadius = 18
+			$0.layer.shadowColor = UIColor.black.cgColor
+			$0.layer.shadowOpacity = 0.15
+			$0.layer.shadowRadius = 8
+			$0.layer.shadowOffset = CGSize(width: 0, height: 2)
+		}
+	}
+
+	fileprivate func makeDebugStepButton(title: String, action: @escaping () -> Void) -> UIButton {
+		var config = UIButton.Configuration.plain()
+		config.title = title
+		config.baseForegroundColor = .black
+		config.contentInsets = NSDirectionalEdgeInsets(top: 2, leading: 8, bottom: 2, trailing: 8)
+		config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
+			var outgoing = incoming
+			outgoing.font = .bud.medium(size: 18)
+			return outgoing
+		}
+		return UIButton(configuration: config).then {
+			$0.addAction(UIAction { _ in action() }, for: .touchUpInside)
+		}
+	}
+
+	fileprivate func adjustDebugZoom(by delta: CGFloat) {
+		let range = Self.debugZoomRange
+		mapView.playbackZoom = min(max(mapView.playbackZoom + delta, range.lowerBound), range.upperBound)
+		updateDebugZoomLabel()
+	}
+
+	fileprivate func updateDebugZoomLabel() {
+		debugZoomLabel.text = String(format: "Zoom %.1f", mapView.playbackZoom)
+	}
+
+	fileprivate func adjustDebugPitch(by delta: CGFloat) {
+		let range = Self.debugPitchRange
+		mapView.playbackPitch = min(max(mapView.playbackPitch + delta, range.lowerBound), range.upperBound)
+		updateDebugPitchLabel()
+	}
+
+	fileprivate func updateDebugPitchLabel() {
+		debugPitchLabel.text = String(format: "Pitch %.0f°", mapView.playbackPitch)
+	}
+
+	/// 匀速推进速度（m/s）：engine 未创建时先存在本地，创建后回灌
+	fileprivate func adjustDebugSpeed(by delta: Double) {
+		let range = Self.debugSpeedRange
+		debugPlaybackSpeed = min(max(debugPlaybackSpeed + delta, range.lowerBound), range.upperBound)
+		engine?.playbackSpeed = debugPlaybackSpeed
+		updateDebugSpeedLabel()
+	}
+
+	fileprivate func updateDebugSpeedLabel() {
+		debugSpeedLabel.text = String(format: "Speed %.0f m/s", debugPlaybackSpeed)
+	}
+
+	/// 跟随方位的平滑时间常数（秒），越大转向越柔和、过弯滞后越明显
+	fileprivate func adjustDebugTurn(by delta: Double) {
+		let range = Self.debugTurnRange
+		let updated = mapView.followBearingTimeConstant + delta
+		mapView.followBearingTimeConstant = min(max(updated, range.lowerBound), range.upperBound)
+		updateDebugTurnLabel()
+	}
+
+	fileprivate func updateDebugTurnLabel() {
+		debugTurnLabel.text = String(format: "Turn %.1fs", mapView.followBearingTimeConstant)
+	}
+}
+#endif
+
 // MARK: - UIGestureRecognizerDelegate
 
 extension TrackPlaybackViewController: UIGestureRecognizerDelegate {
@@ -557,13 +736,16 @@ extension TrackPlaybackViewController: UIGestureRecognizerDelegate {
 			let touchedView = touch.view else {
 			return false
 		}
-		let interactiveViews = [
+		var interactiveViews = [
 			controlBar,
 			recenterButton,
 			navBar,
 			speedMenu,
 			speedMenuBackdrop,
 		].compactMap { $0 }
+		#if DEBUG
+		interactiveViews.append(contentsOf: debugSteppers)
+		#endif
 		return !interactiveViews.contains { touchedView.isDescendant(of: $0) }
 	}
 
