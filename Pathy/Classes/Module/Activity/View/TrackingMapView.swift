@@ -8,7 +8,8 @@
 import UIKit
 import Combine
 import CoreLocation
-import MapboxMaps
+// logo/attribution 的 visibility 选项在 Restricted SPI 内
+@_spi(Restricted) import MapboxMaps
 import SnapKit
 
 // MARK: - 地图配置
@@ -24,7 +25,7 @@ struct TrackingMapConfig {
 
   /// 默认配置
   static let `default` = TrackingMapConfig(
-    routeColor: UIColor(red: 0.45, green: 0.51, blue: 0.98, alpha: 1),
+    routeColor: UIColor(red: 0.4, green: 0.4, blue: 0.95, alpha: 1),
     routeWidth: 5.0,
     mapPadding: UIEdgeInsets(top: 80, left: 40, bottom: 300, right: 40)
   )
@@ -106,6 +107,16 @@ final class TrackingMapView: UIView {
     didSet {
       guard showsEndMarker != oldValue, isMapLoaded else { return }
       updateEndPointLayer()
+    }
+  }
+
+  /// 隐藏 Mapbox logo 与 attribution 角标（小尺寸预览场景）。
+  /// 必须走 options 的 visibility：直接改 ornament 视图的 isHidden 会被 updateOrnaments() 重置
+  var hidesMapboxOrnaments: Bool = false {
+    didSet {
+      let visibility: OrnamentVisibility = hidesMapboxOrnaments ? .hidden : .visible
+      mapView.ornaments.options.logo.visibility = visibility
+      mapView.ornaments.options.attributionButton.visibility = visibility
     }
   }
 
