@@ -27,6 +27,10 @@ enum GenerateTripService {
 
 	/// driving 距离过滤：与上一保留点相距 >= 10m 才入轨
 	private static let minimumRecordDistance: CLLocationDistance = 10
+	/// 相邻落点之间道路折点的补点阈值（米）：折点偏离两落点连线超过该值就必须补回。
+	/// 1Hz 时间采样一秒跨过十几米、会整段跨过弯道与路口的折点，只连相邻落点等于
+	/// 从弯道内侧抄近路（90° 路口可差 6~9m，宽于一个车道），视觉上就是压在建筑和山体上
+	private static let maxChordDeviation: CLLocationDistance = 3
 	/// GPS 1Hz：轨迹点的采样网格
 	private static let sampleInterval: TimeInterval = 1
 	/// 动力学内部积分步长。必须远小于采样间隔：显式欧拉在刹车包络上的
@@ -76,13 +80,36 @@ enum GenerateTripService {
 	/// 距起点/终点太近的信号灯不停（起步要提速，终点本身要刹停）
 	private static let signalEndClearance: CLLocationDistance = 30
 
+	// MARK: - 首末连接段参数
+
+	/// Directions 会把起终点吸附到最近的可行驶道路，几何首末点与用户所选地点存在偏移
+	/// （街边地址几米、POI 是质心时可达数百米）。偏移超过该值就补连接段，
+	/// 保证轨迹首末点与所选地点严格重合；不设上限——所选点离路网多远都要走到点上。
+	/// 阈值只用于挡掉亚米级差异（该量级肉眼与 GPS 噪声都不可分辨，补进去只会多一个退化段）
+	private static let bridgeMinGap: CLLocationDistance = 0.5
+	/// 连接段（驶入 / 驶出场地）目标速度，m/s（约 14km/h）
+	private static let bridgeCruiseSpeed: Double = 4
+
 	// MARK: - Public
 
-	static func makeTrip(route: MapboxDirectionsRes, departure: DepartureTime) -> GeneratedTrip {
-		let coords = route.geometry.coordinates.compactMap { pair -> CLLocationCoordinate2D? in
-			guard pair.count >= 2 else { return nil }
-			return CLLocationCoordinate2D(latitude: pair[1], longitude: pair[0])
-		}
+	/// - Parameters:
+	///   - origin: 用户所选起点（非 Directions 吸附点），用于补首连接段
+	///   - destination: 用户所选终点，用于补末连接段
+	static func makeTrip(
+		route: MapboxDirectionsRes,
+		origin: CLLocationCoordinate2D,
+		destination: CLLocationCoordinate2D,
+		departure: DepartureTime
+	) -> GeneratedTrip {
+		let roadCoords = roadCoordinates(of: route)
+		let bridge = bridged(roadCoords: roadCoords, origin: origin, destination: destination)
+		let coords = bridge.coords
+		logRouteFidelity(
+			route: route,
+			roadCoords: roadCoords,
+			origin: origin,
+			destination: destination
+		)
 
 		let path = RoutePath(coords: coords)
 		guard coords.count >= 2, path.totalLength > 0 else {
@@ -99,8 +126,12 @@ enum GenerateTripService {
 			)
 		}
 
-		let (targets, isSynthetic) = targetSpeeds(route: route, path: path)
-		let stops = plannedStops(route: route, path: path)
+		let (targets, isSynthetic) = targetSpeeds(route: route, path: path, bridge: bridge)
+		let stops = plannedStops(
+			route: route,
+			path: path,
+			coordinateIndexOffset: bridge.head == nil ? 0 : 1
+		)
 		let samples = simulate(
 			path: path,
 			targets: targets,
@@ -112,9 +143,11 @@ enum GenerateTripService {
 		let startDate = resolveStartDate(departure: departure, totalDuration: totalDuration)
 
 		// 采样落点：1Hz 样本过 10m 距离过滤（低速/停车段自然稀疏），
-		// 首末点与停靠点到站样本（关键帧）必发，保证刹停过程在图表上可见
+		// 首末点与停靠点到站样本（关键帧）必发，保证刹停过程在图表上可见；
+		// 相邻落点之间被时间采样跨过的弯道折点按 maxChordDeviation 补回（不受距离过滤约束），
+		// 保证绘制折线始终贴着道路，不从路口拐角与弯道内侧抄近路
 		var locations: [CLLocation] = []
-		var lastEmitted: CLLocation?
+		var lastEmitted: (sample: Sample, location: CLLocation)?
 		for (index, sample) in samples.enumerated() {
 			let location = makeLocation(
 				coordinate: path.coordinate(at: sample.s),
@@ -123,18 +156,140 @@ enum GenerateTripService {
 			)
 			let isForced = index == 0 || index == samples.count - 1 || sample.isKeyframe
 			if !isForced, let last = lastEmitted,
-				location.distance(from: last) < minimumRecordDistance {
+				location.distance(from: last.location) < minimumRecordDistance {
 				continue
 			}
+			if let last = lastEmitted {
+				locations.append(contentsOf: roadVertexLocations(
+					path: path,
+					from: last.sample,
+					to: sample,
+					startDate: startDate
+				))
+			}
 			locations.append(location)
-			lastEmitted = location
+			lastEmitted = (sample, location)
 		}
 
 		return GeneratedTrip(
 			locations: locations,
 			startDate: startDate,
 			duration: totalDuration,
-			distance: route.distance
+			distance: route.distance + (bridge.head ?? 0) + (bridge.tail ?? 0)
+		)
+	}
+
+	/// 预览用坐标：路线几何 + 首末连接段（与生成轨迹同一口径，仅坐标无速度 / 时间戳），
+	/// 保证表单页预览线与最终生成的轨迹首末点一致
+	static func trackCoordinates(
+		route: MapboxDirectionsRes,
+		origin: CLLocationCoordinate2D,
+		destination: CLLocationCoordinate2D
+	) -> [CLLocationCoordinate2D] {
+		bridged(
+			roadCoords: roadCoordinates(of: route),
+			origin: origin,
+			destination: destination
+		).coords
+	}
+
+	// MARK: - 路线几何
+
+	/// GeoJSON [lon, lat] 转坐标（长度不足的异常点丢弃）
+	private static func roadCoordinates(of route: MapboxDirectionsRes) -> [CLLocationCoordinate2D] {
+		route.geometry.coordinates.compactMap { pair -> CLLocationCoordinate2D? in
+			guard pair.count >= 2 else { return nil }
+			return CLLocationCoordinate2D(latitude: pair[1], longitude: pair[0])
+		}
+	}
+
+	/// 道路几何 + 首末连接段。head / tail 为对应连接段长度（米），nil 表示未补
+	private static func bridged(
+		roadCoords: [CLLocationCoordinate2D],
+		origin: CLLocationCoordinate2D,
+		destination: CLLocationCoordinate2D
+	) -> (coords: [CLLocationCoordinate2D], head: CLLocationDistance?, tail: CLLocationDistance?) {
+		guard let first = roadCoords.first, let last = roadCoords.last else {
+			return (roadCoords, nil, nil)
+		}
+		let headGap = distance(from: origin, to: first)
+		let tailGap = distance(from: last, to: destination)
+		let head = headGap >= bridgeMinGap ? headGap : nil
+		let tail = tailGap >= bridgeMinGap ? tailGap : nil
+
+		var coords = roadCoords
+		if head != nil {
+			coords.insert(origin, at: 0)
+		}
+		if tail != nil {
+			coords.append(destination)
+		}
+		return (coords, head, tail)
+	}
+
+	/// 两点间距（米）
+	private static func distance(
+		from: CLLocationCoordinate2D,
+		to: CLLocationCoordinate2D
+	) -> CLLocationDistance {
+		CLLocation(latitude: from.latitude, longitude: from.longitude)
+			.distance(from: CLLocation(latitude: to.latitude, longitude: to.longitude))
+	}
+
+	/// 两个落点之间被时间采样跨过的道路折点：偏离两点连线超过 maxChordDeviation 的必须补回。
+	/// 时间戳与速度按弧长比例插值，与相邻样本保持连续（不产生速度尖刺）
+	private static func roadVertexLocations(
+		path: RoutePath,
+		from previous: Sample,
+		to current: Sample,
+		startDate: Date
+	) -> [CLLocation] {
+		let span = current.s - previous.s
+		guard span > 0 else { return [] }
+		return path
+			.deviatingVertexLengths(from: previous.s, to: current.s, tolerance: maxChordDeviation)
+			.map { vertexS in
+				let ratio = (vertexS - previous.s) / span
+				return makeLocation(
+					coordinate: path.coordinate(at: vertexS),
+					speed: previous.v + (current.v - previous.v) * ratio,
+					timestamp: startDate.addingTimeInterval(
+						previous.time + (current.time - previous.time) * ratio
+					)
+				)
+			}
+	}
+
+	/// 生成侧诊断（仅 DEBUG）：一行判断服务端是否给了完整分辨率的驾车路线——
+	/// avgSpacing 正常 10~30m（overview 非 full 会抽稀到 60m 以上）、
+	/// annotation 与几何段数不匹配同样说明几何被抽稀、impliedSpeed < 3m/s 说明不是驾车 profile；
+	/// snapStart / snapEnd 为所选地点到吸附点的距离，即补出来的首末连接段长度
+	private static func logRouteFidelity(
+		route: MapboxDirectionsRes,
+		roadCoords: [CLLocationCoordinate2D],
+		origin: CLLocationCoordinate2D,
+		destination: CLLocationCoordinate2D
+	) {
+		let snapStart = roadCoords.first.map { distance(from: origin, to: $0) } ?? 0
+		let snapEnd = roadCoords.last.map { distance(from: $0, to: destination) } ?? 0
+		let roadSegmentCount = max(roadCoords.count - 1, 0)
+		let annotationState: String
+		if let speedCount = route.annotation?.speed.count {
+			annotationState = speedCount == roadSegmentCount
+				? "aligned"
+				: "mismatch(\(speedCount)/\(roadSegmentCount))"
+		} else {
+			annotationState = "missing"
+		}
+		let spacing = roadSegmentCount > 0 ? route.distance / Double(roadSegmentCount) : 0
+		BUDLog(
+			"""
+			Generate trip route: distance=\(Int(route.distance))m duration=\(Int(route.duration))s \
+			impliedSpeed=\(String(format: "%.1f", route.distance / max(route.duration, 1)))m/s \
+			vertices=\(roadCoords.count) avgSpacing=\(String(format: "%.1f", spacing))m \
+			annotation=\(annotationState) signals=\(route.trafficSignals?.count ?? 0) \
+			snapStart=\(Int(snapStart))m snapEnd=\(Int(snapEnd))m
+			"""
 		)
 	}
 
@@ -267,29 +422,49 @@ enum GenerateTripService {
 		return samples
 	}
 
-	/// 每段（coordinates[i] → [i+1]）的目标巡航速度：
-	/// annotation.speed（已含实时路况快慢）；缺失或长度不匹配时退化为全程基准速度，
-	/// isSynthetic = true 时模拟侧需自行合成车流起伏
+	/// 每段（coords[i] → [i+1]）的目标巡航速度，长度恒等于 path.segmentCount：
+	/// 道路段取 annotation.speed（已含实时路况快慢），缺失或长度不匹配时退化为全程基准速度
+	/// （isSynthetic = true，模拟侧自行合成车流起伏）；首末连接段取 bridgeCruiseSpeed
 	private static func targetSpeeds(
 		route: MapboxDirectionsRes,
-		path: RoutePath
+		path: RoutePath,
+		bridge: (coords: [CLLocationCoordinate2D], head: CLLocationDistance?, tail: CLLocationDistance?)
 	) -> (values: [Double], isSynthetic: Bool) {
-		let segmentCount = path.segmentCount
-		if let annotation = route.annotation, annotation.speed.count == segmentCount {
-			return (annotation.speed.map { max($0, minimumCruiseSpeed) }, false)
-		}
+		let headCount = bridge.head == nil ? 0 : 1
+		let tailCount = bridge.tail == nil ? 0 : 1
+		let roadSegmentCount = max(path.segmentCount - headCount - tailCount, 0)
 		let baseSpeed = max(route.distance / max(route.duration, 1), minimumCruiseSpeed)
-		return (Array(repeating: baseSpeed, count: segmentCount), true)
+
+		var values: [Double]
+		var isSynthetic: Bool
+		if let annotation = route.annotation, annotation.speed.count == roadSegmentCount {
+			// 非有限值会顺着 v 传染到弧长 s，令模拟循环首轮即退出（整条轨迹退化为首末两点直线），
+			// 单段异常降级为全程基准速度
+			values = annotation.speed.map { $0.isFinite ? max($0, minimumCruiseSpeed) : baseSpeed }
+			isSynthetic = false
+		} else {
+			values = Array(repeating: baseSpeed, count: roadSegmentCount)
+			isSynthetic = true
+		}
+		values.insert(contentsOf: Array(repeating: bridgeCruiseSpeed, count: headCount), at: 0)
+		values.append(contentsOf: Array(repeating: bridgeCruiseSpeed, count: tailCount))
+		return (values, isSynthetic)
 	}
 
 	/// 随机挑选部分信号灯作为途中停靠点（带最小间距与首末端豁免），终点固定刹停
-	private static func plannedStops(route: MapboxDirectionsRes, path: RoutePath) -> [PlannedStop] {
+	/// - Parameter coordinateIndexOffset: 补首连接段后几何下标整体后移的量
+	private static func plannedStops(
+		route: MapboxDirectionsRes,
+		path: RoutePath,
+		coordinateIndexOffset: Int
+	) -> [PlannedStop] {
 		var stops: [PlannedStop] = []
 		var lastStopS = -signalMinSpacing
 		let signals = (route.trafficSignals ?? []).sorted { $0.geometryIndex < $1.geometryIndex }
 		for signal in signals {
-			guard signal.geometryIndex > 0, signal.geometryIndex < path.segmentCount else { continue }
-			let s = path.length(atCoordinateIndex: signal.geometryIndex)
+			let index = signal.geometryIndex + coordinateIndexOffset
+			guard signal.geometryIndex > 0, index < path.segmentCount else { continue }
+			let s = path.length(atCoordinateIndex: index)
 			guard
 				s >= signalEndClearance,
 				s <= path.totalLength - signalEndClearance,
@@ -338,6 +513,105 @@ enum GenerateTripService {
 				if cumulative[mid] <= s { low = mid } else { high = mid - 1 }
 			}
 			return min(low, segmentCount - 1)
+		}
+
+		/// 弧长区间 (fromS, toS) 内、偏离两端连线超过 tolerance 的折点弧长（升序）。
+		/// 时间采样跨过的弯道折点由此补回，绘制折线与道路的最大偏差不超过 tolerance
+		func deviatingVertexLengths(
+			from fromS: Double,
+			to toS: Double,
+			tolerance: CLLocationDistance
+		) -> [Double] {
+			// 区间本身短于 tolerance 时，任何折点的垂距都不可能超过 tolerance（上界为区间长的一半）
+			guard toS - fromS > tolerance else { return [] }
+			let lower = firstVertexIndex(beyond: fromS)
+			let upper = firstVertexIndex(beyond: toS)
+			guard lower < upper else { return [] }
+			var result: [Double] = []
+			appendDeviatingVertices(
+				in: lower..<upper,
+				from: coordinate(at: fromS),
+				to: coordinate(at: toS),
+				tolerance: tolerance,
+				into: &result
+			)
+			return result
+		}
+
+		/// 第一个弧长 > s 的折点下标（cumulative 单调不减，二分）
+		private func firstVertexIndex(beyond s: Double) -> Int {
+			var low = 0
+			var high = cumulative.count
+			while low < high {
+				let mid = (low + high) / 2
+				if cumulative[mid] > s { high = mid } else { low = mid + 1 }
+			}
+			return low
+		}
+
+		/// Douglas–Peucker 取舍：区间内垂距最远的折点超过 tolerance 就保留，
+		/// 再对其两侧子区间递归判定（中序遍历，结果天然按弧长升序）
+		private func appendDeviatingVertices(
+			in indices: Range<Int>,
+			from start: CLLocationCoordinate2D,
+			to end: CLLocationCoordinate2D,
+			tolerance: CLLocationDistance,
+			into result: inout [Double]
+		) {
+			guard !indices.isEmpty else { return }
+			var farthest = indices.lowerBound
+			var maxDeviation = -1.0
+			for index in indices {
+				let deviation = Self.deviation(of: coords[index], fromChord: start, to: end)
+				if deviation > maxDeviation {
+					maxDeviation = deviation
+					farthest = index
+				}
+			}
+			guard maxDeviation > tolerance else { return }
+			let apex = coords[farthest]
+			appendDeviatingVertices(
+				in: indices.lowerBound..<farthest,
+				from: start,
+				to: apex,
+				tolerance: tolerance,
+				into: &result
+			)
+			result.append(cumulative[farthest])
+			appendDeviatingVertices(
+				in: (farthest + 1)..<indices.upperBound,
+				from: apex,
+				to: end,
+				tolerance: tolerance,
+				into: &result
+			)
+		}
+
+		/// 折点到弦（start → end）的垂距，米。局部等距投影，弦长在百米级时误差可忽略
+		private static func deviation(
+			of point: CLLocationCoordinate2D,
+			fromChord start: CLLocationCoordinate2D,
+			to end: CLLocationCoordinate2D
+		) -> CLLocationDistance {
+			let metersPerDegree = 111_320.0
+			let longitudeScale = cos(start.latitude * .pi / 180)
+			func project(_ coordinate: CLLocationCoordinate2D) -> (x: Double, y: Double) {
+				(
+					(coordinate.longitude - start.longitude) * metersPerDegree * longitudeScale,
+					(coordinate.latitude - start.latitude) * metersPerDegree
+				)
+			}
+			let target = project(point)
+			let chord = project(end)
+			let chordLengthSquared = chord.x * chord.x + chord.y * chord.y
+			guard chordLengthSquared > 0 else {
+				return (target.x * target.x + target.y * target.y).squareRoot()
+			}
+			// 垂足参数夹在 [0, 1]：落在弦外的折点按到近端端点的距离计
+			let ratio = min(max((target.x * chord.x + target.y * chord.y) / chordLengthSquared, 0), 1)
+			let dx = target.x - chord.x * ratio
+			let dy = target.y - chord.y * ratio
+			return (dx * dx + dy * dy).squareRoot()
 		}
 
 		/// 弧长 s 处的坐标（段内线性插值）

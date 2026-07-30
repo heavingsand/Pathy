@@ -20,6 +20,7 @@ final class GenerateActivityViewController: BUDViewController {
 			routeCard.setStartLocation(startLocation?.name)
 			Defaults[.generateTripStartPlace] = startLocation
 			updateGenerateButtonState()
+			refreshRoutePreview()
 		}
 	}
 
@@ -28,6 +29,7 @@ final class GenerateActivityViewController: BUDViewController {
 			routeCard.setEndLocation(endLocation?.name)
 			Defaults[.generateTripEndPlace] = endLocation
 			updateGenerateButtonState()
+			refreshRoutePreview()
 		}
 	}
 
@@ -43,8 +45,44 @@ final class GenerateActivityViewController: BUDViewController {
 	/// 海拔查询（隐藏 MapView 垫底，首次生成时挂到 view 上）
 	private lazy var elevationProvider = TerrainElevationProvider(hostView: view)
 
-	/// 缩略图导出：exportSquareImage 走独立 Snapshotter，无需上屏
-	private lazy var exportMapView = TrackingMapView()
+	/// 路线预览与缩略图导出共用：exportSquareImage 走独立 Snapshotter，与上屏相机无关
+	private lazy var previewMapView = TrackingMapView().then {
+		$0.showsUserLocation = false
+		$0.hidesMapboxOrnaments = true
+		// 静态预览，禁用地图手势
+		$0.isUserInteractionEnabled = false
+	}
+
+	/// 地图卡片外层：承阴影，样式与路线/出发时间卡片一致
+	private lazy var mapCardView = UIView().then {
+		$0.backgroundColor = .white
+		$0.layer.cornerRadius = 14
+		$0.layer.shadowColor = UIColor.black.cgColor
+		$0.layer.shadowOpacity = 0.2
+		$0.layer.shadowOffset = .zero
+		$0.layer.shadowRadius = 1.2
+		$0.layer.masksToBounds = false
+	}
+
+	/// 地图卡片内层：圆角裁剪地图（外层为出阴影不能 masksToBounds）
+	private lazy var mapClipView = UIView().then {
+		$0.layer.cornerRadius = 14
+		$0.clipsToBounds = true
+	}
+
+	/// 预览请求防竞态：新选择会取消旧任务
+	private var previewTask: Task<Void, Never>?
+
+	/// 路线先于布局到达时挂起取景，等 viewDidLayoutSubviews 再执行
+	/// （zoomToFitTrack 按地图当前尺寸算相机，首次进入恢复上次选择时地图尺寸还是 0）
+	private var needsPreviewCameraFit = false
+
+	/// 已取回的预览路线及其起终点，Generate 时命中则免重复请求
+	private var previewedRoute: (
+		origin: CLLocationCoordinate2D,
+		destination: CLLocationCoordinate2D,
+		route: MapboxDirectionsRes
+	)?
 
 	private lazy var routeCard = GenerateTripRouteCardView().then {
 		$0.onStartTapped = { [weak self] in self?.handleSelectStartLocation() }
@@ -77,6 +115,13 @@ final class GenerateActivityViewController: BUDViewController {
 		restoreLastSelection()
 	}
 
+	override func viewDidLayoutSubviews() {
+		super.viewDidLayoutSubviews()
+		if needsPreviewCameraFit {
+			fitPreviewCamera()
+		}
+	}
+
 	// MARK: - Setup
 
 	private func commonInit() {
@@ -87,6 +132,9 @@ final class GenerateActivityViewController: BUDViewController {
 	private func addSubviews() {
 		view.addSubview(routeCard)
 		view.addSubview(departureCard)
+		view.addSubview(mapCardView)
+		mapCardView.addSubview(mapClipView)
+		mapClipView.addSubview(previewMapView)
 		view.addSubview(generateButton)
 	}
 
@@ -98,6 +146,19 @@ final class GenerateActivityViewController: BUDViewController {
 		departureCard.snp.makeConstraints { make in
 			make.top.equalTo(routeCard.snp.bottom).offset(12)
 			make.leading.trailing.equalTo(routeCard)
+		}
+		mapCardView.snp.makeConstraints { make in
+			make.top.equalTo(departureCard.snp.bottom).offset(12)
+			make.leading.trailing.equalTo(routeCard)
+			// 1:1 正方形预览，小屏放不下时让位于底部按钮
+			make.height.equalTo(mapCardView.snp.width).priority(.high)
+			make.bottom.lessThanOrEqualTo(generateButton.snp.top).offset(-12)
+		}
+		mapClipView.snp.makeConstraints { make in
+			make.edges.equalToSuperview()
+		}
+		previewMapView.snp.makeConstraints { make in
+			make.edges.equalToSuperview()
 		}
 		generateButton.snp.makeConstraints { make in
 			make.leading.trailing.equalTo(safeAreaLayoutGuide).inset(16)
@@ -119,6 +180,70 @@ final class GenerateActivityViewController: BUDViewController {
 		let isEnabled = startLocation != nil && endLocation != nil && !isGenerating
 		generateButton.isEnabled = isEnabled
 		generateButton.alpha = isEnabled ? 1 : 0.5
+	}
+
+	/// 起终点齐备后拉取路线绘制预览；只用路线几何，不做逐点速度模拟与海拔查询
+	private func refreshRoutePreview() {
+		previewTask?.cancel()
+		guard
+			let origin = startLocation?.locationCoordinate,
+			let destination = endLocation?.locationCoordinate
+		else {
+			previewedRoute = nil
+			previewMapView.clearTrack()
+			return
+		}
+		previewTask = Task { [weak self] in
+			do {
+				let route = try await MapboxService.fetchDirections(
+					origin: origin,
+					destination: destination
+				)
+				guard let self, !Task.isCancelled else { return }
+				previewedRoute = (origin, destination, route)
+				previewMapView.updateTrack(
+					segments: [
+						Self.routeLocations(from: route, origin: origin, destination: destination)
+					],
+					animated: false
+				)
+				fitPreviewCamera()
+			} catch {
+				BUDLog("Fetch route preview failed: \(error)")
+			}
+		}
+	}
+
+	/// 相机适配到轨迹范围；布局未就绪时挂起等 viewDidLayoutSubviews，地图未加载完时挂到加载回调
+	private func fitPreviewCamera() {
+		guard previewMapView.bounds.height > 0 else {
+			needsPreviewCameraFit = true
+			return
+		}
+		needsPreviewCameraFit = false
+		let fit: () -> Void = { [weak self] in
+			self?.previewMapView.zoomToFitTrack(
+				padding: UIEdgeInsets(top: 24, left: 24, bottom: 24, right: 24),
+				maxZoom: 16,
+				animated: false
+			)
+		}
+		if previewMapView.isMapLoaded {
+			fit()
+		} else {
+			previewMapView.onMapLoaded = fit
+		}
+	}
+
+	/// 路线几何 + 首末连接段转坐标点（与生成轨迹同一口径，仅坐标，无速度/海拔/时间戳）
+	private static func routeLocations(
+		from route: MapboxDirectionsRes,
+		origin: CLLocationCoordinate2D,
+		destination: CLLocationCoordinate2D
+	) -> [CLLocation] {
+		GenerateTripService
+			.trackCoordinates(route: route, origin: origin, destination: destination)
+			.map { CLLocation(latitude: $0.latitude, longitude: $0.longitude) }
 	}
 
 	// MARK: - Actions
@@ -163,17 +288,32 @@ final class GenerateActivityViewController: BUDViewController {
 		Task { [weak self] in
 			guard let self else { return }
 			do {
-				let route = try await MapboxService.fetchDirections(
+				// 预览已取到同起终点的路线时直接复用，免一次 Directions 请求
+				let route: MapboxDirectionsRes
+				if let previewed = previewedRoute,
+					previewed.origin.latitude == origin.latitude,
+					previewed.origin.longitude == origin.longitude,
+					previewed.destination.latitude == destination.latitude,
+					previewed.destination.longitude == destination.longitude {
+					route = previewed.route
+				} else {
+					route = try await MapboxService.fetchDirections(
+						origin: origin,
+						destination: destination
+					)
+				}
+				let trip = GenerateTripService.makeTrip(
+					route: route,
 					origin: origin,
-					destination: destination
+					destination: destination,
+					departure: departureTime
 				)
-				let trip = GenerateTripService.makeTrip(route: route, departure: departureTime)
 				let elevations = await elevationProvider.elevations(
 					for: trip.locations.map(\.coordinate)
 				)
 				let locations = Self.applying(elevations: elevations, to: trip.locations)
 
-				exportMapView.updateTrack(segments: [locations], animated: false)
+				previewMapView.updateTrack(segments: [locations], animated: false)
 				guard let image = await exportSquareImage() else {
 					await finishGenerating(errorMessage: "Unable to export map image. Please try again.")
 					return
@@ -212,7 +352,7 @@ final class GenerateActivityViewController: BUDViewController {
 
 	private func exportSquareImage() async -> UIImage? {
 		await withCheckedContinuation { continuation in
-			exportMapView.exportSquareImage(sideLength: UIScreen.main.bounds.width) { image in
+			previewMapView.exportSquareImage(sideLength: UIScreen.main.bounds.width) { image in
 				continuation.resume(returning: image)
 			}
 		}
