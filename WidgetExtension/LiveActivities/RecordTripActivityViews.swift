@@ -8,16 +8,43 @@
 import SwiftUI
 import WidgetKit
 
-// MARK: - 配色
+// MARK: - 配色与字体
 
 @available(iOS 16.2, *)
 enum RecordTripActivityStyle {
 
-	/// 项目标准紫色（暂停态强调色）
-	static let accentColor = Color(red: 0.400, green: 0.400, blue: 0.945)
+	/// 项目标准紫渐变的两端（#778EFE → #6665F1）
+	private static let accentStart = Color(red: 0x77 / 255, green: 0x8E / 255, blue: 0xFE / 255)
+	private static let accentEnd = Color(red: 0x66 / 255, green: 0x65 / 255, blue: 0xF1 / 255)
 
-	/// 标题与单位标签的次要灰
-	static let secondaryColor = Color(white: 0.55)
+	/// 暂停态标题的紫色渐变
+	static let accentGradient = LinearGradient(
+		colors: [accentStart, accentEnd],
+		startPoint: .leading,
+		endPoint: .trailing
+	)
+
+	/// 灵动岛描边着色（只接受单色，取渐变末端）
+	static let accentColor = accentEnd
+
+	/// 标题与单位标签的次要灰（#9E9EA6）
+	static let secondaryColor = Color(red: 0x9E / 255, green: 0x9E / 255, blue: 0xA6 / 255)
+
+	// MARK: 字体
+	//
+	// 设计稿使用 Inter（Google Fonts 可变字重版本，随 WidgetExtension 打包）。
+	// App target 用的是 Avenir，两边不共用，故不走 .bud 字体扩展。
+
+	/// 顶部标题：Inter Bold 17
+	static let titleFont = Font.custom(fontFamily, size: 17).weight(.bold)
+
+	/// 数据区数值：Inter Black 26
+	static let valueFont = Font.custom(fontFamily, size: 26).weight(.black)
+
+	/// 数据区单位标签：Inter Medium 11
+	static let labelFont = Font.custom(fontFamily, size: 11).weight(.medium)
+
+	private static let fontFamily = "Inter"
 }
 
 // MARK: - 冻结状态
@@ -50,9 +77,12 @@ struct RecordTripTitleText: View {
 
 	var body: some View {
 		Text(isFrozen ? "Paused" : tripName)
-			.font(.system(size: 16, weight: .heavy))
-			.foregroundColor(
-				isFrozen ? RecordTripActivityStyle.accentColor : RecordTripActivityStyle.secondaryColor
+			.font(RecordTripActivityStyle.titleFont)
+			// 暂停态标题是渐变填充，行驶态是纯灰
+			.foregroundStyle(
+				isFrozen
+					? AnyShapeStyle(RecordTripActivityStyle.accentGradient)
+					: AnyShapeStyle(RecordTripActivityStyle.secondaryColor)
 			)
 			.lineLimit(1)
 	}
@@ -76,37 +106,23 @@ struct RecordTripStatusIcon: View {
 
 // MARK: - 计时
 
-/// 数据行里的跳动计时：由系统按墙上时钟自绘，App 无需逐秒推送
+/// 跳动计时：由系统按墙上时钟自绘，App 无需逐秒推送
 ///
-/// 超过 1 小时补上小时位，与计时页 `expandedDuration` 的口径一致。
+/// 自更新的计时文本（`Text(timerInterval:)` 与 `Text(_:style:.timer)` 都一样）不按当前值排版，
+/// 而是为「可能显示的最宽取值」预留宽度——系统不可能每秒重排界面。这份多余宽度有两个副作用：
+/// 灵动岛 compact 态会被拉长；数据行里计时列会挤占另两列的空间，把数值挤到触发
+/// `minimumScaleFactor` 缩小，看起来像换了字体。
+///
+/// 所以用等宽占位文字撑出与实际渲染一致的布局宽度、计时叠在上面绘制：
+/// 宽度跟随字体与位数，而不是硬编码点数。
 @available(iOS 16.2, *)
 struct RecordTripTimerText: View {
 
 	let state: RecordTripAttributes.ContentState
 	let isStale: Bool
 
-	var body: some View {
-		Text(
-			timerInterval: state.timerRange,
-			pauseTime: state.freezeDate(isStale: isStale),
-			countsDown: false,
-			showsHours: true
-		)
-		.monospacedDigit()
-	}
-}
-
-/// 灵动岛 compact 态计时（分:秒）
-///
-/// 自更新的计时文本（`Text(timerInterval:)` 与 `Text(_:style:.timer)` 都一样）不会按当前值
-/// 排版，而是为「可能显示的最宽取值」预留宽度——系统不可能每秒重排灵动岛。所以直接放上去
-/// 不加约束，数字右侧会空出一大片，把灵动岛拉得很长。
-///
-/// 这里用等宽占位文字撑出布局宽度、计时叠在上面绘制：宽度跟随字体与位数，而不是硬编码点数。
-@available(iOS 16.2, *)
-struct RecordTripCompactTimerText: View {
-
-	let state: RecordTripAttributes.ContentState
+	/// 超过 1 小时是否补上小时位（数据行为 true，灵动岛 compact 空间紧张为 false）
+	var showsHours: Bool = true
 
 	var body: some View {
 		Text(sizingText)
@@ -115,18 +131,23 @@ struct RecordTripCompactTimerText: View {
 			.overlay {
 				Text(
 					timerInterval: state.timerRange,
-					pauseTime: nil,
+					pauseTime: state.freezeDate(isStale: isStale),
 					countsDown: false,
-					showsHours: false
+					showsHours: showsHours
 				)
 				.monospacedDigit()
 			}
 	}
 
-	/// 占位文字与计时实际渲染的位数保持一致（不显示小时位，分钟可能超过 99）
+	/// 占位文字与计时实际渲染的位数保持一致
+	///
+	/// 不显示小时位时分钟会一直往上涨，超过 99 分钟要多留一位。
 	private var sizingText: String {
-		let minutes = Int(Date().timeIntervalSince(state.timerAnchor) / 60)
-		return minutes >= 100 ? "000:00" : "00:00"
+		let elapsed = max(0, (state.pausedAt ?? Date()).timeIntervalSince(state.timerAnchor))
+		if showsHours, elapsed >= 3600 {
+			return "0:00:00"
+		}
+		return Int(elapsed / 60) >= 100 ? "000:00" : "00:00"
 	}
 }
 
@@ -158,6 +179,10 @@ struct RecordTripMetricsRow: View {
 ///
 /// 数值与标签都撑满列宽再居中：`Text(timerInterval:)` 会按「时:分:秒」的最宽形态预留宽度、
 /// 内容靠前对齐，只靠 VStack 居中会让计时数字明显偏左，与下方标签对不齐。
+///
+/// 数值**不要**加 `minimumScaleFactor`：灵动岛展开区比锁屏卡片略窄，一旦加上，26pt 的数值会被
+/// 整行一起缩到 ~18pt，而标题和标签不缩，看起来就像灵动岛换了另一套字体。去掉之后两处渲染
+/// 完全一致；实际取值（时:分:秒、一位小数的距离/速度）在最窄的列里也放得下。
 @available(iOS 16.2, *)
 private struct RecordTripMetric<Value: View>: View {
 
@@ -167,13 +192,12 @@ private struct RecordTripMetric<Value: View>: View {
 	var body: some View {
 		VStack(spacing: 4) {
 			value()
-				.font(.system(size: 26, weight: .heavy))
+				.font(RecordTripActivityStyle.valueFont)
 				.foregroundColor(.white)
 				.lineLimit(1)
-				.minimumScaleFactor(0.7)
 				.frame(maxWidth: .infinity)
 			Text(label)
-				.font(.system(size: 11, weight: .medium))
+				.font(RecordTripActivityStyle.labelFont)
 				.foregroundColor(RecordTripActivityStyle.secondaryColor)
 				.lineLimit(1)
 				.frame(maxWidth: .infinity)

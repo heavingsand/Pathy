@@ -56,7 +56,11 @@ struct RecordTripLiveActivity: Widget {
 				if isFrozen {
 					RecordTripStatusIcon(isFrozen: true, size: 24)
 				} else {
-					RecordTripCompactTimerText(state: context.state)
+					RecordTripTimerText(
+						state: context.state,
+						isStale: context.isStale,
+						showsHours: false
+					)
 				}
 			} minimal: {
 				RecordTripStatusIcon(isFrozen: isFrozen, size: 24)
