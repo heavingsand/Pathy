@@ -11,10 +11,12 @@ import Defaults
 import Foundation
 import UIKit
 
-/// 一条已完成活动的轨迹（供 Map 热力按 id 增量更新）：活动 id + 暂停切分的分段点
-struct CompletedTrackTrip {
+/// 一条已完成活动的轨迹（供 Map 热力按 id 增量更新）：活动 id + 暂停切分的分段点。
+/// 只保留坐标而非 `CLLocation`：热力渲染与取景都只用得到经纬度，
+/// 而每个采样点一个 CLLocation 对象在点数上万时的分配开销与内存占用都很可观
+struct CompletedTrackTrip: Sendable {
 	let activityId: String
-	let segments: [[CLLocation]]
+	let segments: [[CLLocationCoordinate2D]]
 }
 
 enum ActivityService {
@@ -192,12 +194,16 @@ enum ActivityService {
 		}
 		#endif
 		let tracks = try await loadActivityTracks(startDate: startDate, endDate: endDate)
-		return tracks.map { track in
-			CompletedTrackTrip(
-				activityId: track.activityId,
-				segments: decodeTrackDataJSON(track.trackDataJSON).map { $0.map(\.clLocation) }
-			)
-		}
+		// 解码整包轨迹 JSON + 转坐标是纯 CPU 活，数据量大时是几十 MB 的解析。
+		// 调用方（HeatmapViewModel）是 @MainActor，不显式 detached 就会压在主线程上
+		return await Task.detached(priority: .userInitiated) {
+			tracks.map { track in
+				CompletedTrackTrip(
+					activityId: track.activityId,
+					segments: decodeTrackDataJSON(track.trackDataJSON).map { $0.map(\.coordinate) }
+				)
+			}
+		}.value
 	}
 
 	/// 拉取指定范围内有效轨迹的原始承载（网络优先并写缓存，失败降级读缓存）
@@ -343,18 +349,18 @@ enum ActivityService {
 		let route3 = mockRoute(from: center, seedHeading: 200)
 		let route4 = mockRoute(from: center, seedHeading: 290)
 
-		var segments: [[[CLLocation]]] = []
+		var segments: [[[CLLocationCoordinate2D]]] = []
 		// 50 条基本重合（每个点抖动 ~5m，轨迹整体重叠）
 		segments += (0..<50).map { _ in [jittered(route1, meters: 5)] }
 		// 25 条完全一样
-		segments += (0..<25).map { _ in [route2.map(mockLocation)] }
+		segments += (0..<25).map { _ in [route2] }
 		// 12 条完全一样
-		segments += (0..<12).map { _ in [route3.map(mockLocation)] }
+		segments += (0..<12).map { _ in [route3] }
 		// 5 条完全一样
-		segments += (0..<5).map { _ in [route4.map(mockLocation)] }
+		segments += (0..<5).map { _ in [route4] }
 		// 8 条完全不同（随机方向）
 		segments += (0..<8).map { _ in
-			[mockRoute(from: center, seedHeading: Double.random(in: 0..<360)).map(mockLocation)]
+			[mockRoute(from: center, seedHeading: Double.random(in: 0..<360))]
 		}
 		return segments.enumerated().map { index, segs in
 			CompletedTrackTrip(activityId: "mock-\(index)", segments: segs)
@@ -390,21 +396,18 @@ enum ActivityService {
 	}
 
 	/// 对一条路线逐点做 ±meters 的随机抖动，模拟「基本重合但每点略有不同」
-	private static func jittered(_ coordinates: [CLLocationCoordinate2D], meters: Double) -> [CLLocation] {
+	private static func jittered(
+		_ coordinates: [CLLocationCoordinate2D],
+		meters: Double
+	) -> [CLLocationCoordinate2D] {
 		coordinates.map { coordinate in
 			let dLat = Double.random(in: -meters...meters) / 111_320
 			let dLon = Double.random(in: -meters...meters) / (111_320 * cos(coordinate.latitude * .pi / 180))
-			return mockLocation(
-				CLLocationCoordinate2D(
-					latitude: coordinate.latitude + dLat,
-					longitude: coordinate.longitude + dLon
-				)
+			return CLLocationCoordinate2D(
+				latitude: coordinate.latitude + dLat,
+				longitude: coordinate.longitude + dLon
 			)
 		}
-	}
-
-	private static func mockLocation(_ coordinate: CLLocationCoordinate2D) -> CLLocation {
-		CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
 	}
 
 	#endif

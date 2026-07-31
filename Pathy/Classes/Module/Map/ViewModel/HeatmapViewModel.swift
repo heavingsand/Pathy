@@ -177,7 +177,7 @@ final class HeatmapViewModel: ObservableObject {
 
     let trip = CompletedTrackTrip(
       activityId: detail.activityId,
-      segments: segments.map { $0.map(\.clLocation) }
+      segments: segments.map { $0.map(\.coordinate) }
     )
     // 先取快照再改，避免边遍历边改同一个字典
     for key in Array(tripsByRange.keys) where key.contains(activityDate: activityDate) {

@@ -145,8 +145,12 @@ final class MapViewController: BUDViewController {
     navBar.setBackButtonHidden(true)
     mapView.onMapLoaded = { [weak self] in
       guard let self else { return }
-      mapView.setTrips(viewModel.trips.map(\.segments))
+      mapView.setTrips(viewModel.trips)
       applyInitialCameraIfNeeded()
+    }
+    // 轨迹重绘是异步的，落地后再回来落首屏镜头 / 揭灰底
+    mapView.onTripsRendered = { [weak self] in
+      self?.applyInitialCameraIfNeeded()
     }
     // 灰底默认可见，同步一次 Recenter 的初始显隐
     updateCoverAndRecenter()
@@ -161,7 +165,7 @@ final class MapViewController: BUDViewController {
       .receive(on: DispatchQueue.main)
       .sink { [weak self] trips in
         guard let self else { return }
-        mapView.setTrips(trips.map(\.segments))
+        mapView.setTrips(trips)
         updateCoverAndRecenter()
         applyInitialCameraIfNeeded()
       }
@@ -347,6 +351,9 @@ final class MapViewController: BUDViewController {
     else { return }
 
     if viewModel.hasRecords {
+      // 轨迹还在后台串联时先不落镜头，否则会在空地图上揭底、轨迹随后才补上；
+      // 渲染落地会经 onTripsRendered 再回到这里
+      guard !mapView.isRenderingTrips else { return }
       hasAppliedInitialCamera = true
       mapView.fitLatestTrip(animated: false) { [weak self] in
         self?.revealCoverAfterCamera()
