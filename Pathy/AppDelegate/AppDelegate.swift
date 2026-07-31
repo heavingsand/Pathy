@@ -16,6 +16,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        // 早于 SceneDelegate 的订阅管理器与初始路由，保证首个事件也能带上完整公共参数
+        AnalyticService.shared.configure()
         return true
     }
 

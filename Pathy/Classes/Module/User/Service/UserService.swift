@@ -25,6 +25,7 @@ enum UserService {
         user.vehicleType = vehicleType ?? (res.newUser ? .car : Defaults[.user]?.vehicleType)
         user.speedUnit = speedUnit ?? (res.newUser ? .kmh : Defaults[.user]?.speedUnit)
         Defaults[.user] = user
+        await AnalyticService.shared.login(uid: user.id)
         return user
     }
 

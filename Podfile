@@ -11,14 +11,13 @@ target 'Pathy' do
   
   # 第三方统计
 #  pod 'PurchaseConnector'
-#  pod 'ThinkingSDK'
+  pod 'ThinkingSDK'
 
   # UI 调试库
   pod 'LookinServer', :subspecs => ['Swift'], :configurations => ['Debug']
 	
 	pod 'SnapKit'
 	pod 'AWSS3'
-	
 	pod 'Defaults'
 	
 	pod 'Kingfisher'
