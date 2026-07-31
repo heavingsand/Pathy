@@ -67,7 +67,10 @@ struct RecordTripActivityCard: View {
 		}
 	}
 
-	/// 单个统计项（数值 + 单位标签）
+	/// 单个统计项（数值 + 单位标签，两者在列内水平居中对齐）
+	///
+	/// 数值与标签都撑满列宽再居中：`Text(timerInterval:)` 会按「时:分:秒」的最宽形态预留宽度、
+	/// 内容靠前对齐，只靠 VStack 居中会让计时数字明显偏左，与下方标签对不齐。
 	private func metric(label: String, @ViewBuilder value: () -> Text) -> some View {
 		VStack(spacing: 4) {
 			value()
@@ -75,12 +78,14 @@ struct RecordTripActivityCard: View {
 				.foregroundColor(.white)
 				.lineLimit(1)
 				.minimumScaleFactor(0.7)
+				.frame(maxWidth: .infinity)
 			Text(label)
 				.font(.custom("Avenir-Medium", size: 11))
 				.foregroundColor(Self.secondaryColor)
 				.lineLimit(1)
+				.frame(maxWidth: .infinity)
 		}
-		.frame(maxWidth: .infinity)
+		.multilineTextAlignment(.center)
 	}
 
 	// MARK: - Private
