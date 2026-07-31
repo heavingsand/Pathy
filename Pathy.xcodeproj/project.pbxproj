@@ -276,6 +276,7 @@
 				INFOPLIST_KEY_NSLocationAlwaysUsageDescription = "Pathy needs access to your location to track your routes in the background.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Pathy needs access to your location to track your routes and display them on the map.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Pathy saves your share images to your photo library.";
+				INFOPLIST_KEY_NSUserTrackingUsageDescription = "Allow tracking so Pathy can personalize your experience and measure how well our ads work.";
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreen;
 				INFOPLIST_KEY_UIStatusBarHidden = YES;
@@ -324,6 +325,7 @@
 				INFOPLIST_KEY_NSLocationAlwaysUsageDescription = "Pathy needs access to your location to track your routes in the background.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Pathy needs access to your location to track your routes and display them on the map.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Pathy saves your share images to your photo library.";
+				INFOPLIST_KEY_NSUserTrackingUsageDescription = "Allow tracking so Pathy can personalize your experience and measure how well our ads work.";
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreen;
 				INFOPLIST_KEY_UIStatusBarHidden = YES;
