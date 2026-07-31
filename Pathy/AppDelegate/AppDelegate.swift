@@ -18,7 +18,15 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         // 早于 SceneDelegate 的订阅管理器与初始路由，保证首个事件也能带上完整公共参数
         AnalyticService.shared.configure()
+        // 记录状态是纯内存态，进程重启后残留的行程卡片只会展示冻结的假数据，启动统一清掉。
+        // 这也是 App 被系统杀死 / 崩溃（applicationWillTerminate 不会触发）时最可靠的兜底。
+        RecordTripLiveActivityService.endAll()
         return true
+    }
+
+    func applicationWillTerminate(_ application: UIApplication) {
+        // 上滑杀 App / 系统在前台终止：收掉行程卡片
+        RecordTripLiveActivityService.endAll()
     }
 
     func application(
@@ -37,9 +45,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     }
 
     func application(_ application: UIApplication, didDiscardSceneSessions sceneSessions: Set<UISceneSession>) {
-        // Called when the user discards a scene session.
-        // If any sessions were discarded while the application was not running, this will be called shortly after application:didFinishLaunchingWithOptions.
-        // Use this method to release any resources that were specific to the discarded scenes, as they will not return.
+        // 用户关掉了窗口（session 不会再回来）：收掉行程卡片。
+        // 注意不能挂在 SceneDelegate.sceneDidDisconnect —— 场景退到后台被系统回收资源时也会触发，
+        // 而「记录中退到后台」恰恰是行程卡片最该存在的时刻。
+        RecordTripLiveActivityService.endAll()
     }
 
 
