@@ -20,21 +20,12 @@ final class MapViewController: BUDViewController {
   private var cancellables = Set<AnyCancellable>()
 
   private var userCoordinate: CLLocationCoordinate2D?
-  /// 加载期的用户位置镜头只落一次，避免连续定位更新反复拉镜头
-  private var hasAppliedLoadingCamera = false
-  /// 灰底是否已揭开：首次进入要等镜头动画结束才揭，之后由状态直接驱动
+  /// 灰底是否已揭开：要等首屏镜头落定才揭，避免露出中途镜头
   private var hasRevealedCover = false
-
-  /// 是否已按最新轨迹取景（数据到达后仅取景一次）
-  private var hasAppliedTracksCamera = false
-  /// 离屏期间轨迹发生变化，进入页面并完成布局后再刷新镜头。
-  private var needsTracksCameraRefresh = false
-  /// 仅在页面已显示时执行镜头动画，避免离屏动画不生效。
-  private var isMapVisible = false
+  /// 首屏镜头是否已落定（只落一次，落定后揭开灰底）
+  private var hasAppliedInitialCamera = false
   /// 当前气泡状态（nil = 隐藏），用于去重与选择显隐/切换动画
   private var bubbleState: MapStatusBubbleView.State?
-  /// 加载结束后镜头变化的动画时长（慢速过渡）
-  private static let loadedCameraDuration: TimeInterval = 1.5
 
   private lazy var mapView = HeatmapMapView()
 
@@ -42,6 +33,15 @@ final class MapViewController: BUDViewController {
   /// 默认可见——进控制器时位置与轨迹都还没到，先盖住，避免闪一下设备地区的底图。
   private lazy var grayCoverView = UIView().then {
     $0.backgroundColor = UIColor(hexString: "#AFAFAF")
+  }
+
+  /// 顶部时间粒度切换（Week / Month / Year / All）
+  private lazy var rangeSegmentView = MapRangeSegmentView().then {
+    $0.selectedRange = viewModel.range
+    // 切档只换轨迹，镜头保持不动（由 applyInitialCameraIfNeeded 的一次性守卫保证）
+    $0.onSelect = { [weak self] range in
+      self?.viewModel.select(range)
+    }
   }
 
   /// 顶部加载/失败状态气泡
@@ -83,19 +83,16 @@ final class MapViewController: BUDViewController {
 
   override func viewDidAppear(_ animated: Bool) {
     super.viewDidAppear(animated)
-    isMapVisible = true
+    requestLocationAuthorizationIfNeeded()
+    // 轨迹数据量大，首次拉取放到转场动画结束后，避免与 tab 切换抢主线程
+    viewModel.loadIfNeeded()
     startLocationUpdates()
     updateCoverAndRecenter()
-    if needsTracksCameraRefresh {
-      requestTracksCameraUpdate()
-    } else {
-      fitLatestTripIfNeeded()
-    }
+    applyInitialCameraIfNeeded()
   }
 
   override func viewWillDisappear(_ animated: Bool) {
     super.viewWillDisappear(animated)
-    isMapVisible = false
     LocationManager.shared.stopUpdatingCurrentLocation()
   }
 
@@ -112,6 +109,8 @@ final class MapViewController: BUDViewController {
     // 灰底压在地图之上、气泡与按钮之下
     view.insertSubview(grayCoverView, aboveSubview: mapView)
     view.addSubview(recenterButton)
+    // 分段控件压在灰底之上：即使灰底还盖着（无定位且当前档位无轨迹），也能切档把内容拉出来
+    view.addSubview(rangeSegmentView)
     view.addSubview(statusBubbleView)
   }
 
@@ -127,9 +126,15 @@ final class MapViewController: BUDViewController {
       make.bottom.equalTo(safeAreaLayoutGuide).offset(-11)
     }
 
-    // 顶部状态气泡：距安全区顶 20，水平居中
+    // 时间粒度切换：距安全区顶 12，水平居中，宽度由内容撑开
+    rangeSegmentView.snp.makeConstraints { make in
+      make.top.equalTo(view.safeAreaLayoutGuide.snp.top).offset(12)
+      make.centerX.equalToSuperview()
+    }
+
+    // 顶部状态气泡：排在分段控件下方 12，水平居中
     statusBubbleView.snp.makeConstraints { make in
-      make.top.equalTo(view.safeAreaLayoutGuide.snp.top).offset(20)
+      make.top.equalTo(rangeSegmentView.snp.bottom).offset(12)
       make.centerX.equalToSuperview()
     }
   }
@@ -141,18 +146,12 @@ final class MapViewController: BUDViewController {
     mapView.onMapLoaded = { [weak self] in
       guard let self else { return }
       mapView.setTrips(viewModel.trips.map(\.segments))
-      applyLoadingCameraIfNeeded()
-      fitLatestTripIfNeeded()
+      applyInitialCameraIfNeeded()
     }
     // 灰底默认可见，同步一次 Recenter 的初始显隐
     updateCoverAndRecenter()
     bindLocation()
     bindViewModel()
-    // Map 页首次进入主动申请一次定位权限（加载期镜头依赖用户位置）
-    if LocationManager.shared.authorizationStatus == .notDetermined {
-      LocationManager.shared.requestAuthorization()
-    }
-    viewModel.load()
   }
 
   // MARK: - Bindings
@@ -164,11 +163,7 @@ final class MapViewController: BUDViewController {
         guard let self else { return }
         mapView.setTrips(trips.map(\.segments))
         updateCoverAndRecenter()
-        // 页面可见时立即取景；离屏期间只记录刷新，进入页面完成布局后再执行。
-        if hasAppliedTracksCamera {
-          requestTracksCameraUpdate()
-        }
-        fitLatestTripIfNeeded()
+        applyInitialCameraIfNeeded()
       }
       .store(in: &cancellables)
 
@@ -179,9 +174,9 @@ final class MapViewController: BUDViewController {
         guard let self else { return }
         applyStatus(loadState)
         updateCoverAndRecenter()
-        // fetch 先赋 trips 再切 loadState，$trips 触发时还在 loading，
-        // 取景最新轨迹的时机由 loadState 变化兜底驱动
-        fitLatestTripIfNeeded()
+        // fetch 先赋 trips 再切 loadState，$trips 触发时还在 loading（首屏镜头不落），
+        // 首屏取景的时机由 loadState 变化驱动
+        applyInitialCameraIfNeeded()
       }
       .store(in: &cancellables)
   }
@@ -200,6 +195,14 @@ final class MapViewController: BUDViewController {
 
   // MARK: - Location
 
+  /// Map 页首次进入主动申请一次定位权限（首屏镜头依赖用户位置）。
+  /// 必须保留 .notDetermined 守卫——`LocationManager.requestAuthorization()` 在
+  /// .authorizedWhenInUse 下会转而申请 Always 权限，不守卫就会每次进页面都弹一次窗
+  private func requestLocationAuthorizationIfNeeded() {
+    guard LocationManager.shared.authorizationStatus == .notDetermined else { return }
+    LocationManager.shared.requestAuthorization()
+  }
+
   /// 无权限时调用也安全：仅置位「需要定位」，用户在系统弹窗授权后由
   /// `LocationManager` 的授权回调自动开始更新。
   private func startLocationUpdates() {
@@ -212,26 +215,27 @@ final class MapViewController: BUDViewController {
 
   private func applyUserCoordinate(_ coordinate: CLLocationCoordinate2D) {
     userCoordinate = coordinate
-    applyLoadingCameraIfNeeded()
     updateCoverAndRecenter()
+    applyInitialCameraIfNeeded()
   }
 
-  /// 灰底与 Recenter 按钮：既没有用户位置又没有轨迹时整屏置灰，此时不给 Recenter。
-  /// 有定位或轨迹（任一）时才具备揭开条件，但首次进入的实际揭开时机由
-  /// `revealCoverAfterCamera()` 在镜头动画结束后触发，避免露出中途镜头。
+  /// 灰底与 Recenter 按钮：既没有用户位置又从未加载到轨迹时整屏置灰，此时不给 Recenter。
+  /// 有定位或轨迹（任一）时才具备揭开条件，但实际揭开时机由
+  /// `revealCoverAfterCamera()` 在首屏镜头落定后触发，避免露出中途镜头。
   private func updateCoverAndRecenter() {
-    // 有定位或有轨迹才算「有东西可看」，否则退回盖着的状态
-    let hasContent = userCoordinate != nil || viewModel.hasRecords
+    // 用 hasEverLoadedRecords 而非当前档位的 hasRecords：某个档位没有行程只是没轨迹可画，
+    // 地图仍要正常显示，不该整屏置灰
+    let hasContent = userCoordinate != nil || viewModel.hasEverLoadedRecords
     if !hasContent {
       hasRevealedCover = false
     }
-    // 具备揭开条件但镜头动画还没结束时，灰底与 Recenter 一并继续压着
+    // 具备揭开条件但首屏镜头还没落定时，灰底与 Recenter 一并继续压着
     let coverUp = !hasContent || !hasRevealedCover
     setCoverHidden(!coverUp)
     recenterButton.isHidden = coverUp
   }
 
-  /// 镜头动画结束后揭开灰底（仅首次有效）
+  /// 首屏镜头落定后揭开灰底（仅首次有效）
   private func revealCoverAfterCamera() {
     guard !hasRevealedCover else { return }
     hasRevealedCover = true
@@ -274,7 +278,7 @@ final class MapViewController: BUDViewController {
   /// 没有任何内容可展示（灰底常驻）时不必等，加载已结束就收掉转圈。
   private func hideStatusBubbleIfReady() {
     guard viewModel.loadState == .loaded else { return }
-    let hasContent = userCoordinate != nil || viewModel.hasRecords
+    let hasContent = userCoordinate != nil || viewModel.hasEverLoadedRecords
     guard hasRevealedCover || !hasContent else { return }
     setStatusBubble(nil)
   }
@@ -329,50 +333,39 @@ final class MapViewController: BUDViewController {
 
   // MARK: - Camera
 
-  /// 加载期镜头：以用户位置为中心的街道级视野，仅在轨迹镜头之前落一次。
-  private func applyLoadingCameraIfNeeded() {
-    guard mapView.isMapLoaded,
-      !hasAppliedLoadingCamera,
-      !hasAppliedTracksCamera,
-      let userCoordinate
+  /// 首屏只落一次镜头，口径与 Recenter 一致：有轨迹 → 取景最新一次轨迹；
+  /// 否则有定位 → 用户位置街道级视野；两者都没有就继续等（灰底继续压着）。
+  /// 加载中不落镜头，避免出现「先聚焦定位、再飞到轨迹」的两段跳变；
+  /// 落镜头的整个过程都被灰底遮着，所以不做动画直接就位，就位后立刻揭底。
+  ///
+  /// 切档不会动镜头——首屏镜头落定后 `hasAppliedInitialCamera` 即挡住后续调用；
+  /// 而首个档位为空、镜头从没落过时切到有数据的档位，这里仍会落一次并揭底。
+  private func applyInitialCameraIfNeeded() {
+    guard !hasAppliedInitialCamera,
+      mapView.isMapLoaded,
+      viewModel.loadState != .loading
     else { return }
-    hasAppliedLoadingCamera = true
-    mapView.center(
-      on: userCoordinate,
-      zoom: HeatmapMapView.streetZoom,
-      animated: true
-    ) { [weak self] in
-      self?.revealCoverAfterCamera()
-    }
-  }
 
-  /// 轨迹数据就绪后取景最新一次轨迹，仅自动执行一次。
-  private func fitLatestTripIfNeeded() {
-    guard !hasAppliedTracksCamera else { return }
-    requestTracksCameraUpdate()
-  }
-
-  private func requestTracksCameraUpdate() {
-    guard mapView.isMapLoaded, viewModel.loadState == .loaded else { return }
-    guard viewModel.hasRecords else {
-      needsTracksCameraRefresh = false
-      return
-    }
-    guard isMapVisible else {
-      needsTracksCameraRefresh = true
-      return
-    }
-
-    needsTracksCameraRefresh = false
-    hasAppliedTracksCamera = true
-    mapView.fitLatestTrip(animated: true, duration: Self.loadedCameraDuration) { [weak self] in
-      self?.revealCoverAfterCamera()
+    if viewModel.hasRecords {
+      hasAppliedInitialCamera = true
+      mapView.fitLatestTrip(animated: false) { [weak self] in
+        self?.revealCoverAfterCamera()
+      }
+    } else if let userCoordinate {
+      hasAppliedInitialCamera = true
+      mapView.center(
+        on: userCoordinate,
+        zoom: HeatmapMapView.streetZoom,
+        animated: false
+      ) { [weak self] in
+        self?.revealCoverAfterCamera()
+      }
     }
   }
 
   // MARK: - Actions
 
-  /// 复位：有轨迹→最新一次轨迹视野；无轨迹→加载期的用户位置视野；两者皆无时保持当前镜头。
+  /// 复位：有轨迹→最新一次轨迹视野；无轨迹→用户位置视野；两者皆无时保持当前镜头。
   @objc private func handleRecenter() {
     if viewModel.hasRecords {
       mapView.fitLatestTrip(animated: true)

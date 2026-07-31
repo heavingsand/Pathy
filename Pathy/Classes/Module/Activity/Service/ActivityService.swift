@@ -61,6 +61,24 @@ enum ActivityService {
 			trackDataJSON: trackDataJSON
 		)
 		let activity: Activity = try await ActivityAPI.create(req).perform()
+
+		// 本地已持有完整轨迹，顺手写入详情缓存：Map 收到 .created 后可零网络取到几何，
+		// 刚录完的行程进详情页也不必再请求一次
+		let detail = ActivityDetail(
+			activityId: activity.activityId,
+			title: title,
+			notes: notes,
+			startTime: activity.startTime ?? req.startTime,
+			duration: duration,
+			distance: distance,
+			trackImageURL: trackImageURL,
+			trackDataJSON: trackDataJSON
+		)
+		await FileCache.default.save(
+			data: detail,
+			for: FileCacheKey.activityDetail(activityId: activity.activityId)
+		)
+
 		// activityDate 以服务端按 startTime + timeZone 计算的值为准，异常未回传时本地兜底
 		let activityDate = activity.activityDate ?? Date().activityDayUnixSeconds
 		NotificationCenter.default.post(
@@ -78,6 +96,8 @@ enum ActivityService {
 	/// - Parameter activityDate: 该记录所在日 0 点 unix 秒；调用方无法确定时传 nil（消费方走全量兜底）
 	static func delete(activityId: String, activityDate: Int?) async throws {
 		try await ActivityAPI.delete(activityId: activityId).perform()
+		// 详情缓存是永久有效的，删除后必须一并清掉，避免留下已删记录的残影
+		await FileCache.default.delete(for: FileCacheKey.activityDetail(activityId: activityId))
 		NotificationCenter.default.post(
 			name: .activityRecordsDidChange,
 			object: nil,
@@ -153,17 +173,25 @@ enum ActivityService {
 		}
 	}
 
-	/// 拉取当前用户全部数据充足的活动轨迹（服务端已按口径过滤：≥2 点、≥0.1m、≥3s），
-	/// 按创建倒序返回（[0] 最近），按 trip 分组（携带 activityId + 分段点）；
+	/// 拉取指定日期范围内数据充足的活动轨迹（服务端已按 trip 开始时间归属范围，
+	/// 并按口径过滤：≥2 点、≥0.1m、≥3s），按创建倒序返回（[0] 最近），
+	/// 按 trip 分组（携带 activityId + 分段点）；
 	/// 成功写入 FileCache，网络失败降级读缓存，缓存也没有才抛错。供 Map 页个人热力使用
-	static func fetchAllCompletedTracks() async throws -> [CompletedTrackTrip] {
+	/// - Parameters:
+	///   - startDate: 范围起始日用户时区 0 点 unix 秒；nil 表示不限起始
+	///   - endDate: 范围结束日用户时区 0 点 unix 秒；nil 表示不限结束
+	static func fetchCompletedTracks(
+		startDate: Int?,
+		endDate: Int?
+	) async throws -> [CompletedTrackTrip] {
 		#if DEBUG
 		// DEBUG：设置页「Mock 热力轨迹」开启时，返回 100 条 mock 轨迹验证热力叠加效果
+		// （mock 数据不做范围过滤，各档位返回相同内容）
 		if Defaults[.debugMockHeatmapTracks] {
 			return generateMockHeatmapTracks()
 		}
 		#endif
-		let tracks = try await loadActivityTracks()
+		let tracks = try await loadActivityTracks(startDate: startDate, endDate: endDate)
 		return tracks.map { track in
 			CompletedTrackTrip(
 				activityId: track.activityId,
@@ -172,22 +200,26 @@ enum ActivityService {
 		}
 	}
 
-	/// 拉取全部有效轨迹的原始承载（网络优先并写缓存，失败降级读缓存）
-	private static func loadActivityTracks() async throws -> [ActivityTrack] {
+	/// 拉取指定范围内有效轨迹的原始承载（网络优先并写缓存，失败降级读缓存）
+	private static func loadActivityTracks(
+		startDate: Int?,
+		endDate: Int?
+	) async throws -> [ActivityTrack] {
+		let cacheKey = FileCacheKey.activityTracks(startDate: startDate, endDate: endDate)
 		do {
-			let res: ActivityTracksRes = try await ActivityAPI.tracks.perform()
+			let res: ActivityTracksRes = try await ActivityAPI.tracks(
+				startDate: startDate,
+				endDate: endDate
+			).perform()
 			let activities = res.activities ?? []
-			await FileCache.default.save(
-				data: activities,
-				for: FileCacheKey.activityTracks
-			)
+			await FileCache.default.save(data: activities, for: cacheKey)
 			return activities
 		} catch let error as DecodingError {
 			// 与 fetchList 一致：无记录时服务端可能返回 data 为 null，解码错误是确定性的，降级为空数组
 			BUDLog("Failed to decode activity tracks: \(error)")
 			return []
 		} catch {
-			return try await FileCache.default.load(for: FileCacheKey.activityTracks)
+			return try await FileCache.default.load(for: cacheKey)
 		}
 	}
 
