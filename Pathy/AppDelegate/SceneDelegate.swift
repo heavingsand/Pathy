@@ -16,6 +16,11 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 	/// 冷启动过渡启动屏：window 创建后 rootViewController 仍为 nil，
 	/// 初始路由解析（含 refreshSubscriptionStatus）期间用它覆盖窗口，避免黑屏。
 	private var splashView: UIView?
+	/// 开屏是否已彻底移除：ATT 弹框绝不能压在开屏上
+	private var isSplashDismissed = false
+	/// ATT 每次启动只请求一次
+	private var hasRequestedATT = false
+
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
         guard let windowScene = (scene as? UIWindowScene) else { return }
 			// 冷启动即创建订阅管理器，启动交易监听（处理续期/退款/Ask-to-Buy 批准等离线交易）
@@ -54,8 +59,8 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     func sceneDidBecomeActive(_ scene: UIScene) {
-        // Called when the scene has moved from an inactive state to an active state.
-        // Use this method to restart any tasks that were paused (or not yet started) when the scene was inactive.
+        // 兜住「开屏动画结束时场景尚未 active」的顺序，一次性标记保证不重复弹框
+        requestATTIfNeeded(in: scene)
     }
 
     func sceneWillResignActive(_ scene: UIScene) {
@@ -101,15 +106,38 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 			splashView = splash
 		}
 
-		/// 淡出并移除过渡启动屏。
+		/// 淡出并移除过渡启动屏。移除完成后才允许弹 ATT，
+		/// 注意淡出是 0.25s 异步动画，本方法返回时开屏仍在屏幕上。
 		private func dismissSplash() {
-			guard let splash = splashView else { return }
+			guard let splash = splashView else {
+				// showSplash 未成功（storyboard 缺失）时也要放行，否则 ATT 永远不触发
+				markSplashDismissed()
+				return
+			}
 			splashView = nil
 			UIView.animate(withDuration: 0.25) {
 				splash.alpha = 0
-			} completion: { _ in
+			} completion: { [weak self] _ in
 				splash.removeFromSuperview()
+				self?.markSplashDismissed()
 			}
+		}
+
+		private func markSplashDismissed() {
+			isSplashDismissed = true
+			guard let scene = window?.windowScene else { return }
+			requestATTIfNeeded(in: scene)
+		}
+
+		/// 开屏已移除 + 场景已激活时请求一次 ATT 授权。
+		/// 场景未 active 时调用 ATTrackingManager 不弹窗、直接返回 denied，故两个条件必须都满足
+		private func requestATTIfNeeded(in scene: UIScene) {
+			guard isSplashDismissed, !hasRequestedATT,
+						scene.activationState == .foregroundActive else {
+				return
+			}
+			hasRequestedATT = true
+			Task { await AnalyticService.shared.requestForATTAuthorization() }
 		}
 
 		/// 将 Universal Link `https://***.com/link/<host>/<path>?<query>`

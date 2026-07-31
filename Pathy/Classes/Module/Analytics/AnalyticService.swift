@@ -68,12 +68,16 @@ import Defaults
 
 	// MARK: - ATT
 
-	public func requestForATTAuthorization() {
-		ATTrackingManager.requestTrackingAuthorization { status in
-			// ATT 授权通过后，允许巨量 SDK 采集 IDFA（默认关闭）
-//			if status == .authorized {
-//				JLAttributionService.shared.enableIDFA()
-//			}
-		}
+	/// 请求 ATT 授权。已决定过（同意 / 拒绝）时系统不再弹窗，直接返回当前状态
+	/// - Note: 必须在 App 处于 foregroundActive 时调用，否则系统不弹窗、直接返回 .denied
+	@discardableResult
+	public func requestForATTAuthorization() async -> ATTrackingManager.AuthorizationStatus {
+		let status = await ATTrackingManager.requestTrackingAuthorization()
+		Logger.info("[Analytics] ATT authorization status: \(status)")
+		// ATT 授权通过后，允许巨量 SDK 采集 IDFA（默认关闭）
+//		if status == .authorized {
+//			JLAttributionService.shared.enableIDFA()
+//		}
+		return status
 	}
 }
