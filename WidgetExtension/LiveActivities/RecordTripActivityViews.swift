@@ -76,24 +76,57 @@ struct RecordTripStatusIcon: View {
 
 // MARK: - 计时
 
-/// 跳动计时：由系统按墙上时钟自绘，App 无需逐秒推送
+/// 数据行里的跳动计时：由系统按墙上时钟自绘，App 无需逐秒推送
+///
+/// 超过 1 小时补上小时位，与计时页 `expandedDuration` 的口径一致。
 @available(iOS 16.2, *)
 struct RecordTripTimerText: View {
 
 	let state: RecordTripAttributes.ContentState
 	let isStale: Bool
 
-	/// 超过 1 小时是否补上小时位（展开态与锁屏为 true，灵动岛 compact 空间紧张为 false）
-	var showsHours: Bool = true
-
 	var body: some View {
 		Text(
 			timerInterval: state.timerRange,
 			pauseTime: state.freezeDate(isStale: isStale),
 			countsDown: false,
-			showsHours: showsHours
+			showsHours: true
 		)
 		.monospacedDigit()
+	}
+}
+
+/// 灵动岛 compact 态计时（分:秒）
+///
+/// 自更新的计时文本（`Text(timerInterval:)` 与 `Text(_:style:.timer)` 都一样）不会按当前值
+/// 排版，而是为「可能显示的最宽取值」预留宽度——系统不可能每秒重排灵动岛。所以直接放上去
+/// 不加约束，数字右侧会空出一大片，把灵动岛拉得很长。
+///
+/// 这里用等宽占位文字撑出布局宽度、计时叠在上面绘制：宽度跟随字体与位数，而不是硬编码点数。
+@available(iOS 16.2, *)
+struct RecordTripCompactTimerText: View {
+
+	let state: RecordTripAttributes.ContentState
+
+	var body: some View {
+		Text(sizingText)
+			.monospacedDigit()
+			.hidden()
+			.overlay {
+				Text(
+					timerInterval: state.timerRange,
+					pauseTime: nil,
+					countsDown: false,
+					showsHours: false
+				)
+				.monospacedDigit()
+			}
+	}
+
+	/// 占位文字与计时实际渲染的位数保持一致（不显示小时位，分钟可能超过 99）
+	private var sizingText: String {
+		let minutes = Int(Date().timeIntervalSince(state.timerAnchor) / 60)
+		return minutes >= 100 ? "000:00" : "00:00"
 	}
 }
 
