@@ -15,7 +15,7 @@ struct RecordTripLiveActivity: Widget {
 
 	var body: some WidgetConfiguration {
 		ActivityConfiguration(for: RecordTripAttributes.self) { context in
-			// 锁屏卡片 / 不支持灵动岛设备上的横幅：与展开态复用同一套渲染
+			// 锁屏卡片 / 不支持灵动岛设备上的横幅
 			RecordTripActivityCard(
 				tripName: context.attributes.tripName,
 				state: context.state,
@@ -30,54 +30,50 @@ struct RecordTripLiveActivity: Widget {
 			.activitySystemActionForegroundColor(.white)
 
 		} dynamicIsland: { context in
-			DynamicIsland {
-				// 展开态整体放 .bottom 区，拿到全宽后自行排版
-				DynamicIslandExpandedRegion(.bottom) {
-					RecordTripActivityCard(
+			let isFrozen = context.state.isFrozen(isStale: context.isStale)
+			return DynamicIsland {
+				// 展开态按 UI 分区：标题居中、状态图标靠右、数据行占底部整行
+				DynamicIslandExpandedRegion(.center) {
+					RecordTripTitleText(
 						tripName: context.attributes.tripName,
-						state: context.state,
-						isStale: context.isStale
+						isFrozen: isFrozen
 					)
 				}
+				DynamicIslandExpandedRegion(.trailing) {
+					// 靠边会被灵动岛圆角切掉，留出内缩
+					RecordTripStatusIcon(isFrozen: isFrozen)
+						.padding(.trailing, 6)
+				}
+				DynamicIslandExpandedRegion(.bottom) {
+					RecordTripMetricsRow(state: context.state, isStale: context.isStale)
+						.padding(.top, 16)
+						.padding(.bottom, 32)
+				}
 			} compactLeading: {
-				appIcon
+				RecordTripStatusIcon(isFrozen: false, size: 24)
 			} compactTrailing: {
 				// 行驶中显示跳动计时（分:秒），暂停显示静态暂停图标
-				if context.state.isPaused {
-					pausedIcon
+				if isFrozen {
+					RecordTripStatusIcon(isFrozen: true, size: 24)
 				} else {
-					Text(
-						timerInterval: context.state.timerRange,
-						pauseTime: context.isStale ? context.state.updatedAt : nil,
-						countsDown: false,
+					RecordTripTimerText(
+						state: context.state,
+						isStale: context.isStale,
 						showsHours: false
 					)
-					.monospacedDigit()
 					.frame(width: 50)
 				}
 			} minimal: {
-				appIcon
+				RecordTripStatusIcon(isFrozen: isFrozen, size: 24)
 			}
-			.keylineTint(Color(red: 0.400, green: 0.400, blue: 0.945))
+			.keylineTint(RecordTripActivityStyle.accentColor)
 		}
 	}
 
-	// MARK: - Subviews
+	// MARK: - Private
 
 	/// 锁屏卡片底色（灵动岛展开态由系统提供黑底，无需设置）
 	private static let cardBackgroundColor = Color(white: 0.08)
-
-	private var appIcon: some View {
-		Image("record-trip-app-icon")
-			.resizable()
-			.frame(width: 18, height: 18)
-	}
-
-	private var pausedIcon: some View {
-		Image("record-trip-paused")
-			.resizable()
-			.frame(width: 18, height: 18)
-	}
 }
 
 // MARK: - Previews
