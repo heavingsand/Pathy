@@ -30,6 +30,9 @@ class PaywallViewController: BUDViewController {
 	private var isPurchasing = false
 	private var isRestoring = false
 
+	/// 条款 / 隐私跳走再返回会重复触发 viewDidAppear，曝光只报一次
+	private var hasTrackedExposure = false
+
 	private let navToken = AsyncToken()
 
 	private lazy var contentView = PaywallContentView()
@@ -62,6 +65,13 @@ class PaywallViewController: BUDViewController {
 		super.viewDidLoad()
 		commonInit()
 		loadProducts()
+	}
+
+	override func viewDidAppear(_ animated: Bool) {
+		super.viewDidAppear(animated)
+		guard !hasTrackedExposure else { return }
+		hasTrackedExposure = true
+		AnalyticService.shared.track(event: .paywallView)
 	}
 
 	// MARK: - Setup
@@ -189,7 +199,8 @@ class PaywallViewController: BUDViewController {
 				let outcome = try await SubscriptionManager.shared.purchase(model.selectedProductID)
 				await HUD.dismiss()
 				switch outcome {
-				case .success:
+				case .success(let transaction):
+					trackTopUpSuccess(model: model, transaction: transaction)
 					if model.isTrialProductSelected {
 						await TrialReminderScheduler.scheduleDay2Reminder()
 					}
@@ -204,6 +215,33 @@ class PaywallViewController: BUDViewController {
 				HUD.showError(error.localizedDescription)
 			}
 			isPurchasing = false
+		}
+	}
+
+	// MARK: - Analytics
+
+	/// 订阅成功上报。恢复购买 / 自动续期不属于新订阅，不在此上报
+	private func trackTopUpSuccess(model: PaywallDisplayModel, transaction: IAPTransaction) {
+		AnalyticService.shared.track(
+			event: .topUpSuccess,
+			parameters: [
+				"istrial": model.isTrialProductSelected,
+				"plan": model.selectedPlan == .weekly ? "week" : "year",
+				"price": Self.analyticsPrice(for: model.selectedProductID),
+				// 覆盖公共参数：AnalysisEnvironment 在 DEBUG / TestFlight 一律算 sandbox，
+				// 这笔交易的真实来源以 StoreKit 回传的 environment 为准
+				"environment": transaction.environment == "Production" ? "production" : "sandbox",
+			]
+		)
+	}
+
+	/// 上报口径固定按美区定价，与用户所在店面的本地化价格无关；
+	/// - Important: App Store Connect 调价后必须同步修改，否则上报值会静默失真
+	private static func analyticsPrice(for productID: ProductID) -> Double {
+		switch productID {
+		case .weekly: return 5.99
+		case .annual: return 29.99
+		case .annualTrial: return 0
 		}
 	}
 
