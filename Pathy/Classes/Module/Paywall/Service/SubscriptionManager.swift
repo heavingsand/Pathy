@@ -75,10 +75,15 @@ final class SubscriptionManager {
 	@discardableResult
 	func purchase(_ productID: ProductID) async throws -> PurchaseOutcome {
 		do {
-			let outcome = try await store.purchase(productID: productID.rawValue)
+			let outcome = try await store.purchase(
+				productID: productID.rawValue,
+				options: PurchaseOptions(appAccountToken: Self.appAccountToken)
+			)
 			switch outcome {
 			case .success(let transaction):
-				Logger.info("[Paywall] Purchase succeeded: \(transaction.productID)")
+				Logger.info(
+					"[Paywall] Purchase succeeded: \(transaction.productID), appAccountToken: \(transaction.appAccountToken?.uuidString ?? "none")"
+				)
 			case .userCancelled:
 				Logger.info("[Paywall] Purchase cancelled: \(productID.rawValue)")
 			case .pending:
@@ -89,6 +94,18 @@ final class SubscriptionManager {
 			Logger.error("[Paywall] Purchase failed: \(productID.rawValue), error: \(error)")
 			throw error
 		}
+	}
+
+	/// 用户 uid 作为 appAccountToken 绑定到交易，服务端凭 JWS 里的该字段把订单入账到对应用户。
+	/// 按次读取而非用 IAPConfiguration.defaultAppAccountToken：IAPStore 在冷启动即创建，
+	/// 那时可能还没登录，配置里的默认值会永久为 nil。
+	private static var appAccountToken: UUID? {
+		guard let uid = Defaults[.user]?.id else { return nil }
+		guard let token = UUID(uuidString: uid) else {
+			Logger.error("[Paywall] uid is not a valid UUID, appAccountToken omitted: \(uid)")
+			return nil
+		}
+		return token
 	}
 
 	// MARK: - Restore
