@@ -240,7 +240,7 @@ class PaywallViewController: BUDViewController {
 	private static func analyticsPrice(for productID: ProductID) -> Double {
 		switch productID {
 		case .weekly: return 5.99
-		case .annual: return 29.99
+		case .annual: return 39.99
 		case .annualTrial: return 0
 		}
 	}
