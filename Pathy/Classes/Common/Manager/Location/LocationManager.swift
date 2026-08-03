@@ -600,9 +600,15 @@ extension LocationManager: CLLocationManagerDelegate {
     /// 毛刺样本丢弃走衰减分支，不做 clamp——毛刺不该以任何权重进入平滑
     private func updateSpeed(with location: CLLocation) {
         let gpsSpeed = location.speed
+        #if targetEnvironment(simulator)
+        // 模拟器的定位模拟（simctl location --speed）给出精确 speed 但 speedAccuracy 恒为 -1，
+        // 跳过精度校验，否则模拟器上速度永远是 0，没法验证
+        let hasReliableSpeedAccuracy = true
+        #else
+        let hasReliableSpeedAccuracy = location.speedAccuracy >= 0 && location.speedAccuracy < 5.0
+        #endif
         let isGpsSpeedValid = gpsSpeed >= 0
-            && location.speedAccuracy >= 0
-            && location.speedAccuracy < 5.0
+            && hasReliableSpeedAccuracy
             && gpsSpeed <= activityType.maxReasonableSpeed
 
         guard isGpsSpeedValid else {
