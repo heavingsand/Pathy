@@ -25,7 +25,7 @@ struct RecordTripLiveActivity: Widget {
 			.padding(.vertical, 14)
 			.frame(maxWidth: .infinity)
 			// 卡片自带深色底：只靠 activityBackgroundTint 在浅色外观下会变成白底白字
-			.background(Self.cardBackgroundColor)
+			.widgetContainerBackground(Self.cardBackgroundColor)
 			.activityBackgroundTint(Self.cardBackgroundColor)
 			.activitySystemActionForegroundColor(.white)
 
@@ -57,8 +57,8 @@ struct RecordTripLiveActivity: Widget {
 					RecordTripStatusIcon(isFrozen: true, size: 24)
 				} else {
 					RecordTripTimerText(
-						state: context.state,
-						isStale: context.isStale,
+						timerRange: context.state.timerRange,
+						pauseDate: context.state.freezeDate(isStale: context.isStale),
 						showsHours: false
 					)
 				}
@@ -73,6 +73,17 @@ struct RecordTripLiveActivity: Widget {
 
 	/// 锁屏卡片底色（灵动岛展开态由系统提供黑底，无需设置）
 	private static let cardBackgroundColor = Color(white: 0.08)
+}
+
+extension View {
+	@ViewBuilder
+	func widgetContainerBackground(_ color: Color) -> some View {
+		if #available(iOS 17.0, *) {
+			self.containerBackground(color, for: .widget)
+		} else {
+			self.background(color)
+		}
+	}
 }
 
 // MARK: - Previews

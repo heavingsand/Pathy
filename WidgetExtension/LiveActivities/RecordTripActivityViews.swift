@@ -118,8 +118,11 @@ struct RecordTripStatusIcon: View {
 @available(iOS 16.2, *)
 struct RecordTripTimerText: View {
 
-	let state: RecordTripAttributes.ContentState
-	let isStale: Bool
+	/// 系统自绘计时的区间，只在开始/恢复时变化（锚点回退）
+	let timerRange: ClosedRange<Date>
+
+	/// 计时冻结时刻（暂停/内容过期），nil = 行驶中；只在暂停/恢复时变化
+	let pauseDate: Date?
 
 	/// 超过 1 小时是否补上小时位（数据行为 true，灵动岛 compact 空间紧张为 false）
 	var showsHours: Bool = true
@@ -130,8 +133,8 @@ struct RecordTripTimerText: View {
 			.hidden()
 			.overlay {
 				Text(
-					timerInterval: state.timerRange,
-					pauseTime: state.freezeDate(isStale: isStale),
+					timerInterval: timerRange,
+					pauseTime: pauseDate,
 					countsDown: false,
 					showsHours: showsHours
 				)
@@ -143,7 +146,7 @@ struct RecordTripTimerText: View {
 	///
 	/// 不显示小时位时分钟会一直往上涨，超过 99 分钟要多留一位。
 	private var sizingText: String {
-		let elapsed = max(0, (state.pausedAt ?? Date()).timeIntervalSince(state.timerAnchor))
+		let elapsed = max(0, (pauseDate ?? Date()).timeIntervalSince(timerRange.lowerBound))
 		if showsHours, elapsed >= 3600 {
 			return "0:00:00"
 		}
@@ -163,7 +166,10 @@ struct RecordTripMetricsRow: View {
 	var body: some View {
 		HStack(alignment: .top, spacing: 0) {
 			RecordTripMetric(label: "Time") {
-				RecordTripTimerText(state: state, isStale: isStale)
+				RecordTripTimerText(
+					timerRange: state.timerRange,
+					pauseDate: state.freezeDate(isStale: isStale)
+				)
 			}
 			RecordTripMetric(label: state.distanceLabel) {
 				Text(state.distanceValue)
