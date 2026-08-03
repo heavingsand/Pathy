@@ -440,11 +440,6 @@ extension LocationManager: CLLocationManagerDelegate {
             if invalidLocationCount >= 5 {
                 adaptAccuracyThreshold()
             }
-
-            // 位置无效拿不到可信速度，让展示速度平滑回落而不是冻在最后的值
-            if isTracking && !isPaused {
-                decaySpeed()
-            }
         }
         
         lastLocationUpdateTime = Date()
@@ -474,11 +469,6 @@ extension LocationManager: CLLocationManagerDelegate {
         }
 
         logLocationError(error)
-
-        // 位置获取失败拿不到可信速度，让展示速度平滑回落
-        if isTracking && !isPaused {
-            decaySpeed()
-        }
     }
 
     func locationManager(_ manager: CLLocationManager, didUpdateHeading newHeading: CLHeading) {
@@ -593,11 +583,11 @@ extension LocationManager: CLLocationManagerDelegate {
     
     // MARK: - Private Methods - 速度计算
     
-    /// 更新速度：只信芯片的多普勒测速（`CLLocation.speed`），无效就衰减。
+    /// 更新速度：只信芯片的多普勒测速（`CLLocation.speed`），不合法的样本直接忽略。
     ///
     /// 不做两点坐标相除的位移测速——坐标相除会放大定位误差
     /// （几十米抖动 ÷ 1 秒 = 上百 km/h 的假速度），多普勒测速不经过坐标，没有这个问题。
-    /// 毛刺样本丢弃走衰减分支，不做 clamp——毛刺不该以任何权重进入平滑
+    /// 不合法样本不进平滑也不衰减（当作没发生），速度保持在上一次合法值
     private func updateSpeed(with location: CLLocation) {
         let gpsSpeed = location.speed
         #if targetEnvironment(simulator)
@@ -611,20 +601,12 @@ extension LocationManager: CLLocationManagerDelegate {
             && hasReliableSpeedAccuracy
             && gpsSpeed <= activityType.maxReasonableSpeed
 
-        guard isGpsSpeedValid else {
-            decaySpeed()
-            return
-        }
+        // 不合法样本当作没发生：不记录、不衰减，保持上一次合法速度
+        guard isGpsSpeedValid else { return }
 
         // 应用指数移动平均平滑
         let alpha = activityType.speedSmoothingFactor
         smoothedSpeed = alpha * smoothedSpeed + (1 - alpha) * gpsSpeed
-        currentSpeed = max(0, smoothedSpeed)
-    }
-
-    /// 拿不到可信速度时让展示速度平滑回落（每次约 -10%），而不是冻在最后的值
-    private func decaySpeed() {
-        smoothedSpeed *= 0.9
         currentSpeed = max(0, smoothedSpeed)
     }
     
