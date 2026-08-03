@@ -94,6 +94,22 @@ enum ActivityType: Int {
             return 0.6      // 室内/地铁需要更强平滑
         }
     }
+
+    /// 该活动类型的合理速度上限（米/秒）：用于轨迹防瞬移与速度毛刺过滤
+    var maxReasonableSpeed: Double {
+        switch self {
+        case .walking:
+            return 10.0     // 约36km/h，快速奔跑
+        case .running:
+            return 15.0     // 约54km/h，极限短跑
+        case .cycling:
+            return 30.0     // 约108km/h
+        case .driving:
+            return 70.0     // 约252km/h
+        case .other:
+            return 50.0     // 约180km/h（地铁最高速度）
+        }
+    }
 }
 
 // MARK: - 定位管理器
@@ -149,6 +165,17 @@ final class LocationManager: NSObject, ObservableObject {
     
     /// 历史位置最大数量
     private let maxLocationHistoryCount = 5
+
+    /// 位移测速的精度门槛（米）：两端点精度半径接近 1 秒位移量时，算出的只是坐标噪声。
+    /// 与记录级精度阈值（驾驶 150m）分开——轨迹可以容忍的精度不代表能用来测速
+    private let maximumSpeedSampleAccuracy: Double = 50.0
+
+    /// 位移测速的最小时间间隔（秒）：亚秒级相邻回调会放大坐标抖动
+    /// （几十米误差 ÷ 0.5 秒 = 上百 km/h），不足 1 秒不做位移测速
+    private let minimumSpeedSampleInterval: TimeInterval = 1.0
+
+    /// 位移测速的最大时间间隔（秒）：间隔过久的两点算出的只是平均值，无展示意义
+    private let maximumSpeedSampleInterval: TimeInterval = 30.0
     
     /// 平滑后的速度
     private var smoothedSpeed: Double = 0
@@ -554,30 +581,15 @@ extension LocationManager: CLLocationManagerDelegate {
         let age = Date().timeIntervalSince(location.timestamp)
         guard age < 10.0 else { return false } // 10秒内的位置数据
         
-        // 检查位置是否合理（防止跳点）
+        // 检查位置是否合理（防止跳点）：按活动类型的合理速度上限防瞬移
         if let lastLocation = lastRecordedLocation {
             let distance = location.distance(from: lastLocation)
             let timeDiff = location.timestamp.timeIntervalSince(lastLocation.timestamp)
-            
-            // 防止瞬移：根据活动类型设置最大速度
-            let maxReasonableSpeed: Double
-            switch activityType {
-            case .walking:
-                maxReasonableSpeed = 10.0    // 约36km/h，快速奔跑
-            case .running:
-                maxReasonableSpeed = 15.0    // 约54km/h，极限短跑
-            case .cycling:
-                maxReasonableSpeed = 30.0    // 约108km/h
-            case .driving:
-                maxReasonableSpeed = 70.0    // 约252km/h
-            case .other:
-                maxReasonableSpeed = 50.0    // 约180km/h（地铁最高速度）
-            }
-            
+
             if timeDiff > 0 {
                 let impliedSpeed = distance / timeDiff
-                if impliedSpeed > maxReasonableSpeed {
-                    BUDLog("Location rejected: implied speed \(impliedSpeed) m/s exceeds max \(maxReasonableSpeed) m/s")
+                if impliedSpeed > activityType.maxReasonableSpeed {
+                    BUDLog("Location rejected: implied speed \(impliedSpeed) m/s exceeds max \(activityType.maxReasonableSpeed) m/s")
                     return false
                 }
             }
@@ -604,63 +616,81 @@ extension LocationManager: CLLocationManagerDelegate {
     // MARK: - Private Methods - 速度计算
     
     /// 更新速度（综合GPS速度和计算速度）
+    ///
+    /// 毛刺样本一律丢弃走衰减分支，不做 clamp——毛刺不该以任何权重进入平滑；
+    /// GPS 信号差时宁可显示缓慢回落的速度，也不显示坐标噪声算出的假速度
     private func updateSpeed(with location: CLLocation) {
-        var calculatedSpeed: Double = 0
-        
-        // 方法1：使用GPS速度（如果可用且有效）
+        // 方法1：使用GPS速度（如果可用且有效，且不超过该活动的合理上限）
         let gpsSpeed = location.speed
-        let isGpsSpeedValid = gpsSpeed >= 0 && location.speedAccuracy >= 0 && location.speedAccuracy < 5.0
-        
+        let isGpsSpeedValid = gpsSpeed >= 0
+            && location.speedAccuracy >= 0
+            && location.speedAccuracy < 5.0
+            && gpsSpeed <= activityType.maxReasonableSpeed
+
         // 方法2：通过位置变化计算速度
-        if let lastLocation = locationHistory.last {
-            let distance = location.distance(from: lastLocation)
-            let timeDiff = location.timestamp.timeIntervalSince(lastLocation.timestamp)
-            
-            if timeDiff > 0 && timeDiff < 30 { // 30秒内的数据才有效
-                calculatedSpeed = distance / timeDiff
-            }
-        }
-        
+        let calculatedSpeed = deltaSpeed(from: locationHistory.last, to: location)
+
         // 综合判断使用哪个速度
         var rawSpeed: Double
         if isGpsSpeedValid && gpsSpeed > 0 {
             // GPS速度有效，使用GPS速度
             rawSpeed = gpsSpeed
-        } else if calculatedSpeed > 0 {
+        } else if let calculatedSpeed, calculatedSpeed > 0 {
             // GPS速度无效，使用计算速度
             rawSpeed = calculatedSpeed
         } else {
             // 都无效，保持当前速度但逐渐衰减
             rawSpeed = smoothedSpeed * 0.9
         }
-        
+
         // 应用指数移动平均平滑
         let alpha = activityType.speedSmoothingFactor
         smoothedSpeed = alpha * smoothedSpeed + (1 - alpha) * rawSpeed
-        
+
         // 更新发布的速度值
         currentSpeed = max(0, smoothedSpeed)
     }
-    
+
     /// 从历史位置更新速度（用于精度不佳时）
     private func updateSpeedFromHistory() {
         guard locationHistory.count >= 2 else { return }
-        
-        // 使用最近两个点计算速度
+
+        // 使用最近两个点计算速度（守卫不通过就不动当前速度，本方法本就是尽力而为的补充）
         let recentLocations = locationHistory.suffix(2)
-        guard let first = recentLocations.first, let last = recentLocations.last else { return }
-        
-        let distance = last.distance(from: first)
-        let timeDiff = last.timestamp.timeIntervalSince(first.timestamp)
-        
-        if timeDiff > 0 {
-            let calculatedSpeed = distance / timeDiff
-            
-            // 平滑处理
-            let alpha = activityType.speedSmoothingFactor
-            smoothedSpeed = alpha * smoothedSpeed + (1 - alpha) * calculatedSpeed
-            currentSpeed = max(0, smoothedSpeed)
+        guard let first = recentLocations.first, let last = recentLocations.last,
+              let calculatedSpeed = deltaSpeed(from: first, to: last)
+        else { return }
+
+        // 平滑处理
+        let alpha = activityType.speedSmoothingFactor
+        smoothedSpeed = alpha * smoothedSpeed + (1 - alpha) * calculatedSpeed
+        currentSpeed = max(0, smoothedSpeed)
+    }
+
+    /// 两点位移测速；样本不可信时返回 nil
+    ///
+    /// 门槛：时间间隔在 [1, 30) 秒内（亚秒级间隔会放大坐标抖动成上百 km/h 的假速度）、
+    /// 两端点精度都够测速、结果不超过该活动的合理速度上限
+    private func deltaSpeed(from lastLocation: CLLocation?, to location: CLLocation) -> Double? {
+        guard let lastLocation else { return nil }
+
+        let timeDiff = location.timestamp.timeIntervalSince(lastLocation.timestamp)
+        guard timeDiff >= minimumSpeedSampleInterval,
+              timeDiff < maximumSpeedSampleInterval
+        else { return nil }
+
+        guard location.horizontalAccuracy >= 0,
+              location.horizontalAccuracy <= maximumSpeedSampleAccuracy,
+              lastLocation.horizontalAccuracy >= 0,
+              lastLocation.horizontalAccuracy <= maximumSpeedSampleAccuracy
+        else { return nil }
+
+        let speed = location.distance(from: lastLocation) / timeDiff
+        guard speed <= activityType.maxReasonableSpeed else {
+            BUDLog("Speed sample rejected: delta speed \(speed) m/s exceeds max \(activityType.maxReasonableSpeed) m/s")
+            return nil
         }
+        return speed
     }
     
     /// 更新位置历史
