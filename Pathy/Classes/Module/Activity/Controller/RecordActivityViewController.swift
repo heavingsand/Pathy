@@ -221,6 +221,11 @@ final class RecordActivityViewController: BUDViewController {
 					self.hasInitialLocationCentered = false
 					self.mapView.refreshUserLocation()
 				}
+				// 用户在设置把「永不」改回「下次询问」会把权限重置为未决定，
+				// 回调到达时补发一次请求（首次进页仍由 viewDidLoad 请求）
+				if state == .checking && self.previousLocationState != .checking {
+					self.viewModel.requestLocationPermission()
+				}
 				self.previousLocationState = state
 			}
 			.store(in: &cancellables)
