@@ -160,23 +160,6 @@ final class LocationManager: NSObject, ObservableObject {
     /// 是否暂停中
     private var isPaused: Bool = false
 
-    /// 位置历史队列（用于计算平滑速度）
-    private var locationHistory: [CLLocation] = []
-    
-    /// 历史位置最大数量
-    private let maxLocationHistoryCount = 5
-
-    /// 位移测速的精度门槛（米）：两端点精度半径接近 1 秒位移量时，算出的只是坐标噪声。
-    /// 与记录级精度阈值（驾驶 150m）分开——轨迹可以容忍的精度不代表能用来测速
-    private let maximumSpeedSampleAccuracy: Double = 50.0
-
-    /// 位移测速的最小时间间隔（秒）：亚秒级相邻回调会放大坐标抖动
-    /// （几十米误差 ÷ 0.5 秒 = 上百 km/h），不足 1 秒不做位移测速
-    private let minimumSpeedSampleInterval: TimeInterval = 1.0
-
-    /// 位移测速的最大时间间隔（秒）：间隔过久的两点算出的只是平均值，无展示意义
-    private let maximumSpeedSampleInterval: TimeInterval = 30.0
-    
     /// 平滑后的速度
     private var smoothedSpeed: Double = 0
     
@@ -377,7 +360,6 @@ final class LocationManager: NSObject, ObservableObject {
         currentSpeed = 0
         smoothedSpeed = 0
         lastRecordedLocation = nil
-        locationHistory.removeAll()
         lastLocationUpdateTime = nil
         invalidLocationCount = 0
         dynamicAccuracyThreshold = activityType.accuracyThreshold
@@ -445,27 +427,23 @@ extension LocationManager: CLLocationManagerDelegate {
 
             // 计算并更新速度
             updateSpeed(with: location)
-            
+
             // 如果正在追踪，记录轨迹
             if isTracking && !isPaused {
                 recordTrackPoint(location)
             }
-            
-            // 更新位置历史
-            updateLocationHistory(location)
         } else {
             // 增加无效位置计数
             invalidLocationCount += 1
-            
+
             // 自适应调整精度阈值：如果连续收到多个无效位置，放宽阈值
             if invalidLocationCount >= 5 {
                 adaptAccuracyThreshold()
             }
-            
-            // 即使位置精度不理想，仍然尝试计算速度
-            // 这对于地铁/室内场景很重要
+
+            // 位置无效拿不到可信速度，让展示速度平滑回落而不是冻在最后的值
             if isTracking && !isPaused {
-                updateSpeedFromHistory()
+                decaySpeed()
             }
         }
         
@@ -496,10 +474,10 @@ extension LocationManager: CLLocationManagerDelegate {
         }
 
         logLocationError(error)
-        
-        // 位置获取失败时，尝试使用历史数据计算速度
+
+        // 位置获取失败拿不到可信速度，让展示速度平滑回落
         if isTracking && !isPaused {
-            updateSpeedFromHistory()
+            decaySpeed()
         }
     }
 
@@ -615,92 +593,33 @@ extension LocationManager: CLLocationManagerDelegate {
     
     // MARK: - Private Methods - 速度计算
     
-    /// 更新速度（综合GPS速度和计算速度）
+    /// 更新速度：只信芯片的多普勒测速（`CLLocation.speed`），无效就衰减。
     ///
-    /// 毛刺样本一律丢弃走衰减分支，不做 clamp——毛刺不该以任何权重进入平滑；
-    /// GPS 信号差时宁可显示缓慢回落的速度，也不显示坐标噪声算出的假速度
+    /// 不做两点坐标相除的位移测速——坐标相除会放大定位误差
+    /// （几十米抖动 ÷ 1 秒 = 上百 km/h 的假速度），多普勒测速不经过坐标，没有这个问题。
+    /// 毛刺样本丢弃走衰减分支，不做 clamp——毛刺不该以任何权重进入平滑
     private func updateSpeed(with location: CLLocation) {
-        // 方法1：使用GPS速度（如果可用且有效，且不超过该活动的合理上限）
         let gpsSpeed = location.speed
         let isGpsSpeedValid = gpsSpeed >= 0
             && location.speedAccuracy >= 0
             && location.speedAccuracy < 5.0
             && gpsSpeed <= activityType.maxReasonableSpeed
 
-        // 方法2：通过位置变化计算速度
-        let calculatedSpeed = deltaSpeed(from: locationHistory.last, to: location)
-
-        // 综合判断使用哪个速度
-        var rawSpeed: Double
-        if isGpsSpeedValid && gpsSpeed > 0 {
-            // GPS速度有效，使用GPS速度
-            rawSpeed = gpsSpeed
-        } else if let calculatedSpeed, calculatedSpeed > 0 {
-            // GPS速度无效，使用计算速度
-            rawSpeed = calculatedSpeed
-        } else {
-            // 都无效，保持当前速度但逐渐衰减
-            rawSpeed = smoothedSpeed * 0.9
+        guard isGpsSpeedValid else {
+            decaySpeed()
+            return
         }
 
         // 应用指数移动平均平滑
         let alpha = activityType.speedSmoothingFactor
-        smoothedSpeed = alpha * smoothedSpeed + (1 - alpha) * rawSpeed
-
-        // 更新发布的速度值
+        smoothedSpeed = alpha * smoothedSpeed + (1 - alpha) * gpsSpeed
         currentSpeed = max(0, smoothedSpeed)
     }
 
-    /// 从历史位置更新速度（用于精度不佳时）
-    private func updateSpeedFromHistory() {
-        guard locationHistory.count >= 2 else { return }
-
-        // 使用最近两个点计算速度（守卫不通过就不动当前速度，本方法本就是尽力而为的补充）
-        let recentLocations = locationHistory.suffix(2)
-        guard let first = recentLocations.first, let last = recentLocations.last,
-              let calculatedSpeed = deltaSpeed(from: first, to: last)
-        else { return }
-
-        // 平滑处理
-        let alpha = activityType.speedSmoothingFactor
-        smoothedSpeed = alpha * smoothedSpeed + (1 - alpha) * calculatedSpeed
+    /// 拿不到可信速度时让展示速度平滑回落（每次约 -10%），而不是冻在最后的值
+    private func decaySpeed() {
+        smoothedSpeed *= 0.9
         currentSpeed = max(0, smoothedSpeed)
-    }
-
-    /// 两点位移测速；样本不可信时返回 nil
-    ///
-    /// 门槛：时间间隔在 [1, 30) 秒内（亚秒级间隔会放大坐标抖动成上百 km/h 的假速度）、
-    /// 两端点精度都够测速、结果不超过该活动的合理速度上限
-    private func deltaSpeed(from lastLocation: CLLocation?, to location: CLLocation) -> Double? {
-        guard let lastLocation else { return nil }
-
-        let timeDiff = location.timestamp.timeIntervalSince(lastLocation.timestamp)
-        guard timeDiff >= minimumSpeedSampleInterval,
-              timeDiff < maximumSpeedSampleInterval
-        else { return nil }
-
-        guard location.horizontalAccuracy >= 0,
-              location.horizontalAccuracy <= maximumSpeedSampleAccuracy,
-              lastLocation.horizontalAccuracy >= 0,
-              lastLocation.horizontalAccuracy <= maximumSpeedSampleAccuracy
-        else { return nil }
-
-        let speed = location.distance(from: lastLocation) / timeDiff
-        guard speed <= activityType.maxReasonableSpeed else {
-            BUDLog("Speed sample rejected: delta speed \(speed) m/s exceeds max \(activityType.maxReasonableSpeed) m/s")
-            return nil
-        }
-        return speed
-    }
-    
-    /// 更新位置历史
-    private func updateLocationHistory(_ location: CLLocation) {
-        locationHistory.append(location)
-        
-        // 保持历史队列大小
-        if locationHistory.count > maxLocationHistoryCount {
-            locationHistory.removeFirst()
-        }
     }
     
     // MARK: - Private Methods - 轨迹记录
