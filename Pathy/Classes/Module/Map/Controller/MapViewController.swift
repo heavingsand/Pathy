@@ -26,6 +26,8 @@ final class MapViewController: BUDViewController {
   private var hasAppliedInitialCamera = false
   /// 当前气泡状态（nil = 隐藏），用于去重与选择显隐/切换动画
   private var bubbleState: MapStatusBubbleView.State?
+  /// 切档后待执行的重新取景（等新档位轨迹渲染落地后触发）
+  private var pendingRecenterForRangeSwitch = false
 
   private lazy var mapView = HeatmapMapView()
 
@@ -38,9 +40,11 @@ final class MapViewController: BUDViewController {
   /// 顶部时间粒度切换（Week / Month / Year / All）
   private lazy var rangeSegmentView = MapRangeSegmentView().then {
     $0.selectedRange = viewModel.range
-    // 切档只换轨迹，镜头保持不动（由 applyInitialCameraIfNeeded 的一次性守卫保证）
+    // 切档后等新档位轨迹落地重新取景，口径与 Recenter 按钮一致
     $0.onSelect = { [weak self] range in
-      self?.viewModel.select(range)
+      guard let self else { return }
+      pendingRecenterForRangeSwitch = true
+      viewModel.select(range)
     }
   }
 
@@ -148,9 +152,18 @@ final class MapViewController: BUDViewController {
       mapView.setTrips(viewModel.trips)
       applyInitialCameraIfNeeded()
     }
-    // 轨迹重绘是异步的，落地后再回来落首屏镜头 / 揭灰底
+    // 轨迹重绘是异步的，落地后再回来落首屏镜头 / 揭灰底 / 执行切档取景
     mapView.onTripsRendered = { [weak self] in
-      self?.applyInitialCameraIfNeeded()
+      guard let self else { return }
+      let hadInitialCamera = hasAppliedInitialCamera
+      applyInitialCameraIfNeeded()
+      if pendingRecenterForRangeSwitch {
+        pendingRecenterForRangeSwitch = false
+        // 首屏镜头这一轮刚落定（不动画+揭底）时取景已就位，不再叠加动画取景
+        if hadInitialCamera {
+          handleRecenter()
+        }
+      }
     }
     // 灰底默认可见，同步一次 Recenter 的初始显隐
     updateCoverAndRecenter()
@@ -178,6 +191,11 @@ final class MapViewController: BUDViewController {
         guard let self else { return }
         applyStatus(loadState)
         updateCoverAndRecenter()
+        // 切到未缓存档位但拉取失败：轨迹没换，清掉切档取景标记，
+        // 避免之后无关的静默刷新（记录增删）触发一次意外取景
+        if loadState == .failed {
+          pendingRecenterForRangeSwitch = false
+        }
         // fetch 先赋 trips 再切 loadState，$trips 触发时还在 loading（首屏镜头不落），
         // 首屏取景的时机由 loadState 变化驱动
         applyInitialCameraIfNeeded()
@@ -342,7 +360,8 @@ final class MapViewController: BUDViewController {
   /// 加载中不落镜头，避免出现「先聚焦定位、再飞到轨迹」的两段跳变；
   /// 落镜头的整个过程都被灰底遮着，所以不做动画直接就位，就位后立刻揭底。
   ///
-  /// 切档不会动镜头——首屏镜头落定后 `hasAppliedInitialCamera` 即挡住后续调用；
+  /// 首屏镜头落定后 `hasAppliedInitialCamera` 即挡住后续调用，此后切档的取景
+  /// 由 `onTripsRendered` 里的 `pendingRecenterForRangeSwitch` 走动画 Recenter；
   /// 而首个档位为空、镜头从没落过时切到有数据的档位，这里仍会落一次并揭底。
   private func applyInitialCameraIfNeeded() {
     guard !hasAppliedInitialCamera,
