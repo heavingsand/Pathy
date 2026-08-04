@@ -402,6 +402,12 @@ extension ProfileViewController {
 			 #else
 			 break
 			 #endif
+		 case .copyTDDeviceID:
+			 #if DEBUG
+			 copyTDDeviceID()
+			 #else
+			 break
+			 #endif
 		 case .debugActivityType:
 			 #if DEBUG
 			 presentDebugActivityTypePicker()
@@ -444,6 +450,17 @@ extension ProfileViewController {
 		}
 		UIPasteboard.general.string = uid
 		HUD.showMessage("已复制：\(uid)")
+	}
+
+	/// 复制数数 SDK 设备 ID（#device_id）到剪贴板
+	private func copyTDDeviceID() {
+		let deviceID = TDService.shared.sdkDeviceID
+		guard !deviceID.isEmpty else {
+			HUD.showMessage("设备 id 为空")
+			return
+		}
+		UIPasteboard.general.string = deviceID
+		HUD.showMessage("已复制：\(deviceID)")
 	}
 
 	/// 切换保存 Activity 时是否使用 mock 轨迹（轨迹/时长/距离全部 mock）

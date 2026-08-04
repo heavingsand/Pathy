@@ -152,6 +152,12 @@ extension ProfileItem {
 				showTopLine: false
 			),
 			ProfileItem.init(
+				type: .copyTDDeviceID,
+				image: .profilePrivacyPolicy,
+				title: "复制数数设备id",
+				cornerRadii: .init(top: 0, bottom: 0)
+			),
+			ProfileItem.init(
 				type: .debugActivityType,
 				image: .profilePrivacyPolicy,
 				title: "定位活动类型",

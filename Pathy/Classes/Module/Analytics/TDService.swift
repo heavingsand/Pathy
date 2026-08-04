@@ -29,6 +29,11 @@ nonisolated public final class TDService: Sendable {
     public var distinctId: String {
         TDAnalytics.getDistinctId()
     }
+
+    /// 数数 SDK 生成的设备 ID（#device_id）
+    public var sdkDeviceID: String {
+        TDAnalytics.getDeviceId()
+    }
 	
 	public func configure() {
 		let thinkingAppID = "83df419ff2a944d7a32cf9af614446d0"
