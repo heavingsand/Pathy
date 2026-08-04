@@ -58,6 +58,9 @@ final class ActivityDetailViewController: BUDViewController {
 	private static let minimalContentFloor: CGFloat = 124
 
 	private var hasPerformedInitialFit = false
+	/// 初次 fit 失败重试次数上限（防 fit 恒失败时 setNeedsLayout 造成布局死循环）
+	private static let maxInitialFitRetries = 10
+	private var initialFitRetryCount = 0
 	private var hasAppeared = false
 	private var hasAutomaticallyPresentedShare = false
 	/// 骨架屏对滚动内容的钉底约束，数据到达后失效并交还给真实内容
@@ -467,7 +470,8 @@ final class ActivityDetailViewController: BUDViewController {
 		)
 	}
 
-	private func fitTrack(for detent: ActivityDetailSheetView.Detent, animated: Bool) {
+	@discardableResult
+	private func fitTrack(for detent: ActivityDetailSheetView.Detent, animated: Bool) -> Bool {
 		let padding: UIEdgeInsets
 		switch detent {
 		case .compact:
@@ -476,21 +480,34 @@ final class ActivityDetailViewController: BUDViewController {
 			padding = minimalPadding()
 		case .expand:
 			// 面板盖满地图，无需调整相机
-			return
+			return true
 		}
-		mapView.zoomToFitTrack(padding: padding, maxZoom: 16, animated: animated)
+		return mapView.zoomToFitTrack(padding: padding, maxZoom: 16, animated: animated)
 	}
 
-	/// 首次相机适配：需布局就绪、数据到达、地图加载完成三条件齐备
+	/// 首次相机适配：需布局就绪、数据到达、地图加载完成三条件齐备。
+	/// fit 成功才落锁——onMapLoaded 时地图尺寸可能尚未同步、camera(for:) 可能抛错，
+	/// 一锤子落锁会把错误取景留在屏上（轨迹被 sheet 盖住），失败必须重试：
+	/// 地图未加载挂回本方法，其余失败强制下一轮布局回调重试（带上限防布局死循环）
 	private func performInitialFitIfNeeded() {
-		guard !hasPerformedInitialFit, view.bounds.height > 0, viewModel != nil else { return }
-		hasPerformedInitialFit = true
-		if mapView.isMapLoaded {
-			fitTrack(for: sheetView.detent, animated: false)
-		} else {
-			mapView.onMapLoaded = { [weak self] in
-				guard let self else { return }
-				fitTrack(for: sheetView.detent, animated: false)
+		guard !hasPerformedInitialFit, view.bounds.height > 0, let viewModel else { return }
+		// 无轨迹无从取景，视为完成
+		guard viewModel.trackPointCount > 0 else {
+			hasPerformedInitialFit = true
+			return
+		}
+		guard mapView.isMapLoaded else {
+			mapView.onMapLoaded = { [weak self] in self?.performInitialFitIfNeeded() }
+			return
+		}
+		hasPerformedInitialFit = fitTrack(for: sheetView.detent, animated: false)
+		if !hasPerformedInitialFit {
+			initialFitRetryCount += 1
+			if initialFitRetryCount >= Self.maxInitialFitRetries {
+				BUDLog("Initial track fit gave up after \(initialFitRetryCount) retries")
+				hasPerformedInitialFit = true
+			} else {
+				view.setNeedsLayout()
 			}
 		}
 	}
