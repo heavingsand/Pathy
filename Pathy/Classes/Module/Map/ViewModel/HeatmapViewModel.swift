@@ -38,9 +38,12 @@ final class HeatmapViewModel: ObservableObject {
   // MARK: - Private
 
   private var loadTask: Task<Void, Never>?
+  /// 在途整包拉取计数（含静默刷新）：删除记录时据此判断是否需要作废在途响应并重拉
+  private var inFlightFetchCount = 0
   private var changeObserver: NSObjectProtocol?
-  /// 各档位已拉取到的轨迹（会话级内存缓存）：切回拉过的档位直接复用，不重复请求。
-  /// 新鲜度由 `.activityRecordsDidChange` 的增量维护保证
+  /// 各档位已拉取到的轨迹（会话级内存缓存）：切回拉过的档位直接复用，不重复请求，
+  /// 新鲜度由 `.activityRecordsDidChange` 的增量维护保证。
+  /// 刻意不做文件缓存——跨设备增删后旧快照会对不上，冷启动始终以网络为准
   private var tripsByRange: [MapTrackRange: [CompletedTrackTrip]] = [:]
   /// 已发起过首次加载（防止每次进入页面重复发起）
   private var hasStartedInitialLoad = false
@@ -110,6 +113,8 @@ final class HeatmapViewModel: ObservableObject {
     let bounds = range.dateBounds
     loadTask = Task { [weak self] in
       guard let self else { return }
+      inFlightFetchCount += 1
+      defer { inFlightFetchCount -= 1 }
       do {
         let trips = try await ActivityService.fetchCompletedTracks(
           startDate: bounds.start,
@@ -122,7 +127,10 @@ final class HeatmapViewModel: ObservableObject {
         hasCompletedInitialLoad = true
         loadState = .loaded
       } catch {
-        if error is CancellationError { return }
+        // 网络层被取消时抛的是 URLError(.cancelled) 而非 CancellationError；
+        // 不查 Task.isCancelled 的话，被切档顶掉的旧任务会把新档位的加载期
+        // 误置为 .failed，还会让控制器清掉切档取景标记
+        if Task.isCancelled || error is CancellationError { return }
         BUDLog("Map heatmap load failed: \(error)")
         if showsLoading {
           // 保留旧 trips 不清空，仅切失败态
@@ -144,6 +152,12 @@ final class HeatmapViewModel: ObservableObject {
       }
       trips.removeAll { $0.activityId == activityId }
       updateRecordFlags()
+      // 在途整包拉取的响应生成于删除之前（仍含该记录），落地会把已删轨迹画回来：
+      // 作废在途请求并重拉当前档位（fetch 内部会先 cancel 旧任务）。
+      // 原本正带气泡加载时沿用气泡口径，否则失败会卡在 loading 态
+      if inFlightFetchCount > 0 {
+        fetch(showsLoading: loadState == .loading)
+      }
 
     case .created(let activity, let activityDate):
       // 首次加载还没完成时不抢跑：要么用户还没进过 Map（首次进入会全量拉到新记录），
@@ -177,7 +191,8 @@ final class HeatmapViewModel: ObservableObject {
 
     let trip = CompletedTrackTrip(
       activityId: detail.activityId,
-      segments: segments.map { $0.map(\.coordinate) }
+      // 与整包拉取同一套清洗口径：丢非法点、按公里级跳变拆段
+      segments: ActivityService.sanitizedTrackSegments(segments.map { $0.map(\.coordinate) })
     )
     // 先取快照再改，避免边遍历边改同一个字典
     for key in Array(tripsByRange.keys) where key.contains(activityDate: activityDate) {
