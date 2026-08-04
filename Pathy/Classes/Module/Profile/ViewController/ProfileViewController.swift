@@ -420,6 +420,12 @@ extension ProfileViewController {
 			 #else
 			 break
 			 #endif
+		 case .debugAnalysisService:
+			 #if DEBUG
+			 toggleAnalysisServiceDebug()
+			 #else
+			 break
+			 #endif
 		 // == DEBUG ==
 		 }
 	 }
@@ -454,6 +460,16 @@ extension ProfileViewController {
 		Defaults[.debugMockHeatmapTracks].toggle()
 		HUD.showMessage(
 			Defaults[.debugMockHeatmapTracks] ? "Mock 热力轨迹：开" : "Mock 热力轨迹：关"
+		)
+		applySnapshot()
+	}
+
+	/// 切换数数埋点 DEBUG 模式（SDK 启动时读取，重启 App 生效）
+	private func toggleAnalysisServiceDebug() {
+		Defaults[.analysisServiceDebug].toggle()
+		HUD.showMessage(
+			Defaults[.analysisServiceDebug]
+				? "数数埋点 DEBUG：开（重启生效）" : "数数埋点 DEBUG：关（重启生效）"
 		)
 		applySnapshot()
 	}
