@@ -33,7 +33,7 @@ final class RecordTripLiveActivityService {
 
 	/// 最小推送间隔：计时由系统自绘，无需高频推送；每次推送都会整体重建快照，
 	/// 会短暂打断计时渲染（肉眼可见的闪动），距离/速度 15 秒刷新一档即可
-	private static let minimumPushInterval: TimeInterval = 15
+	private static let minimumPushInterval: TimeInterval = 2
 
 	/// 内容过期时长：超过这个时间没有推送（如 App 被系统杀死），卡片冻结数值
 	private static let staleInterval: TimeInterval = 5 * 60
