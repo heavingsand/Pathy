@@ -40,7 +40,7 @@ final class HeatmapMapView: UIView {
 
   /// 取景全部轨迹时的水平边距（两侧各 30 → 轨迹最大水平跨度 = 屏宽 - 60）
   private static let fitHorizontalPadding: CGFloat = 30
-  /// 取景全部轨迹时的竖直边距（上下各 50 → 轨迹最大竖直跨度 = 屏高 - 100）
+  /// 取景全部轨迹时的竖直边距兜底（调用方不传实际控件占位时上下各 50）
   private static let fitVerticalPadding: CGFloat = 50
 
   /// 初始色：走过 1 次即为一条清晰完整的浅色线（不透明）
@@ -469,13 +469,15 @@ final class HeatmapMapView: UIView {
     apply(camera: camera, animated: animated, duration: duration, completion: completion)
   }
 
-  /// 相机取景最新一次轨迹，保证轨迹落在水平 30、竖直 50 的可视边距内；
-  /// bearing/pitch 回正，zoom 由 SDK 根据两轴跨度计算。
+  /// 相机取景最新一次轨迹，保证轨迹落在水平 30、竖直 `verticalPadding` 的可视边距内
+  /// （不传时上下兜底各 50）；bearing/pitch 回正，zoom 由 SDK 根据两轴跨度计算。
   /// 热力图仍渲染全部 trip，这里只收窄镜头。
   /// `completion` 在镜头动画结束后回调；无可取景轨迹而未执行时不回调。
+  /// - Parameter verticalPadding: 竖直可视边距（点），由调用方按页面顶/底控件的实际占位传入
   func fitLatestTrip(
     animated: Bool = true,
     duration: TimeInterval = 0.5,
+    verticalPadding: (top: CGFloat, bottom: CGFloat)? = nil,
     completion: (() -> Void)? = nil
   ) {
     guard isMapLoaded else { return }
@@ -493,9 +495,9 @@ final class HeatmapMapView: UIView {
     }
 
     let padding = UIEdgeInsets(
-      top: Self.fitVerticalPadding,
+      top: verticalPadding?.top ?? Self.fitVerticalPadding,
       left: Self.fitHorizontalPadding,
-      bottom: Self.fitVerticalPadding,
+      bottom: verticalPadding?.bottom ?? Self.fitVerticalPadding,
       right: Self.fitHorizontalPadding
     )
     do {

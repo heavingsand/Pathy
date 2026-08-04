@@ -355,6 +355,19 @@ final class MapViewController: BUDViewController {
 
   // MARK: - Camera
 
+  /// 取景镜头与顶/底控件之间的间隙
+  private static let cameraFitGap: CGFloat = 20
+
+  /// 取景的竖直可视边距：上让到分段控件底部、下让到 Recenter 按钮顶部，各加 20 间隙
+  private func trackCameraVerticalPadding() -> (top: CGFloat, bottom: CGFloat) {
+    // 首屏取景可能早于首次布局，先落位拿到真实 frame
+    view.layoutIfNeeded()
+    return (
+      top: rangeSegmentView.frame.maxY + Self.cameraFitGap,
+      bottom: view.bounds.height - recenterButton.frame.minY + Self.cameraFitGap
+    )
+  }
+
   /// 首屏只落一次镜头，口径与 Recenter 一致：有轨迹 → 取景最新一次轨迹；
   /// 否则有定位 → 用户位置街道级视野；两者都没有就继续等（灰底继续压着）。
   /// 加载中不落镜头，避免出现「先聚焦定位、再飞到轨迹」的两段跳变；
@@ -374,7 +387,10 @@ final class MapViewController: BUDViewController {
       // 渲染落地会经 onTripsRendered 再回到这里
       guard !mapView.isRenderingTrips else { return }
       hasAppliedInitialCamera = true
-      mapView.fitLatestTrip(animated: false) { [weak self] in
+      mapView.fitLatestTrip(
+        animated: false,
+        verticalPadding: trackCameraVerticalPadding()
+      ) { [weak self] in
         self?.revealCoverAfterCamera()
       }
     } else if let userCoordinate {
@@ -394,7 +410,7 @@ final class MapViewController: BUDViewController {
   /// 复位：有轨迹→最新一次轨迹视野；无轨迹→用户位置视野；两者皆无时保持当前镜头。
   @objc private func handleRecenter() {
     if viewModel.hasRecords {
-      mapView.fitLatestTrip(animated: true)
+      mapView.fitLatestTrip(animated: true, verticalPadding: trackCameraVerticalPadding())
     } else if let userCoordinate {
       mapView.center(on: userCoordinate, zoom: HeatmapMapView.streetZoom, animated: true)
     }
