@@ -42,6 +42,9 @@ nonisolated public final class TDService: Sendable {
 			}
 		#endif
 		TDAnalytics.start(with: config)
+		// 访客 ID 固定为 Keychain 设备 ID：跨卸载重装稳定，且与匿名登录的 deviceId 同源，
+		// 保证登录前事件（如落地页曝光）重装后仍能归入同一账号
+		TDAnalytics.setDistinctId(deviceID)
 		let autoTrack: TDAutoTrackEventType = [
 			.appStart, .appEnd, .appInstall,
 		]
