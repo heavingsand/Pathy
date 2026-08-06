@@ -195,12 +195,14 @@ class PaywallViewController: BUDViewController {
 		isPurchasing = true
 		Task { @MainActor in
 			HUD.show()
+			// 购买前的本地档位，用于识别 StoreKit 重放
+			let previousProductID = SubscriptionManager.shared.activeProductID
 			do {
 				let outcome = try await SubscriptionManager.shared.purchase(model.selectedProductID)
 				await HUD.dismiss()
 				switch outcome {
 				case .success(let transaction):
-					if Self.checkReplayedTransaction(transaction) {
+					if Self.checkReplayedTransaction(transaction, previousProductID: previousProductID) {
 						// 购买已激活的订阅（如本地权益未同步误判未订阅）：StoreKit 不弹面板、
 						// 不扣款，直接重放已有交易。不属于新订阅，不上报埋点，按恢复口径提示
 						HUD.showMessage("You're already subscribed")
@@ -228,9 +230,16 @@ class PaywallViewController: BUDViewController {
 	}
 
 	/// 购买已激活的订阅时 StoreKit 直接返回已有交易（重放），不产生新扣款。
-	/// 新购交易的 purchaseDate 即当下，重放交易的购买时间明显早于现在，以 5 分钟为界区分
-	private static func checkReplayedTransaction(_ transaction: IAPTransaction) -> Bool {
-		transaction.purchaseDate.timeIntervalSinceNow < -300
+	/// 两条判据：买的正是本地已持有的档位；或交易购买时间明显早于现在——
+	/// 本地权益未同步时 previousProductID 为 nil，靠后者兜底
+	private static func checkReplayedTransaction(
+		_ transaction: IAPTransaction,
+		previousProductID: ProductID?
+	) -> Bool {
+		if let previousProductID, transaction.productID == previousProductID.rawValue {
+			return true
+		}
+		return transaction.purchaseDate.timeIntervalSinceNow < -300
 	}
 
 	// MARK: - Analytics
