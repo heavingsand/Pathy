@@ -43,6 +43,10 @@ internal final class TransactionProcessor {
     private var processedKeys: Set<ProcessedKey> = []
     /// 处理中的交易：购买直返与监听重投在 await 挂起点可能交错，双重投递只放行一个。
     private var inFlightKeys: Set<ProcessedKey> = []
+    /// 本会话内已验证授予的非消耗型交易。`Transaction.currentEntitlements` 在续期 /
+    /// 方案变更边界可能出现短暂空档（lapse），或购买已激活订阅时重放的既有交易尚未
+    /// 同步进本地缓存；重算快照时并入兜底。过期自动剔除，撤销 / 被升级取代时移除。
+    private var grantedCache: [UInt64: IAPTransaction] = [:]
 
     // MARK: - Init
 
@@ -74,11 +78,21 @@ internal final class TransactionProcessor {
         try await processCore(update)
     }
 
-    /// 从 currentEntitlements 全量重算权益快照并回调广播。
+    /// 从 currentEntitlements 全量重算权益快照并回调广播；
+    /// 并入本会话已授予且未过期的交易，弥补本地缓存的同步空档。
+    /// （builder 按交易 ID 去重，currentEntitlements 已包含时并入项自动忽略）
     internal func refreshEntitlements() async {
-        let updates = await client.fetchCurrentEntitlements()
+        var updates = await client.fetchCurrentEntitlements()
+        grantedCache = grantedCache.filter { Self.checkEntitled($0.value) }
+        updates.append(contentsOf: grantedCache.values.map(TransactionUpdate.verified))
         let snapshot = EntitlementBuilder.buildSnapshot(from: updates)
         onEntitlementsRefreshed?(snapshot)
+    }
+
+    /// 交易当前是否仍具备权益资格（无到期时间的非消耗型 / 非续期订阅视为长期有效）。
+    private static func checkEntitled(_ transaction: IAPTransaction) -> Bool {
+        guard let expirationDate = transaction.expirationDate else { return true }
+        return expirationDate > Date()
     }
 
     // MARK: - Private
@@ -106,12 +120,14 @@ internal final class TransactionProcessor {
         defer { inFlightKeys.remove(key) }
 
         if transaction.revocationDate != nil {
+            grantedCache.removeValue(forKey: transaction.id)
             await delegate?.handleEntitlementRevoked(transaction: transaction)
             await client.finishTransaction(id: transaction.id)
             processedKeys.insert(key)
             await refreshEntitlements()
         } else if transaction.isUpgraded {
             // 已被同组更高档位取代：不授予，直接清队列
+            grantedCache.removeValue(forKey: transaction.id)
             await client.finishTransaction(id: transaction.id)
             processedKeys.insert(key)
             await refreshEntitlements()
@@ -153,6 +169,9 @@ internal final class TransactionProcessor {
             await delegate?.handleEntitlementGranted(transaction: transaction)
             await client.finishTransaction(id: transaction.id)
             processedKeys.insert(key)
+            if Self.checkEntitled(transaction) {
+                grantedCache[transaction.id] = transaction
+            }
             await refreshEntitlements()
         }
     }

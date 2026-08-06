@@ -37,6 +37,16 @@ final class RecordActivityViewController: BUDViewController {
 	/// 追踪态（页面级）：相机跟随用户、行驶方向朝上；自由态相机不跟随、箭头按朝向旋转
 	private var isFocusModeEnabled = true
 
+	/// 后台 App 刷新引导弹窗（防重复弹出）
+	///
+	/// 用 weak：点遮罩关闭时不会走按钮回调，靠弱引用自动置空，保证下次激活还能再提醒。
+	private weak var backgroundRefreshPopupController: UIViewController?
+
+	/// 后台 App 刷新是否可用（关闭时 App 在后台会被挂起，无法持续记录轨迹）
+	private var isBackgroundRefreshAvailable: Bool {
+		UIApplication.shared.backgroundRefreshStatus == .available
+	}
+
 	#if DEBUG
 	/// DEBUG：mock 轨迹（「Mock 保存轨迹」开启时 handleStop 生成，保存时替代真实轨迹）
 	private var mockTrackSegments: [[CLLocation]]?
@@ -211,6 +221,11 @@ final class RecordActivityViewController: BUDViewController {
 					self.hasInitialLocationCentered = false
 					self.mapView.refreshUserLocation()
 				}
+				// 用户在设置把「永不」改回「下次询问」会把权限重置为未决定，
+				// 回调到达时补发一次请求（首次进页仍由 viewDidLoad 请求）
+				if state == .checking && self.previousLocationState != .checking {
+					self.viewModel.requestLocationPermission()
+				}
 				self.previousLocationState = state
 			}
 			.store(in: &cancellables)
@@ -317,11 +332,29 @@ final class RecordActivityViewController: BUDViewController {
 			name: UIApplication.didEnterBackgroundNotification,
 			object: nil
 		)
+		// 监听 App 前台激活（复查后台刷新权限、对齐计时）
+		NotificationCenter.default.addObserver(
+			self,
+			selector: #selector(handleAppDidBecomeActive),
+			name: UIApplication.didBecomeActiveNotification,
+			object: nil
+		)
 	}
 
 	@objc private func handleAppDidEnterBackground() {
 		// 非记录状态退后台立即停止定位（记录中由 LocationManager 内部忽略）
 		viewModel.stopUpdatingCurrentLocation()
+	}
+
+	@objc private func handleAppDidBecomeActive() {
+		// 挂起期间计时器可能漏拍，激活后先按锚点对齐一次时长显示
+		viewModel.refreshDurationIfNeeded()
+
+		// 记录进行中后台刷新仍关闭 → 再次提醒；仅提醒，不拦截、不中断当前记录。
+		// 不做「只提醒一次」的标记，只要权限没开每次激活都提醒。
+		if viewModel.trackingState.isActive, !isBackgroundRefreshAvailable {
+			presentBackgroundRefreshPopup()
+		}
 	}
 
 	@objc private func handleAppWillEnterForeground() {
@@ -359,9 +392,31 @@ final class RecordActivityViewController: BUDViewController {
 	}
 
 	private func handleStart() {
+		// 后台刷新关闭时后台无法持续记录，先引导用户开启，不进入记录
+		guard isBackgroundRefreshAvailable else {
+			presentBackgroundRefreshPopup()
+			return
+		}
 		viewModel.startTracking()
 		// 开始记录直接进入追踪态
 		setFocusMode(true)
+	}
+
+	/// 展示后台 App 刷新引导弹窗（Start 时拦截 / 记录中回前台仅提醒）
+	private func presentBackgroundRefreshPopup() {
+		guard backgroundRefreshPopupController == nil else { return }
+		let popupView = BackgroundRefreshPopupView()
+		let popupController = presentation.presentPopup(popupView)
+		popupView.onNotNow = { [weak self, weak popupController] in
+			popupController?.dismiss(animated: true)
+			self?.backgroundRefreshPopupController = nil
+		}
+		popupView.onOpenSettings = { [weak self, weak popupController] in
+			popupController?.dismiss(animated: true)
+			self?.backgroundRefreshPopupController = nil
+			self?.viewModel.openSettings()
+		}
+		backgroundRefreshPopupController = popupController
 	}
 
 	/// 切换追踪/自由态
@@ -400,6 +455,9 @@ final class RecordActivityViewController: BUDViewController {
 	private func handleStop() {
 		guard !isSavingActivity else { return }
 		isSavingActivity = true
+
+		// 导图 + 保存要一两秒，灵动岛按需求在点击 Finish 时就收掉，不等 stopTracking
+		viewModel.endLiveActivity()
 
 		#if DEBUG
 		// DEBUG：设置页「Mock 保存轨迹」开启时，用 mock 轨迹生成图片与保存数据

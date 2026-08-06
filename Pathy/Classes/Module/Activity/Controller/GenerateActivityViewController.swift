@@ -37,6 +37,12 @@ final class GenerateActivityViewController: BUDViewController {
 		didSet { departureCard.setValue(departureTime.displayText) }
 	}
 
+	/// 最高速度（用户单位 km/h 或 mph），nil 为不限速
+	private var topSpeedValue: Double?
+
+	/// 项目 idiom：未设置单位偏好视为英制
+	private var useMiles: Bool { Defaults[.user]?.speedUnit != .kmh }
+
 	/// 生成中防重入，期间按钮禁用
 	private var isGenerating = false {
 		didSet { updateGenerateButtonState() }
@@ -94,6 +100,12 @@ final class GenerateActivityViewController: BUDViewController {
 		$0.onTap = { [weak self] in self?.presentDepartureTimeSheet() }
 	}
 
+	private lazy var topSpeedCard = GenerateTripTopSpeedCardView(
+		unitText: useMiles ? "mph" : "km/h"
+	).then {
+		$0.onValueChanged = { [weak self] value in self?.topSpeedValue = value }
+	}
+
 	private lazy var generateButton = UIButton.bud.create(
 		using: .prominentGlass().normal { style in
 			style.title = "Generate"
@@ -127,11 +139,16 @@ final class GenerateActivityViewController: BUDViewController {
 	private func commonInit() {
 		addSubviews()
 		layoutViews()
+		// 点卡片外收起速度输入键盘；不拦截触摸，各卡片自身的 tap 照常响应
+		let tap = UITapGestureRecognizer(target: self, action: #selector(handleBackgroundTap))
+		tap.cancelsTouchesInView = false
+		view.addGestureRecognizer(tap)
 	}
 
 	private func addSubviews() {
 		view.addSubview(routeCard)
 		view.addSubview(departureCard)
+		view.addSubview(topSpeedCard)
 		view.addSubview(mapCardView)
 		mapCardView.addSubview(mapClipView)
 		mapClipView.addSubview(previewMapView)
@@ -147,8 +164,12 @@ final class GenerateActivityViewController: BUDViewController {
 			make.top.equalTo(routeCard.snp.bottom).offset(12)
 			make.leading.trailing.equalTo(routeCard)
 		}
-		mapCardView.snp.makeConstraints { make in
+		topSpeedCard.snp.makeConstraints { make in
 			make.top.equalTo(departureCard.snp.bottom).offset(12)
+			make.leading.trailing.equalTo(routeCard)
+		}
+		mapCardView.snp.makeConstraints { make in
+			make.top.equalTo(topSpeedCard.snp.bottom).offset(12)
 			make.leading.trailing.equalTo(routeCard)
 			// 1:1 正方形预览，小屏放不下时让位于底部按钮
 			make.height.equalTo(mapCardView.snp.width).priority(.high)
@@ -267,6 +288,10 @@ final class GenerateActivityViewController: BUDViewController {
 		}
 	}
 
+	@objc private func handleBackgroundTap() {
+		view.endEditing(true)
+	}
+
 	private func presentDepartureTimeSheet() {
 		let controller = DepartureTimeSheetController(current: departureTime)
 		controller.onDone = { [weak self] result in
@@ -283,6 +308,9 @@ final class GenerateActivityViewController: BUDViewController {
 			let destination = endLocation?.locationCoordinate
 		else { return }
 
+		view.endEditing(true)
+		// 用户单位换算为 m/s（因子与 TrackPlaybackEngine 一致）
+		let maxSpeed = topSpeedValue.map { useMiles ? $0 / 2.237 : $0 / 3.6 }
 		isGenerating = true
 		HUD.show()
 		Task { [weak self] in
@@ -306,7 +334,8 @@ final class GenerateActivityViewController: BUDViewController {
 					route: route,
 					origin: origin,
 					destination: destination,
-					departure: departureTime
+					departure: departureTime,
+					maxSpeed: maxSpeed
 				)
 				let elevations = await elevationProvider.elevations(
 					for: trip.locations.map(\.coordinate)

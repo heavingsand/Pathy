@@ -343,13 +343,18 @@ final class TrackingMapView: UIView {
   ///   - padding: 视口内边距，nil 时使用 config.mapPadding
   ///   - maxZoom: 最大缩放级别，用于钳制单点/极小轨迹的极端缩放
   ///   - animated: 是否动画
+  /// - Returns: 相机是否成功应用。无轨迹点、地图尺寸未就绪（camera(for:) 按当前
+  ///   地图尺寸取景，样式加载回调早于首次布局时会算错）或相机计算抛错返回 false，
+  ///   调用方可据此择机重试
+  @discardableResult
   func zoomToFitTrack(
     padding: UIEdgeInsets? = nil,
     maxZoom: Double? = nil,
     animated: Bool = true
-  ) {
+  ) -> Bool {
     let allPoints = trackSegments.flatMap { $0 }.map(\.coordinate)
-    guard !allPoints.isEmpty else { return }
+    guard !allPoints.isEmpty else { return false }
+    guard mapView.bounds.width > 0, mapView.bounds.height > 0 else { return false }
 
     do {
       // bearing 显式回正北：跟随模式可能已把地图转向用户朝向
@@ -362,8 +367,10 @@ final class TrackingMapView: UIView {
       )
 
       mapView.camera.ease(to: camera, duration: animated ? 0.5 : 0)
+      return true
     } catch {
       BUDLog("zoomToFitTrack fail: \(error)")
+      return false
     }
   }
 

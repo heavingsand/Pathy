@@ -8,14 +8,29 @@
 
 /* Begin PBXBuildFile section */
 		50D2533A60DF6F2049907E7C /* Pods_Pathy.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A448342529EC80958498BD68 /* Pods_Pathy.framework */; };
+		56159478301C8B140044FEF0 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 56159477301C8B130044FEF0 /* WidgetKit.framework */; };
+		5615947A301C8B140044FEF0 /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 56159479301C8B140044FEF0 /* SwiftUI.framework */; };
+		56159487301C8B160044FEF0 /* WidgetExtensionExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 56159476301C8B130044FEF0 /* WidgetExtensionExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		562DD4E22FF4F6F000827F59 /* BUDRouterKit in Frameworks */ = {isa = PBXBuildFile; productRef = 562DD4E12FF4F6F000827F59 /* BUDRouterKit */; };
 		5642A0402FFB5E880073850C /* IAPKit in Frameworks */ = {isa = PBXBuildFile; productRef = 5642A03F2FFB5E880073850C /* IAPKit */; };
 		564A813E3011EEA00004D18A /* README.md in Resources */ = {isa = PBXBuildFile; fileRef = 564A813D3011EEA00004D18A /* README.md */; };
 		56741B4D2FF7873C00C8AFC5 /* BUDWebKit in Frameworks */ = {isa = PBXBuildFile; productRef = 56741B4C2FF7873C00C8AFC5 /* BUDWebKit */; };
+		56A1000A30200001AAAA0002 /* RecordTripAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56A1000A30200001AAAA0001 /* RecordTripAttributes.swift */; };
+		56A1000A30200001AAAA0003 /* RecordTripAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56A1000A30200001AAAA0001 /* RecordTripAttributes.swift */; };
 		56C15DF92FF3885B00C2D8E6 /* FastResultBuilder in Frameworks */ = {isa = PBXBuildFile; productRef = 56C15DF82FF3885B00C2D8E6 /* FastResultBuilder */; };
 		56C15DFB2FF3885B00C2D8E6 /* QuickLayout in Frameworks */ = {isa = PBXBuildFile; productRef = 56C15DFA2FF3885B00C2D8E6 /* QuickLayout */; };
 		56CF37BD2FF66C420097FFF7 /* BUDNetworking in Frameworks */ = {isa = PBXBuildFile; productRef = 56CF37BC2FF66C420097FFF7 /* BUDNetworking */; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		56159485301C8B160044FEF0 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 3BA499892EE9658A0051184E /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 56159475301C8B130044FEF0;
+			remoteInfo = WidgetExtensionExtension;
+		};
+/* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
 		3B77A34D2EF3E3BD00F7494C /* Embed Frameworks */ = {
@@ -28,12 +43,27 @@
 			name = "Embed Frameworks";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		56159488301C8B160044FEF0 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				56159487301C8B160044FEF0 /* WidgetExtensionExtension.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		3BA499912EE9658A0051184E /* Pathy.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Pathy.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		56159476301C8B130044FEF0 /* WidgetExtensionExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = WidgetExtensionExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		56159477301C8B130044FEF0 /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
+		56159479301C8B140044FEF0 /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
 		564A813D3011EEA00004D18A /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = "<group>"; };
 		567375042FFE184C00A7A460 /* CLAUDE.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = CLAUDE.md; sourceTree = "<group>"; };
+		56A1000A30200001AAAA0001 /* RecordTripAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordTripAttributes.swift; sourceTree = "<group>"; };
 		7572610B27F21D11BE9E179A /* Pods-Pathy.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Pathy.release.xcconfig"; path = "Target Support Files/Pods-Pathy/Pods-Pathy.release.xcconfig"; sourceTree = "<group>"; };
 		A448342529EC80958498BD68 /* Pods_Pathy.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_Pathy.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		B344C44FA6799242AA219707 /* Pods-Pathy.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Pathy.debug.xcconfig"; path = "Target Support Files/Pods-Pathy/Pods-Pathy.debug.xcconfig"; sourceTree = "<group>"; };
@@ -47,6 +77,13 @@
 			);
 			target = 3BA499902EE9658A0051184E /* Pathy */;
 		};
+		5615949F301C8B160044FEF0 /* Exceptions for "WidgetExtension" folder in "WidgetExtensionExtension" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Resources/Info.plist,
+			);
+			target = 56159475301C8B130044FEF0 /* WidgetExtensionExtension */;
+		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -58,8 +95,18 @@
 			path = Pathy;
 			sourceTree = "<group>";
 		};
+		5615947B301C8B140044FEF0 /* WidgetExtension */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				5615949F301C8B160044FEF0 /* Exceptions for "WidgetExtension" folder in "WidgetExtensionExtension" target */,
+			);
+			path = WidgetExtension;
+			sourceTree = "<group>";
+		};
 		56C60C3230185C02004DEB4B /* docs */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+			);
 			path = docs;
 			sourceTree = "<group>";
 		};
@@ -80,6 +127,15 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		56159473301C8B130044FEF0 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5615947A301C8B140044FEF0 /* SwiftUI.framework in Frameworks */,
+				56159478301C8B140044FEF0 /* WidgetKit.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -87,6 +143,8 @@
 			isa = PBXGroup;
 			children = (
 				A448342529EC80958498BD68 /* Pods_Pathy.framework */,
+				56159477301C8B130044FEF0 /* WidgetKit.framework */,
+				56159479301C8B140044FEF0 /* SwiftUI.framework */,
 			);
 			name = Frameworks;
 			sourceTree = "<group>";
@@ -97,7 +155,9 @@
 				567375042FFE184C00A7A460 /* CLAUDE.md */,
 				564A813D3011EEA00004D18A /* README.md */,
 				56C60C3230185C02004DEB4B /* docs */,
+				56A1000A30200001AAAA0004 /* Shared */,
 				3BA499932EE9658A0051184E /* Pathy */,
+				5615947B301C8B140044FEF0 /* WidgetExtension */,
 				3BA499922EE9658A0051184E /* Products */,
 				85B52088F5A70E930E98A8AE /* Pods */,
 				1B06E3B1D60AF8EF3DE22C90 /* Frameworks */,
@@ -108,8 +168,17 @@
 			isa = PBXGroup;
 			children = (
 				3BA499912EE9658A0051184E /* Pathy.app */,
+				56159476301C8B130044FEF0 /* WidgetExtensionExtension.appex */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		56A1000A30200001AAAA0004 /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				56A1000A30200001AAAA0001 /* RecordTripAttributes.swift */,
+			);
+			path = Shared;
 			sourceTree = "<group>";
 		};
 		85B52088F5A70E930E98A8AE /* Pods */ = {
@@ -134,10 +203,12 @@
 				3BA4998F2EE9658A0051184E /* Resources */,
 				0BF469C96B0AAF3F254A2586 /* [CP] Embed Pods Frameworks */,
 				3B77A34D2EF3E3BD00F7494C /* Embed Frameworks */,
+				56159488301C8B160044FEF0 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				56159486301C8B160044FEF0 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				3BA499932EE9658A0051184E /* Pathy */,
@@ -147,6 +218,26 @@
 			productReference = 3BA499912EE9658A0051184E /* Pathy.app */;
 			productType = "com.apple.product-type.application";
 		};
+		56159475301C8B130044FEF0 /* WidgetExtensionExtension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5615948B301C8B160044FEF0 /* Build configuration list for PBXNativeTarget "WidgetExtensionExtension" */;
+			buildPhases = (
+				56159472301C8B130044FEF0 /* Sources */,
+				56159473301C8B130044FEF0 /* Frameworks */,
+				56159474301C8B130044FEF0 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				5615947B301C8B140044FEF0 /* WidgetExtension */,
+			);
+			name = WidgetExtensionExtension;
+			productName = WidgetExtensionExtension;
+			productReference = 56159476301C8B130044FEF0 /* WidgetExtensionExtension.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -154,11 +245,14 @@
 			isa = PBXProject;
 			attributes = {
 				BuildIndependentTargetsInParallel = 1;
-				LastSwiftUpdateCheck = 2600;
+				LastSwiftUpdateCheck = 2660;
 				LastUpgradeCheck = 2600;
 				TargetAttributes = {
 					3BA499902EE9658A0051184E = {
 						CreatedOnToolsVersion = 26.0.1;
+					};
+					56159475301C8B130044FEF0 = {
+						CreatedOnToolsVersion = 26.6;
 					};
 				};
 			};
@@ -174,9 +268,9 @@
 			packageReferences = (
 				56C15DF72FF3885B00C2D8E6 /* XCRemoteSwiftPackageReference "QuickLayout" */,
 				562DD4E02FF4F6F000827F59 /* XCRemoteSwiftPackageReference "BUDRouterKit" */,
-				56CF37BB2FF66C420097FFF7 /* XCLocalSwiftPackageReference "Packages/BUDNetworking" */,
-				56741B4B2FF7873C00C8AFC5 /* XCLocalSwiftPackageReference "Packages/BUDWebKit" */,
-				5642A03E2FFB5E880073850C /* XCLocalSwiftPackageReference "Packages/IAPKit" */,
+				56CF37BB2FF66C420097FFF7 /* XCLocalSwiftPackageReference "BUDNetworking" */,
+				56741B4B2FF7873C00C8AFC5 /* XCLocalSwiftPackageReference "BUDWebKit" */,
+				5642A03E2FFB5E880073850C /* XCLocalSwiftPackageReference "IAPKit" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 3BA499922EE9658A0051184E /* Products */;
@@ -184,6 +278,7 @@
 			projectRoot = "";
 			targets = (
 				3BA499902EE9658A0051184E /* Pathy */,
+				56159475301C8B130044FEF0 /* WidgetExtensionExtension */,
 			);
 		};
 /* End PBXProject section */
@@ -194,6 +289,13 @@
 			buildActionMask = 2147483647;
 			files = (
 				564A813E3011EEA00004D18A /* README.md in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		56159474301C8B130044FEF0 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -208,13 +310,9 @@
 			inputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-Pathy/Pods-Pathy-frameworks-${CONFIGURATION}-input-files.xcfilelist",
 			);
-			inputPaths = (
-			);
 			name = "[CP] Embed Pods Frameworks";
 			outputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-Pathy/Pods-Pathy-frameworks-${CONFIGURATION}-output-files.xcfilelist",
-			);
-			outputPaths = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
@@ -250,10 +348,27 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				56A1000A30200001AAAA0002 /* RecordTripAttributes.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		56159472301C8B130044FEF0 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				56A1000A30200001AAAA0003 /* RecordTripAttributes.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		56159486301C8B160044FEF0 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 56159475301C8B130044FEF0 /* WidgetExtensionExtension */;
+			targetProxy = 56159485301C8B160044FEF0 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		3BA499A52EE9658C0051184E /* Debug */ = {
@@ -266,7 +381,7 @@
 				CODE_SIGN_ENTITLEMENTS = Pathy/Pathy.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 8;
+				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 89P5DKC3MM;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -276,6 +391,9 @@
 				INFOPLIST_KEY_NSLocationAlwaysUsageDescription = "Pathy needs access to your location to track your routes in the background.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Pathy needs access to your location to track your routes and display them on the map.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Pathy saves your share images to your photo library.";
+				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
+				INFOPLIST_KEY_NSSupportsLiveActivitiesFrequentUpdates = YES;
+				INFOPLIST_KEY_NSUserTrackingUsageDescription = "Allow tracking so Pathy can personalize your experience and measure how well our ads work.";
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreen;
 				INFOPLIST_KEY_UIStatusBarHidden = YES;
@@ -286,7 +404,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.4.0;
+				MARKETING_VERSION = 1.5.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.pointone.bud.pathy;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -314,7 +432,7 @@
 				CODE_SIGN_ENTITLEMENTS = Pathy/Pathy.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 8;
+				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 89P5DKC3MM;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -324,6 +442,9 @@
 				INFOPLIST_KEY_NSLocationAlwaysUsageDescription = "Pathy needs access to your location to track your routes in the background.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Pathy needs access to your location to track your routes and display them on the map.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Pathy saves your share images to your photo library.";
+				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
+				INFOPLIST_KEY_NSSupportsLiveActivitiesFrequentUpdates = YES;
+				INFOPLIST_KEY_NSUserTrackingUsageDescription = "Allow tracking so Pathy can personalize your experience and measure how well our ads work.";
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreen;
 				INFOPLIST_KEY_UIStatusBarHidden = YES;
@@ -334,7 +455,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.4.0;
+				MARKETING_VERSION = 1.5.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.pointone.bud.pathy;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -473,6 +594,70 @@
 			};
 			name = Release;
 		};
+		56159489301C8B160044FEF0 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME = WidgetBackground;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 8;
+				DEVELOPMENT_TEAM = 89P5DKC3MM;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = WidgetExtension/Resources/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = WidgetExtension;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 16.2;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.4.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.pointone.bud.pathy.WidgetExtension;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		5615948A301C8B160044FEF0 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME = WidgetBackground;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 8;
+				DEVELOPMENT_TEAM = 89P5DKC3MM;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = WidgetExtension/Resources/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = WidgetExtension;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 16.2;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.4.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.pointone.bud.pathy.WidgetExtension;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -494,18 +679,27 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		5615948B301C8B160044FEF0 /* Build configuration list for PBXNativeTarget "WidgetExtensionExtension" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				56159489301C8B160044FEF0 /* Debug */,
+				5615948A301C8B160044FEF0 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
-		5642A03E2FFB5E880073850C /* XCLocalSwiftPackageReference "Packages/IAPKit" */ = {
+		5642A03E2FFB5E880073850C /* XCLocalSwiftPackageReference "IAPKit" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/IAPKit;
 		};
-		56741B4B2FF7873C00C8AFC5 /* XCLocalSwiftPackageReference "Packages/BUDWebKit" */ = {
+		56741B4B2FF7873C00C8AFC5 /* XCLocalSwiftPackageReference "BUDWebKit" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/BUDWebKit;
 		};
-		56CF37BB2FF66C420097FFF7 /* XCLocalSwiftPackageReference "Packages/BUDNetworking" */ = {
+		56CF37BB2FF66C420097FFF7 /* XCLocalSwiftPackageReference "BUDNetworking" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/BUDNetworking;
 		};

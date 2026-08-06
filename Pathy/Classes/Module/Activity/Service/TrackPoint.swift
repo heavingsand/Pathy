@@ -30,6 +30,11 @@ struct TrackPoint: Codable, Sendable {
 }
 
 extension TrackPoint {
+	/// 仅经纬度，供只需要几何的场景（热力渲染、取景）使用，避免建 CLLocation 对象
+	var coordinate: CLLocationCoordinate2D {
+		CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
+	}
+
 	/// 还原为 CLLocation，供地图轨迹渲染与距离计算复用
 	var clLocation: CLLocation {
 		CLLocation(

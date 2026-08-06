@@ -34,6 +34,9 @@ final class MainViewController: UITabBarController {
 
 	// MARK: - Properties
 
+	/// 进程级标记：Tab 根控制器每次冷启动只上报一次进入首页
+	private static var hasTrackedEnterLobby = false
+
 	private let homeViewController = HomeViewController()
 
 	/// 添加 tab 的占位控制器（永不显示，选中被 delegate 拦截）
@@ -70,6 +73,14 @@ final class MainViewController: UITabBarController {
 		setupTabs()
 		setupAddButton()
 		setupLegacyAppearanceIfNeeded()
+		trackEnterLobbyIfNeeded()
+	}
+
+	/// 覆盖「直接冷启进首页」与「走完引导 → 付费墙 → 进首页」两条路径
+	private func trackEnterLobbyIfNeeded() {
+		guard !Self.hasTrackedEnterLobby else { return }
+		Self.hasTrackedEnterLobby = true
+		AnalyticService.shared.track(event: .enterLobby)
 	}
 
 	// MARK: - Setup
