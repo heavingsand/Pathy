@@ -273,8 +273,11 @@ class PaywallViewController: BUDViewController {
 			HUD.show()
 			do {
 				try await SubscriptionManager.shared.restorePurchases()
+				// isSubscribed 经权益流异步落值（中间还有一次订阅组状态网络查询），
+				// restorePurchases 返回时通常尚未更新；主动刷新并等快照落地后再判定
+				let subscribed = await SubscriptionManager.shared.refreshSubscriptionStatus()
 				await HUD.dismiss()
-				if SubscriptionManager.shared.isSubscribed {
+				if subscribed {
 					HUD.showMessage("Purchases restored")
 					dismissSelf()
 				} else {
