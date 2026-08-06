@@ -200,9 +200,18 @@ class PaywallViewController: BUDViewController {
 				await HUD.dismiss()
 				switch outcome {
 				case .success(let transaction):
-					trackTopUpSuccess(model: model, transaction: transaction)
-					if model.isTrialProductSelected {
-						await TrialReminderScheduler.scheduleDay2Reminder()
+					if Self.checkReplayedTransaction(transaction) {
+						// 购买已激活的订阅（如本地权益未同步误判未订阅）：StoreKit 不弹面板、
+						// 不扣款，直接重放已有交易。不属于新订阅，不上报埋点，按恢复口径提示
+						HUD.showMessage("You're already subscribed")
+					} else {
+						trackTopUpSuccess(transaction: transaction)
+						// 以实际成交为准：选中试用套餐但服务端判定无资格时会按全款成交，
+						// 此时不应再排试用到期提醒
+						if transaction.offerType == .introductory {
+							await TrialReminderScheduler.scheduleDay2Reminder()
+						}
+						HUD.showMessage("Subscription activated")
 					}
 					dismissSelf()
 				case .userCancelled:
@@ -218,16 +227,26 @@ class PaywallViewController: BUDViewController {
 		}
 	}
 
+	/// 购买已激活的订阅时 StoreKit 直接返回已有交易（重放），不产生新扣款。
+	/// 新购交易的 purchaseDate 即当下，重放交易的购买时间明显早于现在，以 5 分钟为界区分
+	private static func checkReplayedTransaction(_ transaction: IAPTransaction) -> Bool {
+		transaction.purchaseDate.timeIntervalSinceNow < -300
+	}
+
 	// MARK: - Analytics
 
-	/// 订阅成功上报。恢复购买 / 自动续期不属于新订阅，不在此上报
-	private func trackTopUpSuccess(model: PaywallDisplayModel, transaction: IAPTransaction) {
+	/// 订阅成功上报。恢复购买 / 自动续期不属于新订阅，不在此上报。
+	/// istrial / plan / price 均以 StoreKit 实际成交的交易为准，不用 UI 选中态：
+	/// 本地试用资格判定可能与 App Store 服务端不一致（换设备 / 重装等），
+	/// 选中试用套餐也可能被按全款成交
+	private func trackTopUpSuccess(transaction: IAPTransaction) {
+		let isTrial = transaction.offerType == .introductory
 		AnalyticService.shared.track(
 			event: .topUpSuccess,
 			parameters: [
-				"istrial": model.isTrialProductSelected,
-				"plan": model.selectedPlan == .weekly ? "week" : "year",
-				"price": Self.analyticsPrice(for: model.selectedProductID),
+				"istrial": isTrial,
+				"plan": transaction.productID == ProductID.weekly.rawValue ? "week" : "year",
+				"price": Self.analyticsPrice(productID: transaction.productID, isTrial: isTrial),
 				// 覆盖公共参数：AnalysisEnvironment 在 DEBUG / TestFlight 一律算 sandbox，
 				// 这笔交易的真实来源以 StoreKit 回传的 environment 为准
 				"environment": transaction.environment == "Production" ? "production" : "sandbox",
@@ -237,11 +256,13 @@ class PaywallViewController: BUDViewController {
 
 	/// 上报口径固定按美区定价，与用户所在店面的本地化价格无关；
 	/// - Important: App Store Connect 调价后必须同步修改，否则上报值会静默失真
-	private static func analyticsPrice(for productID: ProductID) -> Double {
-		switch productID {
+	private static func analyticsPrice(productID: String, isTrial: Bool) -> Double {
+		switch ProductID(rawValue: productID) {
 		case .weekly: return 5.99
 		case .annual: return 39.99
-		case .annualTrial: return 0
+		// 试用商品未实际获得试用时按全款成交
+		case .annualTrial: return isTrial ? 0 : 39.99
+		case nil: return 0
 		}
 	}
 
