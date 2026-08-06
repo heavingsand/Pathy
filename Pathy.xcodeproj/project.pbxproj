@@ -77,7 +77,7 @@
 			);
 			target = 3BA499902EE9658A0051184E /* Pathy */;
 		};
-		56159490301C8B170044FEF0 /* Exceptions for "WidgetExtension" folder in "WidgetExtensionExtension" target */ = {
+		5615949F301C8B160044FEF0 /* Exceptions for "WidgetExtension" folder in "WidgetExtensionExtension" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Resources/Info.plist,
@@ -98,13 +98,15 @@
 		5615947B301C8B140044FEF0 /* WidgetExtension */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
-				56159490301C8B170044FEF0 /* Exceptions for "WidgetExtension" folder in "WidgetExtensionExtension" target */,
+				5615949F301C8B160044FEF0 /* Exceptions for "WidgetExtension" folder in "WidgetExtensionExtension" target */,
 			);
 			path = WidgetExtension;
 			sourceTree = "<group>";
 		};
 		56C60C3230185C02004DEB4B /* docs */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+			);
 			path = docs;
 			sourceTree = "<group>";
 		};
@@ -266,9 +268,9 @@
 			packageReferences = (
 				56C15DF72FF3885B00C2D8E6 /* XCRemoteSwiftPackageReference "QuickLayout" */,
 				562DD4E02FF4F6F000827F59 /* XCRemoteSwiftPackageReference "BUDRouterKit" */,
-				56CF37BB2FF66C420097FFF7 /* XCLocalSwiftPackageReference "Packages/BUDNetworking" */,
-				56741B4B2FF7873C00C8AFC5 /* XCLocalSwiftPackageReference "Packages/BUDWebKit" */,
-				5642A03E2FFB5E880073850C /* XCLocalSwiftPackageReference "Packages/IAPKit" */,
+				56CF37BB2FF66C420097FFF7 /* XCLocalSwiftPackageReference "BUDNetworking" */,
+				56741B4B2FF7873C00C8AFC5 /* XCLocalSwiftPackageReference "BUDWebKit" */,
+				5642A03E2FFB5E880073850C /* XCLocalSwiftPackageReference "IAPKit" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 3BA499922EE9658A0051184E /* Products */;
@@ -308,13 +310,9 @@
 			inputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-Pathy/Pods-Pathy-frameworks-${CONFIGURATION}-input-files.xcfilelist",
 			);
-			inputPaths = (
-			);
 			name = "[CP] Embed Pods Frameworks";
 			outputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-Pathy/Pods-Pathy-frameworks-${CONFIGURATION}-output-files.xcfilelist",
-			);
-			outputPaths = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
@@ -693,15 +691,15 @@
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
-		5642A03E2FFB5E880073850C /* XCLocalSwiftPackageReference "Packages/IAPKit" */ = {
+		5642A03E2FFB5E880073850C /* XCLocalSwiftPackageReference "IAPKit" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/IAPKit;
 		};
-		56741B4B2FF7873C00C8AFC5 /* XCLocalSwiftPackageReference "Packages/BUDWebKit" */ = {
+		56741B4B2FF7873C00C8AFC5 /* XCLocalSwiftPackageReference "BUDWebKit" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/BUDWebKit;
 		};
-		56CF37BB2FF66C420097FFF7 /* XCLocalSwiftPackageReference "Packages/BUDNetworking" */ = {
+		56CF37BB2FF66C420097FFF7 /* XCLocalSwiftPackageReference "BUDNetworking" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/BUDNetworking;
 		};
