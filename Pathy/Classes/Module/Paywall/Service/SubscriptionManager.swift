@@ -161,13 +161,23 @@ final class SubscriptionManager {
 				snapshot.entitlements.first { $0.productID == id.rawValue }
 			}
 			.first
-		let active = entitlement.flatMap { ProductID(rawValue: $0.productID) }
-		let subscribed = Self.isExpert || entitlement != nil
-		let info: SubscriptionInfo
+		var active = entitlement.flatMap { ProductID(rawValue: $0.productID) }
+		var subscribed = Self.isExpert || entitlement != nil
+		var info: SubscriptionInfo
 		if Self.isExpert {
 			info = .subscribed(since: Date(timeIntervalSince1970: 0))
 		} else {
 			info = await deriveInfo(entitlement: entitlement)
+		}
+		// currentEntitlements 在续期 / 方案变更（如年改周下期生效）边界可能出现
+		// 短暂空档（lapse），曾订阅过的用户以订阅组状态兜底，避免误判未订阅
+		if !subscribed, Defaults[.hasSubscribed],
+			let status = await fetchEntitledGroupStatus() {
+			subscribed = true
+			active = status.productID.flatMap(ProductID.init(rawValue:))
+			info = status.willAutoRenew
+				? .subscribed(since: nil)
+				: .cancelled(until: status.renewalDate)
 		}
 		guard subscribed != isSubscribed
 			|| active != activeProductID
@@ -186,6 +196,19 @@ final class SubscriptionManager {
 			name: .subscriptionStatusDidChange,
 			object: self
 		)
+	}
+
+	/// 查订阅组状态，返回当前仍享有权益的条目（订阅中 / 宽限期；账单重试期不含权益）。
+	/// groupID 从已加载商品元数据获取，商品未加载时跳过兜底
+	private func fetchEntitledGroupStatus() async -> SubscriptionStatusSnapshot? {
+		guard let groupID = store.products
+			.compactMap(\.subscription?.groupID)
+			.first
+		else { return nil }
+		guard let statuses = try? await store.fetchSubscriptionStatuses(groupID: groupID) else {
+			return nil
+		}
+		return statuses.first { $0.state == .subscribed || $0.state == .inGracePeriod }
 	}
 
 	/// 由活跃权益派生展示信息：查订阅组状态取自动续期开关；
