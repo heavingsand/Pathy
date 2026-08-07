@@ -53,6 +53,15 @@ enum ActivityService {
 				throw error
 			}
 		}
+		// 起终点坐标 [经度, 纬度]（Mapbox 顺序），供服务端反查地名；
+		// 清洗已过滤非法经纬度，两端须同时存在才随请求上传
+		let sanitized = sanitizedTrackSegments(trackSegments.map { $0.map(\.coordinate) })
+		var startCoordinate: [Double]?
+		var endCoordinate: [Double]?
+		if let start = sanitized.first?.first, let end = sanitized.last?.last {
+			startCoordinate = [start.longitude, start.latitude]
+			endCoordinate = [end.longitude, end.latitude]
+		}
 		let req = ActivityCreateReq(
 			title: title,
 			notes: notes,
@@ -60,7 +69,9 @@ enum ActivityService {
 			duration: duration,
 			distance: distance,
 			trackImageURL: trackImageURL,
-			trackDataJSON: trackDataJSON
+			trackDataJSON: trackDataJSON,
+			startCoordinate: startCoordinate,
+			endCoordinate: endCoordinate
 		)
 		let activity: Activity = try await ActivityAPI.create(req).perform()
 
