@@ -94,6 +94,22 @@ enum ActivityType: Int {
             return 0.6      // 室内/地铁需要更强平滑
         }
     }
+
+    /// 该活动类型的合理速度上限（米/秒）：用于轨迹防瞬移与速度毛刺过滤
+    var maxReasonableSpeed: Double {
+        switch self {
+        case .walking:
+            return 10.0     // 约36km/h，快速奔跑
+        case .running:
+            return 15.0     // 约54km/h，极限短跑
+        case .cycling:
+            return 30.0     // 约108km/h
+        case .driving:
+            return 70.0     // 约252km/h
+        case .other:
+            return 50.0     // 约180km/h（地铁最高速度）
+        }
+    }
 }
 
 // MARK: - 定位管理器
@@ -144,12 +160,6 @@ final class LocationManager: NSObject, ObservableObject {
     /// 是否暂停中
     private var isPaused: Bool = false
 
-    /// 位置历史队列（用于计算平滑速度）
-    private var locationHistory: [CLLocation] = []
-    
-    /// 历史位置最大数量
-    private let maxLocationHistoryCount = 5
-    
     /// 平滑后的速度
     private var smoothedSpeed: Double = 0
     
@@ -350,7 +360,6 @@ final class LocationManager: NSObject, ObservableObject {
         currentSpeed = 0
         smoothedSpeed = 0
         lastRecordedLocation = nil
-        locationHistory.removeAll()
         lastLocationUpdateTime = nil
         invalidLocationCount = 0
         dynamicAccuracyThreshold = activityType.accuracyThreshold
@@ -418,27 +427,18 @@ extension LocationManager: CLLocationManagerDelegate {
 
             // 计算并更新速度
             updateSpeed(with: location)
-            
+
             // 如果正在追踪，记录轨迹
             if isTracking && !isPaused {
                 recordTrackPoint(location)
             }
-            
-            // 更新位置历史
-            updateLocationHistory(location)
         } else {
             // 增加无效位置计数
             invalidLocationCount += 1
-            
+
             // 自适应调整精度阈值：如果连续收到多个无效位置，放宽阈值
             if invalidLocationCount >= 5 {
                 adaptAccuracyThreshold()
-            }
-            
-            // 即使位置精度不理想，仍然尝试计算速度
-            // 这对于地铁/室内场景很重要
-            if isTracking && !isPaused {
-                updateSpeedFromHistory()
             }
         }
         
@@ -469,11 +469,6 @@ extension LocationManager: CLLocationManagerDelegate {
         }
 
         logLocationError(error)
-        
-        // 位置获取失败时，尝试使用历史数据计算速度
-        if isTracking && !isPaused {
-            updateSpeedFromHistory()
-        }
     }
 
     func locationManager(_ manager: CLLocationManager, didUpdateHeading newHeading: CLHeading) {
@@ -554,30 +549,15 @@ extension LocationManager: CLLocationManagerDelegate {
         let age = Date().timeIntervalSince(location.timestamp)
         guard age < 10.0 else { return false } // 10秒内的位置数据
         
-        // 检查位置是否合理（防止跳点）
+        // 检查位置是否合理（防止跳点）：按活动类型的合理速度上限防瞬移
         if let lastLocation = lastRecordedLocation {
             let distance = location.distance(from: lastLocation)
             let timeDiff = location.timestamp.timeIntervalSince(lastLocation.timestamp)
-            
-            // 防止瞬移：根据活动类型设置最大速度
-            let maxReasonableSpeed: Double
-            switch activityType {
-            case .walking:
-                maxReasonableSpeed = 10.0    // 约36km/h，快速奔跑
-            case .running:
-                maxReasonableSpeed = 15.0    // 约54km/h，极限短跑
-            case .cycling:
-                maxReasonableSpeed = 30.0    // 约108km/h
-            case .driving:
-                maxReasonableSpeed = 70.0    // 约252km/h
-            case .other:
-                maxReasonableSpeed = 50.0    // 约180km/h（地铁最高速度）
-            }
-            
+
             if timeDiff > 0 {
                 let impliedSpeed = distance / timeDiff
-                if impliedSpeed > maxReasonableSpeed {
-                    BUDLog("Location rejected: implied speed \(impliedSpeed) m/s exceeds max \(maxReasonableSpeed) m/s")
+                if impliedSpeed > activityType.maxReasonableSpeed {
+                    BUDLog("Location rejected: implied speed \(impliedSpeed) m/s exceeds max \(activityType.maxReasonableSpeed) m/s")
                     return false
                 }
             }
@@ -603,74 +583,31 @@ extension LocationManager: CLLocationManagerDelegate {
     
     // MARK: - Private Methods - 速度计算
     
-    /// 更新速度（综合GPS速度和计算速度）
+    /// 更新速度：只信芯片的多普勒测速（`CLLocation.speed`），不合法的样本直接忽略。
+    ///
+    /// 不做两点坐标相除的位移测速——坐标相除会放大定位误差
+    /// （几十米抖动 ÷ 1 秒 = 上百 km/h 的假速度），多普勒测速不经过坐标，没有这个问题。
+    /// 不合法样本不进平滑也不衰减（当作没发生），速度保持在上一次合法值
     private func updateSpeed(with location: CLLocation) {
-        var calculatedSpeed: Double = 0
-        
-        // 方法1：使用GPS速度（如果可用且有效）
         let gpsSpeed = location.speed
-        let isGpsSpeedValid = gpsSpeed >= 0 && location.speedAccuracy >= 0 && location.speedAccuracy < 5.0
-        
-        // 方法2：通过位置变化计算速度
-        if let lastLocation = locationHistory.last {
-            let distance = location.distance(from: lastLocation)
-            let timeDiff = location.timestamp.timeIntervalSince(lastLocation.timestamp)
-            
-            if timeDiff > 0 && timeDiff < 30 { // 30秒内的数据才有效
-                calculatedSpeed = distance / timeDiff
-            }
-        }
-        
-        // 综合判断使用哪个速度
-        var rawSpeed: Double
-        if isGpsSpeedValid && gpsSpeed > 0 {
-            // GPS速度有效，使用GPS速度
-            rawSpeed = gpsSpeed
-        } else if calculatedSpeed > 0 {
-            // GPS速度无效，使用计算速度
-            rawSpeed = calculatedSpeed
-        } else {
-            // 都无效，保持当前速度但逐渐衰减
-            rawSpeed = smoothedSpeed * 0.9
-        }
-        
+        #if targetEnvironment(simulator)
+        // 模拟器的定位模拟（simctl location --speed）给出精确 speed 但 speedAccuracy 恒为 -1，
+        // 跳过精度校验，否则模拟器上速度永远是 0，没法验证
+        let hasReliableSpeedAccuracy = true
+        #else
+        let hasReliableSpeedAccuracy = location.speedAccuracy >= 0 && location.speedAccuracy < 5.0
+        #endif
+        let isGpsSpeedValid = gpsSpeed >= 0
+            && hasReliableSpeedAccuracy
+            && gpsSpeed <= activityType.maxReasonableSpeed
+
+        // 不合法样本当作没发生：不记录、不衰减，保持上一次合法速度
+        guard isGpsSpeedValid else { return }
+
         // 应用指数移动平均平滑
         let alpha = activityType.speedSmoothingFactor
-        smoothedSpeed = alpha * smoothedSpeed + (1 - alpha) * rawSpeed
-        
-        // 更新发布的速度值
+        smoothedSpeed = alpha * smoothedSpeed + (1 - alpha) * gpsSpeed
         currentSpeed = max(0, smoothedSpeed)
-    }
-    
-    /// 从历史位置更新速度（用于精度不佳时）
-    private func updateSpeedFromHistory() {
-        guard locationHistory.count >= 2 else { return }
-        
-        // 使用最近两个点计算速度
-        let recentLocations = locationHistory.suffix(2)
-        guard let first = recentLocations.first, let last = recentLocations.last else { return }
-        
-        let distance = last.distance(from: first)
-        let timeDiff = last.timestamp.timeIntervalSince(first.timestamp)
-        
-        if timeDiff > 0 {
-            let calculatedSpeed = distance / timeDiff
-            
-            // 平滑处理
-            let alpha = activityType.speedSmoothingFactor
-            smoothedSpeed = alpha * smoothedSpeed + (1 - alpha) * calculatedSpeed
-            currentSpeed = max(0, smoothedSpeed)
-        }
-    }
-    
-    /// 更新位置历史
-    private func updateLocationHistory(_ location: CLLocation) {
-        locationHistory.append(location)
-        
-        // 保持历史队列大小
-        if locationHistory.count > maxLocationHistoryCount {
-            locationHistory.removeFirst()
-        }
     }
     
     // MARK: - Private Methods - 轨迹记录

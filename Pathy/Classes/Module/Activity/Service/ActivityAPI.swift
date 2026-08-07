@@ -21,8 +21,9 @@ enum ActivityAPI {
     case detail(activityId: String)
     /// 按日期范围拉取活动趋势（startDate/endDate 为用户时区当天 0 点 unix 秒，闭区间）
     case trends(startDate: Int, endDate: Int)
-    /// 拉取当前用户全部数据充足的活动轨迹（服务端已按口径过滤，按创建倒序）
-    case tracks
+    /// 拉取当前用户数据充足的活动轨迹（服务端已按口径过滤，按创建倒序）；
+    /// startDate/endDate 为用户时区当天 0 点 unix 秒，闭区间，任一为 nil 表示该侧不限
+    case tracks(startDate: Int?, endDate: Int?)
 }
 
 extension ActivityAPI: Request {
@@ -52,7 +53,12 @@ extension ActivityAPI: Request {
         case .detail: return .plain
         case .trends(let startDate, let endDate):
             return .params(["startDate": "\(startDate)", "endDate": "\(endDate)"])
-        case .tracks: return .plain
+        case .tracks(let startDate, let endDate):
+            // 两端均省略表示不限范围，此时不带任何 query
+            var params: [String: String] = [:]
+            if let startDate { params["startDate"] = "\(startDate)" }
+            if let endDate { params["endDate"] = "\(endDate)" }
+            return params.isEmpty ? .plain : .params(params)
         }
     }
 

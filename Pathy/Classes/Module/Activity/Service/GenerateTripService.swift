@@ -80,6 +80,11 @@ enum GenerateTripService {
 	/// 距起点/终点太近的信号灯不停（起步要提速，终点本身要刹停）
 	private static let signalEndClearance: CLLocationDistance = 30
 
+	// MARK: - 冲刺窗口参数
+
+	/// 冲到最高速度后的保持时长（秒），到点后回落——制造"某个时刻达到最大速度"的孤峰
+	private static let spikeHoldDuration: ClosedRange<TimeInterval> = 4...10
+
 	// MARK: - 首末连接段参数
 
 	/// Directions 会把起终点吸附到最近的可行驶道路，几何首末点与用户所选地点存在偏移
@@ -95,11 +100,15 @@ enum GenerateTripService {
 	/// - Parameters:
 	///   - origin: 用户所选起点（非 Directions 吸附点），用于补首连接段
 	///   - destination: 用户所选终点，用于补末连接段
+	///   - maxSpeed: 最高速度硬上限（m/s），nil 不限速。设置时轨迹任何点不超过该值，
+	///     且会在停靠点之间安排一段加速—保持—回落的冲刺使峰值恰好达到该值；
+	///     其余里程仍按路线实际速度行驶
 	static func makeTrip(
 		route: MapboxDirectionsRes,
 		origin: CLLocationCoordinate2D,
 		destination: CLLocationCoordinate2D,
-		departure: DepartureTime
+		departure: DepartureTime,
+		maxSpeed: Double? = nil
 	) -> GeneratedTrip {
 		let roadCoords = roadCoordinates(of: route)
 		let bridge = bridged(roadCoords: roadCoords, origin: origin, destination: destination)
@@ -126,17 +135,27 @@ enum GenerateTripService {
 			)
 		}
 
-		let (targets, isSynthetic) = targetSpeeds(route: route, path: path, bridge: bridge)
+		let (cruiseTargets, isSynthetic) = targetSpeeds(
+			route: route,
+			path: path,
+			bridge: bridge,
+			maxSpeed: maxSpeed
+		)
 		let stops = plannedStops(
 			route: route,
 			path: path,
 			coordinateIndexOffset: bridge.head == nil ? 0 : 1
 		)
+		// 冲刺窗口要避开停靠点的刹车包络，须在 plannedStops 之后应用
+		let targets = maxSpeed.map {
+			spiked(targets: cruiseTargets, path: path, stops: stops, maxSpeed: $0)
+		} ?? cruiseTargets
 		let samples = simulate(
 			path: path,
 			targets: targets,
 			synthesizeTraffic: isSynthetic,
-			stops: stops
+			stops: stops,
+			maxSpeed: maxSpeed
 		)
 
 		let totalDuration = samples.last?.time ?? route.duration
@@ -313,12 +332,15 @@ enum GenerateTripService {
 	/// 纵向动力学模拟：0.25s 细步长积分、1s 网格出样。
 	/// 速度受三重约束——目标巡航速度（含平滑涨落）、加/减速度限幅、
 	/// 距前方停靠点的刹车包络 v <= sqrt(2·a·d)；停靠点处消耗停留时长
-	/// （期间不产生样本，与真实录制静止无新点一致）
+	/// （期间不产生样本，与真实录制静止无新点一致）。
+	/// maxSpeed 为硬上限：顶格段（target == 上限）直接以上限为 desired，
+	/// 其余段涨落/漂移叠加后 clamp，任何样本速度不越顶
 	private static func simulate(
 		path: RoutePath,
 		targets: [Double],
 		synthesizeTraffic: Bool,
-		stops: [PlannedStop]
+		stops: [PlannedStop],
+		maxSpeed: Double?
 	) -> [Sample] {
 		let acceleration = Double.random(in: accelerationRange)
 		let deceleration = Double.random(in: decelerationRange)
@@ -330,8 +352,10 @@ enum GenerateTripService {
 
 		// 上界：全程按最低巡航速度爬完 + 全部停留 + 余量，防数值意外死循环
 		let timeCap = total / minimumCruiseSpeed + stops.reduce(0) { $0 + $1.dwell } + 600
+		// 硬上限：首末/到站随机残速与巡航 desired 都不得超过
+		let speedCap = maxSpeed ?? .infinity
 
-		var v = Double.random(in: boundarySpeedRange)
+		var v = min(Double.random(in: boundarySpeedRange), speedCap)
 		var samples: [Sample] = [Sample(time: 0, s: 0, v: v)]
 		var time: TimeInterval = 0
 		var s: Double = 0
@@ -352,7 +376,7 @@ enum GenerateTripService {
 				// 到站残速随机取低值（缓行压线），不恒为下限
 				time += max(v / deceleration, dt)
 				s = stop.s
-				v = Double.random(in: boundarySpeedRange)
+				v = min(Double.random(in: boundarySpeedRange), speedCap)
 				noise = 0
 				lastGridV = v
 				samples.append(Sample(time: time, s: s, v: v, isKeyframe: true))
@@ -366,7 +390,10 @@ enum GenerateTripService {
 			substep += 1
 
 			var target = max(targets[path.segmentIndex(at: s)], minimumCruiseSpeed)
-			if synthesizeTraffic {
+			// 顶格段（冲刺窗口 / 被 clamp 到上限的快段）：地板油不叠涨落漂移，
+			// v 稳贴上限，峰值必现且任何点不越顶
+			let isFloored = target >= speedCap
+			if synthesizeTraffic, !isFloored {
 				// annotation 缺失：目标速度叠加慢漂移（均值回归随机游走 + 边界反射），
 				// 合成 stop-and-go 车流起伏，否则匀速目标全程一条死平直线
 				wander -= fallbackWanderReversion * wander * dt
@@ -380,10 +407,13 @@ enum GenerateTripService {
 				target = max(target * fallbackWanderCompensation * (1 + wander), minimumCruiseSpeed)
 			}
 
-			// 目标巡航速度 + 平滑涨落（小步随机游走，步长按 dt 缩放，夹在 ±cruiseNoiseRatio 内）
+			// 目标巡航速度 + 平滑涨落（小步随机游走，步长按 dt 缩放，夹在 ±cruiseNoiseRatio 内）；
+			// 顶格段不使用 noise，但状态照常演进，离开顶格段后曲线平滑
 			let noiseStep = Double.random(in: -cruiseNoiseStepRatio...cruiseNoiseStepRatio) * target * dt
 			noise = min(max(noise + noiseStep, -cruiseNoiseRatio * target), cruiseNoiseRatio * target)
-			var desired = max(target + noise, minimumCruiseSpeed * 0.5)
+			var desired = isFloored
+				? speedCap
+				: min(max(target + noise, minimumCruiseSpeed * 0.5), speedCap)
 
 			// 刹车包络：逼近停靠点（含终点）时速度不得超过可刹停曲线
 			let distanceToStop = stopIndex < stops.count ? max(stops[stopIndex].s - s, 0) : .infinity
@@ -415,7 +445,7 @@ enum GenerateTripService {
 			samples.append(Sample(
 				time: last.time + tailTime,
 				s: total,
-				v: Double.random(in: boundarySpeedRange),
+				v: min(Double.random(in: boundarySpeedRange), speedCap),
 				isKeyframe: true
 			))
 		}
@@ -424,11 +454,13 @@ enum GenerateTripService {
 
 	/// 每段（coords[i] → [i+1]）的目标巡航速度，长度恒等于 path.segmentCount：
 	/// 道路段取 annotation.speed（已含实时路况快慢），缺失或长度不匹配时退化为全程基准速度
-	/// （isSynthetic = true，模拟侧自行合成车流起伏）；首末连接段取 bridgeCruiseSpeed
+	/// （isSynthetic = true，模拟侧自行合成车流起伏）；首末连接段取 bridgeCruiseSpeed。
+	/// maxSpeed 设置时道路段过 limited(roadTargets:maxSpeed:) 逐段 clamp，连接段同受上限约束
 	private static func targetSpeeds(
 		route: MapboxDirectionsRes,
 		path: RoutePath,
-		bridge: (coords: [CLLocationCoordinate2D], head: CLLocationDistance?, tail: CLLocationDistance?)
+		bridge: (coords: [CLLocationCoordinate2D], head: CLLocationDistance?, tail: CLLocationDistance?),
+		maxSpeed: Double?
 	) -> (values: [Double], isSynthetic: Bool) {
 		let headCount = bridge.head == nil ? 0 : 1
 		let tailCount = bridge.tail == nil ? 0 : 1
@@ -446,9 +478,97 @@ enum GenerateTripService {
 			values = Array(repeating: baseSpeed, count: roadSegmentCount)
 			isSynthetic = true
 		}
-		values.insert(contentsOf: Array(repeating: bridgeCruiseSpeed, count: headCount), at: 0)
-		values.append(contentsOf: Array(repeating: bridgeCruiseSpeed, count: tailCount))
+		if let maxSpeed {
+			values = limited(roadTargets: values, maxSpeed: maxSpeed)
+		}
+		// 驶入/驶出场地本来就是低速爬行，不参与放大，只受上限约束
+		let bridgeSpeed = min(bridgeCruiseSpeed, maxSpeed ?? .infinity)
+		values.insert(contentsOf: Array(repeating: bridgeSpeed, count: headCount), at: 0)
+		values.append(contentsOf: Array(repeating: bridgeSpeed, count: tailCount))
 		return (values, isSynthetic)
+	}
+
+	/// 应用最高速度到道路段目标速度：逐段 clamp（原本快的路段贴顶巡航，峰值自然出现）。
+	/// 全程都低于上限时峰值由 spiked(targets:path:stops:maxSpeed:) 的冲刺窗口保证
+	private static func limited(roadTargets: [Double], maxSpeed: Double) -> [Double] {
+		let cap = max(maxSpeed, minimumCruiseSpeed)
+		return roadTargets.map { min($0, cap) }
+	}
+
+	/// 需要时插入一段"地板油"冲刺窗口，保证峰值速度恰好达到上限：
+	/// clamp 后已有段贴顶（路线本身比上限快）则原样返回；
+	/// 否则在停靠点之间选一段抬升目标速度——加速、保持数秒、回落，
+	/// 其余里程仍按路线实际速度行驶
+	private static func spiked(
+		targets: [Double],
+		path: RoutePath,
+		stops: [PlannedStop],
+		maxSpeed: Double
+	) -> [Double] {
+		let cap = max(maxSpeed, minimumCruiseSpeed)
+		guard let maxTarget = targets.max(), maxTarget < cap else { return targets }
+
+		// 冲刺窗口 = 加速段 + 保持段：目标速度只在窗口内为上限，窗口外仍是巡航目标，
+		// 车不会提前提速——所以爬到上限所需的加速里程必须整个包在窗口里
+		// （按最保守加速度、从 0 起算，simulate 随机抽到任何值都够距离爬到顶）；
+		// 回落不占窗口（离开窗口目标回落，v 按减速度自然衰减），
+		// 但窗口尾部必须离下一停靠点足够远，否则刹车包络会把峰值削掉
+		let accelDistance = cap * cap / (2 * accelerationRange.lowerBound)
+		let brakeDistance = cap * cap / (2 * decelerationRange.lowerBound)
+		let holdDistance = cap * Double.random(in: spikeHoldDuration)
+		let windowLength = accelDistance + holdDistance
+
+		// 起点与各停靠点（含终点，弧长升序）切出自由区间，去尾（刹车包络）得候选 zone
+		var zones: [(start: Double, end: Double)] = []
+		var intervalStart: Double = 0
+		for stop in stops {
+			let zoneEnd = stop.s - brakeDistance
+			if zoneEnd > intervalStart {
+				zones.append((intervalStart, zoneEnd))
+			}
+			intervalStart = stop.s
+		}
+
+		// 段中点是否落在 zone 内的判据统一用几何段中点
+		func segmentMid(_ index: Int) -> Double {
+			(path.cumulative[index] + path.cumulative[index + 1]) / 2
+		}
+
+		let fitting = zones.filter { $0.end - $0.start >= windowLength }
+		var window: ClosedRange<Double>?
+		if !fitting.isEmpty {
+			// 选原目标速度最快的段所在的 zone，把保持段（窗口末端）压在该段附近
+			// （高速路段冲刺最自然），再整体 clamp 进 zone
+			var bestScore = -Double.infinity
+			var bestCenter = fitting[0].start
+			var bestZone = fitting[0]
+			for zone in fitting {
+				for index in 0..<path.segmentCount {
+					let mid = segmentMid(index)
+					guard mid >= zone.start, mid <= zone.end, targets[index] > bestScore else { continue }
+					bestScore = targets[index]
+					bestCenter = mid
+					bestZone = zone
+				}
+			}
+			let end = min(max(bestCenter + holdDistance / 2, bestZone.start + windowLength), bestZone.end)
+			window = (end - windowLength)...end
+		} else if let widest = zones.max(by: { ($0.end - $0.start) < ($1.end - $1.start) }) {
+			// 放不下完整窗口：整个最长 zone 做窗口，峰值尽力而为
+			window = widest.start...widest.end
+			BUDLog(
+				"Top speed spike degraded: zone \(Int(widest.end - widest.start))m < window \(Int(windowLength))m"
+			)
+		} else {
+			BUDLog("Top speed spike skipped: no stop-free zone fits acceleration to \(cap) m/s")
+		}
+		guard let window else { return targets }
+
+		var result = targets
+		for index in 0..<path.segmentCount where window.contains(segmentMid(index)) {
+			result[index] = cap
+		}
+		return result
 	}
 
 	/// 随机挑选部分信号灯作为途中停靠点（带最小间距与首末端豁免），终点固定刹停

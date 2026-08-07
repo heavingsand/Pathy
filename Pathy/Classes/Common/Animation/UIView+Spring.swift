@@ -26,7 +26,7 @@ extension UIView {
 			delay: 0,
 			usingSpringWithDamping: min(max(1 - bounce, 0.01), 1),
 			initialSpringVelocity: 0,
-			options: [.allowUserInteraction],
+			options: [.allowUserInteraction, .beginFromCurrentState],
 			animations: animations,
 			completion: completion
 		)

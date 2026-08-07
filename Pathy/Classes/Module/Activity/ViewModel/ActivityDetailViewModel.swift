@@ -153,8 +153,12 @@ final class ActivityDetailViewModel {
 		let decodedSegments = segments.map { $0.map(\.clLocation) }
 		// 读取时剔除孤立速度尖刺（只替换坏点，其余原样；位置/海拔/时间戳不动）：
 		// clSegments 是图表、Top Speed、分布、回放 HUD、分享卡的共同数据源，
-		// 在源头替换 speed，全部消费方同源拿到干净数据；服务端原始数据不动
-		let speedsBySegment = decodedSegments.map(Self.despikedSpeeds)
+		// 在源头替换 speed，全部消费方同源拿到干净数据；服务端原始数据不动。
+		// 达人包行程全部由 GenerateTripService 合成，受动力学约束天然干净，
+		// 跳过针对真实 GPS 坏点的极端数据处理，速度原样使用
+		let speedsBySegment = SubscriptionManager.isExpert
+			? decodedSegments.map { $0.map(\.speed) }
+			: decodedSegments.map(Self.despikedSpeeds)
 		let clSegments = zip(decodedSegments, speedsBySegment).map { segment, speeds in
 			zip(segment, speeds).map { location, speed in
 				CLLocation(

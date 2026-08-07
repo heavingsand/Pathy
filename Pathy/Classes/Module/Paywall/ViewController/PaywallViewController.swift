@@ -30,6 +30,9 @@ class PaywallViewController: BUDViewController {
 	private var isPurchasing = false
 	private var isRestoring = false
 
+	/// 条款 / 隐私跳走再返回会重复触发 viewDidAppear，曝光只报一次
+	private var hasTrackedExposure = false
+
 	private let navToken = AsyncToken()
 
 	private lazy var contentView = PaywallContentView()
@@ -62,6 +65,13 @@ class PaywallViewController: BUDViewController {
 		super.viewDidLoad()
 		commonInit()
 		loadProducts()
+	}
+
+	override func viewDidAppear(_ animated: Bool) {
+		super.viewDidAppear(animated)
+		guard !hasTrackedExposure else { return }
+		hasTrackedExposure = true
+		AnalyticService.shared.track(event: .paywallView)
 	}
 
 	// MARK: - Setup
@@ -185,13 +195,25 @@ class PaywallViewController: BUDViewController {
 		isPurchasing = true
 		Task { @MainActor in
 			HUD.show()
+			// 购买前的本地档位，用于识别 StoreKit 重放
+			let previousProductID = SubscriptionManager.shared.activeProductID
 			do {
 				let outcome = try await SubscriptionManager.shared.purchase(model.selectedProductID)
 				await HUD.dismiss()
 				switch outcome {
-				case .success:
-					if model.isTrialProductSelected {
-						await TrialReminderScheduler.scheduleDay2Reminder()
+				case .success(let transaction):
+					if Self.checkReplayedTransaction(transaction, previousProductID: previousProductID) {
+						// 购买已激活的订阅（如本地权益未同步误判未订阅）：StoreKit 不弹面板、
+						// 不扣款，直接重放已有交易。不属于新订阅，不上报埋点，按恢复口径提示
+						HUD.showMessage("You're already subscribed")
+					} else {
+						trackTopUpSuccess(transaction: transaction)
+						// 以实际成交为准：选中试用套餐但服务端判定无资格时会按全款成交，
+						// 此时不应再排试用到期提醒
+						if transaction.offerType == .introductory {
+							await TrialReminderScheduler.scheduleDay2Reminder()
+						}
+						HUD.showMessage("Subscription activated")
 					}
 					dismissSelf()
 				case .userCancelled:
@@ -207,6 +229,52 @@ class PaywallViewController: BUDViewController {
 		}
 	}
 
+	/// 购买已激活的订阅时 StoreKit 直接返回已有交易（重放），不产生新扣款。
+	/// 两条判据：买的正是本地已持有的档位；或交易购买时间明显早于现在——
+	/// 本地权益未同步时 previousProductID 为 nil，靠后者兜底
+	private static func checkReplayedTransaction(
+		_ transaction: IAPTransaction,
+		previousProductID: ProductID?
+	) -> Bool {
+		if let previousProductID, transaction.productID == previousProductID.rawValue {
+			return true
+		}
+		return transaction.purchaseDate.timeIntervalSinceNow < -300
+	}
+
+	// MARK: - Analytics
+
+	/// 订阅成功上报。恢复购买 / 自动续期不属于新订阅，不在此上报。
+	/// istrial / plan / price 均以 StoreKit 实际成交的交易为准，不用 UI 选中态：
+	/// 本地试用资格判定可能与 App Store 服务端不一致（换设备 / 重装等），
+	/// 选中试用套餐也可能被按全款成交
+	private func trackTopUpSuccess(transaction: IAPTransaction) {
+		let isTrial = transaction.offerType == .introductory
+		AnalyticService.shared.track(
+			event: .topUpSuccess,
+			parameters: [
+				"istrial": isTrial,
+				"plan": transaction.productID == ProductID.weekly.rawValue ? "week" : "year",
+				"price": Self.analyticsPrice(productID: transaction.productID, isTrial: isTrial),
+				// 覆盖公共参数：AnalysisEnvironment 在 DEBUG / TestFlight 一律算 sandbox，
+				// 这笔交易的真实来源以 StoreKit 回传的 environment 为准
+				"environment": transaction.environment == "Production" ? "production" : "sandbox",
+			]
+		)
+	}
+
+	/// 上报口径固定按美区定价，与用户所在店面的本地化价格无关；
+	/// - Important: App Store Connect 调价后必须同步修改，否则上报值会静默失真
+	private static func analyticsPrice(productID: String, isTrial: Bool) -> Double {
+		switch ProductID(rawValue: productID) {
+		case .weekly: return 5.99
+		case .annual: return 39.99
+		// 试用商品未实际获得试用时按全款成交
+		case .annualTrial: return isTrial ? 0 : 39.99
+		case nil: return 0
+		}
+	}
+
 	private func restore() {
 		guard !isRestoring else { return }
 		isRestoring = true
@@ -214,8 +282,11 @@ class PaywallViewController: BUDViewController {
 			HUD.show()
 			do {
 				try await SubscriptionManager.shared.restorePurchases()
+				// isSubscribed 经权益流异步落值（中间还有一次订阅组状态网络查询），
+				// restorePurchases 返回时通常尚未更新；主动刷新并等快照落地后再判定
+				let subscribed = await SubscriptionManager.shared.refreshSubscriptionStatus()
 				await HUD.dismiss()
-				if SubscriptionManager.shared.isSubscribed {
+				if subscribed {
 					HUD.showMessage("Purchases restored")
 					dismissSelf()
 				} else {

@@ -402,6 +402,12 @@ extension ProfileViewController {
 			 #else
 			 break
 			 #endif
+		 case .copyTDDeviceID:
+			 #if DEBUG
+			 copyTDDeviceID()
+			 #else
+			 break
+			 #endif
 		 case .debugActivityType:
 			 #if DEBUG
 			 presentDebugActivityTypePicker()
@@ -417,6 +423,12 @@ extension ProfileViewController {
 		 case .debugMockHeatmapTracks:
 			 #if DEBUG
 			 toggleMockHeatmapTracks()
+			 #else
+			 break
+			 #endif
+		 case .debugAnalysisService:
+			 #if DEBUG
+			 toggleAnalysisServiceDebug()
 			 #else
 			 break
 			 #endif
@@ -440,6 +452,17 @@ extension ProfileViewController {
 		HUD.showMessage("已复制：\(uid)")
 	}
 
+	/// 复制数数 SDK 设备 ID（#device_id）到剪贴板
+	private func copyTDDeviceID() {
+		let deviceID = TDService.shared.sdkDeviceID
+		guard !deviceID.isEmpty else {
+			HUD.showMessage("设备 id 为空")
+			return
+		}
+		UIPasteboard.general.string = deviceID
+		HUD.showMessage("已复制：\(deviceID)")
+	}
+
 	/// 切换保存 Activity 时是否使用 mock 轨迹（轨迹/时长/距离全部 mock）
 	private func toggleMockActivitySave() {
 		Defaults[.debugMockActivitySave].toggle()
@@ -454,6 +477,16 @@ extension ProfileViewController {
 		Defaults[.debugMockHeatmapTracks].toggle()
 		HUD.showMessage(
 			Defaults[.debugMockHeatmapTracks] ? "Mock 热力轨迹：开" : "Mock 热力轨迹：关"
+		)
+		applySnapshot()
+	}
+
+	/// 切换数数埋点 DEBUG 模式（SDK 启动时读取，重启 App 生效）
+	private func toggleAnalysisServiceDebug() {
+		Defaults[.analysisServiceDebug].toggle()
+		HUD.showMessage(
+			Defaults[.analysisServiceDebug]
+				? "数数埋点 DEBUG：开（重启生效）" : "数数埋点 DEBUG：关（重启生效）"
 		)
 		applySnapshot()
 	}

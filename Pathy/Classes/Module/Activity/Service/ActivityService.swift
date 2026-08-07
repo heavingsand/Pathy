@@ -11,10 +11,12 @@ import Defaults
 import Foundation
 import UIKit
 
-/// 一条已完成活动的轨迹（供 Map 热力按 id 增量更新）：活动 id + 暂停切分的分段点
-struct CompletedTrackTrip {
+/// 一条已完成活动的轨迹（供 Map 热力按 id 增量更新）：活动 id + 暂停切分的分段点。
+/// 只保留坐标而非 `CLLocation`：热力渲染与取景都只用得到经纬度，
+/// 而每个采样点一个 CLLocation 对象在点数上万时的分配开销与内存占用都很可观
+struct CompletedTrackTrip: Sendable {
 	let activityId: String
-	let segments: [[CLLocation]]
+	let segments: [[CLLocationCoordinate2D]]
 }
 
 enum ActivityService {
@@ -61,6 +63,24 @@ enum ActivityService {
 			trackDataJSON: trackDataJSON
 		)
 		let activity: Activity = try await ActivityAPI.create(req).perform()
+
+		// 本地已持有完整轨迹，顺手写入详情缓存：Map 收到 .created 后可零网络取到几何，
+		// 刚录完的行程进详情页也不必再请求一次
+		let detail = ActivityDetail(
+			activityId: activity.activityId,
+			title: title,
+			notes: notes,
+			startTime: activity.startTime ?? req.startTime,
+			duration: duration,
+			distance: distance,
+			trackImageURL: trackImageURL,
+			trackDataJSON: trackDataJSON
+		)
+		await FileCache.default.save(
+			data: detail,
+			for: FileCacheKey.activityDetail(activityId: activity.activityId)
+		)
+
 		// activityDate 以服务端按 startTime + timeZone 计算的值为准，异常未回传时本地兜底
 		let activityDate = activity.activityDate ?? Date().activityDayUnixSeconds
 		NotificationCenter.default.post(
@@ -78,6 +98,8 @@ enum ActivityService {
 	/// - Parameter activityDate: 该记录所在日 0 点 unix 秒；调用方无法确定时传 nil（消费方走全量兜底）
 	static func delete(activityId: String, activityDate: Int?) async throws {
 		try await ActivityAPI.delete(activityId: activityId).perform()
+		// 详情缓存是永久有效的，删除后必须一并清掉，避免留下已删记录的残影
+		await FileCache.default.delete(for: FileCacheKey.activityDetail(activityId: activityId))
 		NotificationCenter.default.post(
 			name: .activityRecordsDidChange,
 			object: nil,
@@ -153,41 +175,76 @@ enum ActivityService {
 		}
 	}
 
-	/// 拉取当前用户全部数据充足的活动轨迹（服务端已按口径过滤：≥2 点、≥0.1m、≥3s），
-	/// 按创建倒序返回（[0] 最近），按 trip 分组（携带 activityId + 分段点）；
-	/// 成功写入 FileCache，网络失败降级读缓存，缓存也没有才抛错。供 Map 页个人热力使用
-	static func fetchAllCompletedTracks() async throws -> [CompletedTrackTrip] {
+	/// 拉取指定日期范围内数据充足的活动轨迹（服务端已按 trip 开始时间归属范围，
+	/// 并按口径过滤：≥2 点、≥0.1m、≥3s），按创建倒序返回（[0] 最近），
+	/// 按 trip 分组（携带 activityId + 分段点）。供 Map 页个人热力使用。
+	/// 不做文件缓存——跨设备增删后旧快照会对不上，Map 端只用会话级内存缓存
+	/// - Parameters:
+	///   - startDate: 范围起始日用户时区 0 点 unix 秒；nil 表示不限起始
+	///   - endDate: 范围结束日用户时区 0 点 unix 秒；nil 表示不限结束
+	static func fetchCompletedTracks(
+		startDate: Int?,
+		endDate: Int?
+	) async throws -> [CompletedTrackTrip] {
 		#if DEBUG
 		// DEBUG：设置页「Mock 热力轨迹」开启时，返回 100 条 mock 轨迹验证热力叠加效果
+		// （mock 数据不做范围过滤，各档位返回相同内容）
 		if Defaults[.debugMockHeatmapTracks] {
 			return generateMockHeatmapTracks()
 		}
 		#endif
-		let tracks = try await loadActivityTracks()
-		return tracks.map { track in
-			CompletedTrackTrip(
-				activityId: track.activityId,
-				segments: decodeTrackDataJSON(track.trackDataJSON).map { $0.map(\.clLocation) }
-			)
+		let tracks = try await loadActivityTracks(startDate: startDate, endDate: endDate)
+		return try await decodeTrips(from: tracks)
+	}
+
+	/// 解码整包轨迹 JSON + 清洗坐标。纯 CPU 活，数据量大时是几十 MB 的解析：
+	/// 放到主线程外并按 track 并发解码，调用方（HeatmapViewModel）是 @MainActor，
+	/// 不显式 detached 就会压在主线程上。
+	/// detached 不继承取消，用 withTaskCancellationHandler 手动透传（口径同
+	/// HeatmapMapView.scheduleRender）：快速切档时被顶掉的整包解码要尽早退出，
+	/// 否则几个大解码叠在一起抢协作线程池，反而拖慢当前档位真正需要的那次
+	private static func decodeTrips(
+		from tracks: [ActivityTrack]
+	) async throws -> [CompletedTrackTrip] {
+		let work = Task.detached(priority: .userInitiated) {
+			try await withThrowingTaskGroup(of: (Int, [[CLLocationCoordinate2D]]).self) { group in
+				for (index, track) in tracks.enumerated() {
+					group.addTask {
+						try Task.checkCancellation()
+						return (index, sanitizedTrackSegments(decodeTrackCoordinates(track.trackDataJSON)))
+					}
+				}
+				var segmentsByIndex = [[[CLLocationCoordinate2D]]](repeating: [], count: tracks.count)
+				for try await (index, segments) in group {
+					segmentsByIndex[index] = segments
+				}
+				return zip(tracks, segmentsByIndex).map { track, segments in
+					CompletedTrackTrip(activityId: track.activityId, segments: segments)
+				}
+			}
+		}
+		return try await withTaskCancellationHandler {
+			try await work.value
+		} onCancel: {
+			work.cancel()
 		}
 	}
 
-	/// 拉取全部有效轨迹的原始承载（网络优先并写缓存，失败降级读缓存）
-	private static func loadActivityTracks() async throws -> [ActivityTrack] {
+	/// 拉取指定范围内有效轨迹的原始承载（纯网络，失败原样抛错）
+	private static func loadActivityTracks(
+		startDate: Int?,
+		endDate: Int?
+	) async throws -> [ActivityTrack] {
 		do {
-			let res: ActivityTracksRes = try await ActivityAPI.tracks.perform()
-			let activities = res.activities ?? []
-			await FileCache.default.save(
-				data: activities,
-				for: FileCacheKey.activityTracks
-			)
-			return activities
+			let res: ActivityTracksRes = try await ActivityAPI.tracks(
+				startDate: startDate,
+				endDate: endDate
+			).perform()
+			return res.activities ?? []
 		} catch let error as DecodingError {
 			// 与 fetchList 一致：无记录时服务端可能返回 data 为 null，解码错误是确定性的，降级为空数组
 			BUDLog("Failed to decode activity tracks: \(error)")
 			return []
-		} catch {
-			return try await FileCache.default.load(for: FileCacheKey.activityTracks)
 		}
 	}
 
@@ -203,6 +260,74 @@ enum ActivityService {
 			return []
 		}
 		return segments
+	}
+
+	/// trackDataJSON 的最小解码单元：热力渲染只用得到经纬度，
+	/// 跳过时间戳/速度/海拔等字段的解析开销（整包解码量大时差距显著）
+	private struct TrackCoordinatePoint: Decodable {
+		let latitude: Double
+		let longitude: Double
+	}
+
+	/// 只解出经纬度的轻量解码（Map 热力专用）；解码失败返回空数组
+	private static func decodeTrackCoordinates(_ json: String) -> [[CLLocationCoordinate2D]] {
+		guard let data = json.data(using: .utf8),
+			let segments = try? JSONDecoder().decode([[TrackCoordinatePoint]].self, from: data)
+		else {
+			BUDLog("Failed to decode trackDataJSON coordinates")
+			return []
+		}
+		return segments.map { segment in
+			segment.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
+		}
+	}
+
+	// MARK: - Track Sanitizing
+
+	/// 相邻两点视为同一连续轨迹的最大跳变（米）：录制按秒级采样，
+	/// 公里级跳变只可能是定位毛刺或长时间丢星，直连没有意义
+	private static let maxTrackJumpMeters: Double = 1_000
+
+	/// 轨迹坐标清洗：丢掉非法点（非有限值 / 超出经纬度范围 / (0,0) 毛刺），
+	/// 相邻两点跳变超过 `maxTrackJumpMeters` 处拆开分段，拆后不足 2 点的分段丢弃。
+	/// 历史数据里的毛刺点如果不清洗，会画出横跨地图的直线、把取景镜头拉到洲际视野，
+	/// 还会让热力栅格化按跳变距离插值出百万级网格、耗时数分钟
+	static func sanitizedTrackSegments(
+		_ segments: [[CLLocationCoordinate2D]]
+	) -> [[CLLocationCoordinate2D]] {
+		var result: [[CLLocationCoordinate2D]] = []
+		for segment in segments {
+			var current: [CLLocationCoordinate2D] = []
+			for coordinate in segment {
+				guard isValidTrackCoordinate(coordinate) else { continue }
+				if let last = current.last,
+					approximateDistanceMeters(from: last, to: coordinate) > maxTrackJumpMeters {
+					if current.count >= 2 { result.append(current) }
+					current = [coordinate]
+				} else {
+					current.append(coordinate)
+				}
+			}
+			if current.count >= 2 { result.append(current) }
+		}
+		return result
+	}
+
+	private static func isValidTrackCoordinate(_ coordinate: CLLocationCoordinate2D) -> Bool {
+		coordinate.latitude.isFinite && coordinate.longitude.isFinite
+			&& abs(coordinate.latitude) <= 90 && abs(coordinate.longitude) <= 180
+			&& !(coordinate.latitude == 0 && coordinate.longitude == 0)
+	}
+
+	/// 等距圆柱近似的两点距离（米）：只用于毛刺判定，不需要大地测量精度
+	private static func approximateDistanceMeters(
+		from start: CLLocationCoordinate2D,
+		to end: CLLocationCoordinate2D
+	) -> Double {
+		let midLatRadians = (start.latitude + end.latitude) / 2 * .pi / 180
+		let dx = (end.longitude - start.longitude) * 111_320 * cos(midLatRadians)
+		let dy = (end.latitude - start.latitude) * 111_320
+		return (dx * dx + dy * dy).squareRoot()
 	}
 
 	// MARK: - Private
@@ -311,18 +436,18 @@ enum ActivityService {
 		let route3 = mockRoute(from: center, seedHeading: 200)
 		let route4 = mockRoute(from: center, seedHeading: 290)
 
-		var segments: [[[CLLocation]]] = []
+		var segments: [[[CLLocationCoordinate2D]]] = []
 		// 50 条基本重合（每个点抖动 ~5m，轨迹整体重叠）
 		segments += (0..<50).map { _ in [jittered(route1, meters: 5)] }
 		// 25 条完全一样
-		segments += (0..<25).map { _ in [route2.map(mockLocation)] }
+		segments += (0..<25).map { _ in [route2] }
 		// 12 条完全一样
-		segments += (0..<12).map { _ in [route3.map(mockLocation)] }
+		segments += (0..<12).map { _ in [route3] }
 		// 5 条完全一样
-		segments += (0..<5).map { _ in [route4.map(mockLocation)] }
+		segments += (0..<5).map { _ in [route4] }
 		// 8 条完全不同（随机方向）
 		segments += (0..<8).map { _ in
-			[mockRoute(from: center, seedHeading: Double.random(in: 0..<360)).map(mockLocation)]
+			[mockRoute(from: center, seedHeading: Double.random(in: 0..<360))]
 		}
 		return segments.enumerated().map { index, segs in
 			CompletedTrackTrip(activityId: "mock-\(index)", segments: segs)
@@ -358,21 +483,18 @@ enum ActivityService {
 	}
 
 	/// 对一条路线逐点做 ±meters 的随机抖动，模拟「基本重合但每点略有不同」
-	private static func jittered(_ coordinates: [CLLocationCoordinate2D], meters: Double) -> [CLLocation] {
+	private static func jittered(
+		_ coordinates: [CLLocationCoordinate2D],
+		meters: Double
+	) -> [CLLocationCoordinate2D] {
 		coordinates.map { coordinate in
 			let dLat = Double.random(in: -meters...meters) / 111_320
 			let dLon = Double.random(in: -meters...meters) / (111_320 * cos(coordinate.latitude * .pi / 180))
-			return mockLocation(
-				CLLocationCoordinate2D(
-					latitude: coordinate.latitude + dLat,
-					longitude: coordinate.longitude + dLon
-				)
+			return CLLocationCoordinate2D(
+				latitude: coordinate.latitude + dLat,
+				longitude: coordinate.longitude + dLon
 			)
 		}
-	}
-
-	private static func mockLocation(_ coordinate: CLLocationCoordinate2D) -> CLLocation {
-		CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
 	}
 
 	#endif

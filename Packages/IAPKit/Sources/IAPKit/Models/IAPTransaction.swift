@@ -23,6 +23,19 @@ public enum OwnershipType: String, Sendable, Codable, Hashable {
     case familyShared
 }
 
+/// 交易实际应用的优惠类型。
+///
+/// 以 App Store 成交结果为准：本地介绍性优惠资格判定可能与服务端不一致，
+/// 购买带试用的商品也可能被按无优惠全款成交，此时该字段为 nil。
+public enum TransactionOfferType: String, Sendable, Codable, Hashable {
+    /// 介绍性优惠（免费试用 / 优惠首期）。
+    case introductory
+    /// 推广优惠。
+    case promotional
+    /// 优惠代码兑换。
+    case code
+}
+
 /// 已验证交易的值类型表示。
 ///
 /// 对 StoreKit `Transaction` 的稳定字段包装，可公开构造，便于单元测试伪造。
@@ -49,6 +62,8 @@ public struct IAPTransaction: Sendable, Hashable, Identifiable, Codable {
     /// true 表示该订阅已被同组更高档位取代，不应授予权益。
     public let isUpgraded: Bool
     public let ownershipType: OwnershipType
+    /// 本次交易实际应用的优惠类型，无优惠（含试用资格未通过服务端判定）为 nil。
+    public let offerType: TransactionOfferType?
     /// App Store 签名的 JWS 串，交给服务端用 App Store Server API 校验。
     public let jwsRepresentation: String
     /// 交易环境（"Production" / "Sandbox" / "Xcode"）。
@@ -68,6 +83,7 @@ public struct IAPTransaction: Sendable, Hashable, Identifiable, Codable {
         subscriptionGroupID: String? = nil,
         isUpgraded: Bool = false,
         ownershipType: OwnershipType = .purchased,
+        offerType: TransactionOfferType? = nil,
         jwsRepresentation: String = "",
         environment: String = "Xcode"
     ) {
@@ -84,6 +100,7 @@ public struct IAPTransaction: Sendable, Hashable, Identifiable, Codable {
         self.subscriptionGroupID = subscriptionGroupID
         self.isUpgraded = isUpgraded
         self.ownershipType = ownershipType
+        self.offerType = offerType
         self.jwsRepresentation = jwsRepresentation
         self.environment = environment
     }

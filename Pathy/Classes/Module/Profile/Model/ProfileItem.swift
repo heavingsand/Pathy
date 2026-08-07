@@ -138,6 +138,7 @@ extension ProfileItem {
 		]
 	}
 	
+	#if DEBUG
 	static var debug: [ProfileItem] {
 		// 当前录制活动类型覆盖值（nil = 跟随用户设置的载具类型）
 		let activityTypeDesc = Defaults[.debugActivityTypeOverride]
@@ -149,6 +150,12 @@ extension ProfileItem {
 				title: "复制用户id",
 				cornerRadii: .init(top: 8, bottom: 0),
 				showTopLine: false
+			),
+			ProfileItem.init(
+				type: .copyTDDeviceID,
+				image: .profilePrivacyPolicy,
+				title: "复制数数设备id",
+				cornerRadii: .init(top: 0, bottom: 0)
 			),
 			ProfileItem.init(
 				type: .debugActivityType,
@@ -168,9 +175,17 @@ extension ProfileItem {
 				type: .debugMockHeatmapTracks,
 				image: .profilePrivacyPolicy,
 				title: "Mock 热力轨迹(100条)",
-				cornerRadii: .init(top: 0, bottom: 8),
+				cornerRadii: .init(top: 0, bottom: 0),
 				desc: Defaults[.debugMockHeatmapTracks] ? "开" : "关"
+			),
+			ProfileItem.init(
+				type: .debugAnalysisService,
+				image: .profilePrivacyPolicy,
+				title: "数数埋点 DEBUG 模式",
+				cornerRadii: .init(top: 0, bottom: 8),
+				desc: Defaults[.analysisServiceDebug] ? "开" : "关"
 			),
 		]
 	}
+	#endif
 }

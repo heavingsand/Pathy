@@ -47,6 +47,16 @@ final class RecordActivityViewModel: ObservableObject {
     /// 开始录制的时刻（创建活动时作为 startTime 上传）
     private(set) var startDate: Date?
 
+    /// 计时锚点 = 等效开始时刻（已扣除累计暂停时长）
+    ///
+    /// 时长由锚点与当前墙上时钟推导，而非定时器累加，App 被短暂挂起也不会少计时；
+    /// 同一个锚点交给 Live Activity 的 `Text(timerInterval:pauseTime:)` 由系统自绘跳动计时，
+    /// 保证灵动岛与计时页显示完全一致。
+    private(set) var timerAnchor: Date?
+
+    /// 暂停时刻；nil = 行驶中
+    private(set) var pausedAt: Date?
+
     /// 行程名称（根据当前时间自动生成）
     var tripName: String {
         return Self.generateTripName()
@@ -89,8 +99,11 @@ final class RecordActivityViewModel: ObservableObject {
     
     /// 定位管理器
     private let locationManager = LocationManager.shared
-    
-    /// 计时器
+
+    /// 灵动岛 / 锁屏卡片
+    private let liveActivity = RecordTripLiveActivityService()
+
+    /// 计时器（仅作为刷新节拍，时间来源是 timerAnchor）
     private var timer: Timer?
     
     /// 订阅存储
@@ -207,6 +220,8 @@ final class RecordActivityViewModel: ObservableObject {
         distance = 0
         averageSpeed = 0
         startDate = Date()
+        timerAnchor = startDate
+        pausedAt = nil
 
         // 按用户选择的载具类型调校定位参数（记录点间距/精度阈值/速度平滑）
         #if DEBUG
@@ -225,54 +240,73 @@ final class RecordActivityViewModel: ObservableObject {
         
         // 启动计时器
         startTimer()
-        
+
+        // 开始记录即展示灵动岛 / 锁屏卡片
+        if let timerAnchor {
+            liveActivity.start(tripName: tripName, timerAnchor: timerAnchor, useMiles: useMiles)
+        }
+
         BUDLog("Tracking started")
     }
-    
+
     /// 暂停追踪
     func pauseTracking() {
         guard trackingState == .tracking else { return }
-        
+
         locationManager.pauseTracking()
         trackingState = .paused
-        
+
+        // 冻结计时（锚点保持不变，数值由 pausedAt 截断）
+        pausedAt = Date()
+        refreshDuration()
+
         // 停止计时器
         stopTimer()
-        
+
+        // 立即切到 Paused 态，不等限流
+        pushLiveActivityUpdate(force: true)
+
         BUDLog("Tracking paused")
     }
-    
+
     /// 恢复追踪
     func resumeTracking() {
         guard trackingState == .paused else { return }
-        
+
         locationManager.resumeTracking()
         trackingState = .tracking
-        
+
+        // 锚点回退已累计时长，等效于把暂停这段从计时里剔除
+        timerAnchor = Date().addingTimeInterval(-duration)
+        pausedAt = nil
+
         // 重新启动计时器
         startTimer()
-        
+
+        // 立即切回行驶态并同步新锚点
+        pushLiveActivityUpdate(force: true)
+
         BUDLog("Tracking resumed")
     }
-    
+
     /// 停止追踪
     func stopTracking() {
         guard trackingState == .tracking || trackingState == .paused else { return }
-        
+
         locationManager.stopTracking()
         trackingState = .stopped
-        
+
         // 停止计时器
         stopTimer()
-        
-        // 计算最终平均速度
-        if duration > 0 {
-            averageSpeed = distance / duration
-        }
-        
+
+        // 按锚点算出最终时长与平均速度
+        refreshDuration()
+
+        endLiveActivity()
+
         BUDLog("Tracking stopped, duration: \(duration)s, distance: \(distance)m")
     }
-    
+
     /// 重置追踪
     func resetTracking() {
         locationManager.resetTrackingData()
@@ -282,31 +316,65 @@ final class RecordActivityViewModel: ObservableObject {
         averageSpeed = 0
         trackSegments = []
         startDate = nil
-        
+        timerAnchor = nil
+        pausedAt = nil
+
+        endLiveActivity()
+
         BUDLog("Tracking reset")
     }
-    
+
+    /// 立即结束灵动岛 / 锁屏卡片（幂等）
+    func endLiveActivity() {
+        liveActivity.end()
+    }
+
+    /// 回前台时立即对齐时长显示（记录进行中调用）
+    ///
+    /// 定时器在 App 被挂起期间可能漏拍，回来先按锚点补算一次，不用等下一个 tick。
+    func refreshDurationIfNeeded() {
+        guard trackingState.isActive else { return }
+        refreshDuration()
+    }
+
     // MARK: - Private Methods - 计时器
-    
+
     private func startTimer() {
         stopTimer()
-        
+
         timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
             guard let self = self else { return }
-            self.duration += 1
-            
-            // 更新平均速度
-            if self.duration > 0 {
-                self.averageSpeed = self.distance / self.duration
-            }
+            self.refreshDuration()
+            self.pushLiveActivityUpdate()
         }
     }
-    
+
     private func stopTimer() {
         timer?.invalidate()
         timer = nil
     }
-    
+
+    /// 按计时锚点重算时长与平均速度
+    private func refreshDuration() {
+        guard let timerAnchor else { return }
+        duration = max(0, (pausedAt ?? Date()).timeIntervalSince(timerAnchor))
+        if duration > 0 {
+            averageSpeed = distance / duration
+        }
+    }
+
+    /// 把最新数据推给灵动岛（时间由系统自绘，这里只推距离与实时速度）
+    private func pushLiveActivityUpdate(force: Bool = false) {
+        guard let timerAnchor else { return }
+        liveActivity.update(
+            timerAnchor: timerAnchor,
+            pausedAt: pausedAt,
+            distance: distance,
+            currentSpeed: currentSpeed,
+            force: force
+        )
+    }
+
     // MARK: - Public Methods - 数据获取
     
     /// 获取所有轨迹点

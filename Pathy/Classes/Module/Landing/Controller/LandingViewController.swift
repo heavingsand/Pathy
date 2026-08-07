@@ -18,11 +18,21 @@ class LandingViewController: BUDViewController {
 	/// 链接高亮色（accentColor 资源）
 	private let linkColor = UIColor.tintColor
 
+	/// 协议链接跳走再返回会重复触发 viewDidAppear，曝光只报一次
+	private var hasTrackedExposure = false
+
 	// MARK: - Life Cycle
 
 	override func viewDidLoad() {
 		super.viewDidLoad()
 		setupUI()
+	}
+
+	override func viewDidAppear(_ animated: Bool) {
+		super.viewDidAppear(animated)
+		guard !hasTrackedExposure else { return }
+		hasTrackedExposure = true
+		AnalyticService.shared.track(event: .landingPageView)
 	}
 
 	// MARK: - Setup UI

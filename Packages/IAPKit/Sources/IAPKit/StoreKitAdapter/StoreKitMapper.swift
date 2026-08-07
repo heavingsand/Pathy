@@ -89,9 +89,31 @@ internal enum StoreKitMapper {
             subscriptionGroupID: transaction.subscriptionGroupID,
             isUpgraded: transaction.isUpgraded,
             ownershipType: transaction.ownershipType == .familyShared ? .familyShared : .purchased,
+            offerType: mapOfferType(transaction),
             jwsRepresentation: jws,
             environment: environment
         )
+    }
+
+    /// 提取交易实际应用的优惠类型。以成交结果为准，未应用任何优惠返回 nil。
+    private static func mapOfferType(_ transaction: Transaction) -> TransactionOfferType? {
+        let rawType: Transaction.OfferType?
+        if #available(iOS 17.2, macOS 14.2, *) {
+            rawType = transaction.offer?.type
+        } else {
+            rawType = transaction.offerType
+        }
+        guard let rawType else { return nil }
+        if rawType == .introductory {
+            return .introductory
+        } else if rawType == .promotional {
+            return .promotional
+        } else if rawType == .code {
+            return .code
+        } else {
+            // 未知优惠类型（如后续新增的 winBack）按无优惠处理
+            return nil
+        }
     }
 
     private static func mapProductType(_ type: Product.ProductType) -> IAPProductType {

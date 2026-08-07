@@ -19,7 +19,8 @@ final class SubscriptionManager {
 	// MARK: - Properties
 
 	/// 达人包始终拥有会员权益，不展示订阅营销与付费墙
-	static var isExpert: Bool {
+	/// - Note: 埋点公共参数在非主线程上下文读取，故声明为 nonisolated
+	nonisolated static var isExpert: Bool {
 		false
 	}
 
@@ -74,10 +75,15 @@ final class SubscriptionManager {
 	@discardableResult
 	func purchase(_ productID: ProductID) async throws -> PurchaseOutcome {
 		do {
-			let outcome = try await store.purchase(productID: productID.rawValue)
+			let outcome = try await store.purchase(
+				productID: productID.rawValue,
+				options: PurchaseOptions(appAccountToken: Self.appAccountToken)
+			)
 			switch outcome {
 			case .success(let transaction):
-				Logger.info("[Paywall] Purchase succeeded: \(transaction.productID)")
+				Logger.info(
+					"[Paywall] Purchase succeeded: \(transaction.productID), appAccountToken: \(transaction.appAccountToken?.uuidString ?? "none")"
+				)
 			case .userCancelled:
 				Logger.info("[Paywall] Purchase cancelled: \(productID.rawValue)")
 			case .pending:
@@ -88,6 +94,18 @@ final class SubscriptionManager {
 			Logger.error("[Paywall] Purchase failed: \(productID.rawValue), error: \(error)")
 			throw error
 		}
+	}
+
+	/// 用户 uid 作为 appAccountToken 绑定到交易，服务端凭 JWS 里的该字段把订单入账到对应用户。
+	/// 按次读取而非用 IAPConfiguration.defaultAppAccountToken：IAPStore 在冷启动即创建，
+	/// 那时可能还没登录，配置里的默认值会永久为 nil。
+	private static var appAccountToken: UUID? {
+		guard let uid = Defaults[.user]?.id else { return nil }
+		guard let token = UUID(uuidString: uid) else {
+			Logger.error("[Paywall] uid is not a valid UUID, appAccountToken omitted: \(uid)")
+			return nil
+		}
+		return token
 	}
 
 	// MARK: - Restore
@@ -143,13 +161,23 @@ final class SubscriptionManager {
 				snapshot.entitlements.first { $0.productID == id.rawValue }
 			}
 			.first
-		let active = entitlement.flatMap { ProductID(rawValue: $0.productID) }
-		let subscribed = Self.isExpert || entitlement != nil
-		let info: SubscriptionInfo
+		var active = entitlement.flatMap { ProductID(rawValue: $0.productID) }
+		var subscribed = Self.isExpert || entitlement != nil
+		var info: SubscriptionInfo
 		if Self.isExpert {
 			info = .subscribed(since: Date(timeIntervalSince1970: 0))
 		} else {
 			info = await deriveInfo(entitlement: entitlement)
+		}
+		// currentEntitlements 在续期 / 方案变更（如年改周下期生效）边界可能出现
+		// 短暂空档（lapse），曾订阅过的用户以订阅组状态兜底，避免误判未订阅
+		if !subscribed, Defaults[.hasSubscribed],
+			let status = await fetchEntitledGroupStatus() {
+			subscribed = true
+			active = status.productID.flatMap(ProductID.init(rawValue:))
+			info = status.willAutoRenew
+				? .subscribed(since: nil)
+				: .cancelled(until: status.renewalDate)
 		}
 		guard subscribed != isSubscribed
 			|| active != activeProductID
@@ -168,6 +196,19 @@ final class SubscriptionManager {
 			name: .subscriptionStatusDidChange,
 			object: self
 		)
+	}
+
+	/// 查订阅组状态，返回当前仍享有权益的条目（订阅中 / 宽限期；账单重试期不含权益）。
+	/// groupID 从已加载商品元数据获取，商品未加载时跳过兜底
+	private func fetchEntitledGroupStatus() async -> SubscriptionStatusSnapshot? {
+		guard let groupID = store.products
+			.compactMap(\.subscription?.groupID)
+			.first
+		else { return nil }
+		guard let statuses = try? await store.fetchSubscriptionStatuses(groupID: groupID) else {
+			return nil
+		}
+		return statuses.first { $0.state == .subscribed || $0.state == .inGracePeriod }
 	}
 
 	/// 由活跃权益派生展示信息：查订阅组状态取自动续期开关；
