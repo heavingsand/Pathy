@@ -15,26 +15,28 @@ enum ActivityAPI {
     case create(ActivityCreateReq)
     /// 删除自己的活动
     case delete(activityId: String)
-    /// 按天拉取活动列表（activityDate 为用户时区当天 0 点 unix 秒，服务端精确匹配）
+    /// 按天拉取活动列表（activityDate 为目标日内任意时刻的 unix 秒，
+    /// 服务端结合 timeZone 请求头归一化为该时区日历日过滤）
     case list(activityDate: Int)
     /// 按 activityId 拉取单条活动详情（含完整轨迹），只能读取自己的活动
     case detail(activityId: String)
-    /// 按日期范围拉取活动趋势（startDate/endDate 为用户时区当天 0 点 unix 秒，闭区间）
+    /// 按日期范围拉取活动趋势（startDate/endDate 为对应日内任意时刻的 unix 秒，
+    /// 服务端结合 timeZone 请求头归一化为日历日，闭区间含两端整天）
     case trends(startDate: Int, endDate: Int)
-    /// 拉取当前用户数据充足的活动轨迹（服务端已按口径过滤，按创建倒序）；
-    /// startDate/endDate 为用户时区当天 0 点 unix 秒，闭区间，任一为 nil 表示该侧不限
+    /// 拉取当前用户数据充足的活动轨迹（服务端已按口径过滤，按开始时间倒序）；
+    /// startDate/endDate 为对应日内任意时刻的 unix 秒，闭区间，任一为 nil 表示该侧不限
     case tracks(startDate: Int?, endDate: Int?)
 }
 
 extension ActivityAPI: Request {
     var path: String? {
         switch self {
-        case .create: return "/activity/create"
+        case .create: return "/activity/v2/create"
         case .delete: return "/activity/delete"
-        case .list: return "/activity/list"
+        case .list: return "/activity/v2/list"
         case .detail(let activityId): return "/activity/\(activityId)"
-        case .trends: return "/activity/trends"
-        case .tracks: return "/activity/tracks"
+        case .trends: return "/activity/v2/trends"
+        case .tracks: return "/activity/v2/tracks"
         }
     }
 
@@ -88,6 +90,11 @@ struct ActivityCreateReq: Codable, Sendable {
     let distance: Double
     let trackImageURL: String
     let trackDataJSON: String
+    /// 起点坐标 [经度, 纬度]（Mapbox 顺序）；与 endCoordinate 必须成对提供才被服务端采用，
+    /// 用于反查起终点地名；nil 时不编码该键，服务端降级解析 trackDataJSON 首尾采样点
+    let startCoordinate: [Double]?
+    /// 终点坐标 [经度, 纬度]；同 startCoordinate
+    let endCoordinate: [Double]?
 }
 
 struct ActivityDeleteReq: Codable, Sendable {
@@ -102,7 +109,8 @@ struct Activity: Codable, Sendable {
     let notes: String
     /// 活动开始时间 unix 秒（创建/列表响应均回传）
     let startTime: Int?
-    /// 服务端按 startTime + timeZone 计算的当天 0 点 unix 秒；仅创建响应回传，列表项为 nil
+    /// startTime 所在 UTC 日 0 点 unix 秒（仅存储语义，与客户端本地日 key 不同，
+    /// 勿直接用作按天缓存 key）；仅创建响应回传，列表项为 nil
     let activityDate: Int?
     let duration: Double
     let distance: Double
