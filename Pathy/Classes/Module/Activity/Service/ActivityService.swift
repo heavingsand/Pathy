@@ -92,8 +92,12 @@ enum ActivityService {
 			for: FileCacheKey.activityDetail(activityId: activity.activityId)
 		)
 
-		// activityDate 以服务端按 startTime + timeZone 计算的值为准，异常未回传时本地兜底
-		let activityDate = activity.activityDate ?? Date().activityDayUnixSeconds
+		// 服务端响应的 activityDate 是 UTC 日 0 点，与 Home/Trends/Heatmap 的本地日 key
+		// 语义不符，一律由客户端从 startTime 自算本地日；startTime 缺失时兜底当前时刻所在日
+		let startTime = activity.startTime ?? req.startTime
+		let activityDate = startTime
+			.map { Date(timeIntervalSince1970: TimeInterval($0)).activityDayUnixSeconds }
+			?? Date().activityDayUnixSeconds
 		NotificationCenter.default.post(
 			name: .activityRecordsDidChange,
 			object: nil,
@@ -523,7 +527,8 @@ enum ActivityChange {
 	/// userInfo 中携带 ActivityChange 的 key
 	static let userInfoKey = "change"
 
-	/// 新建成功（携带服务端返回的记录；activityDate 以服务端计算值为准，未回传时本地兜底）
+	/// 新建成功（携带服务端返回的记录；activityDate 为客户端按 startTime
+	/// 自算的本地日 0 点 unix 秒，与 Home/Trends/Heatmap 的本地日 key 同口径）
 	case created(Activity, activityDate: Int)
 	/// 删除成功（activityDate 为该记录所在日 0 点 unix 秒，来源无法确定时为 nil）
 	case deleted(activityId: String, activityDate: Int?)
