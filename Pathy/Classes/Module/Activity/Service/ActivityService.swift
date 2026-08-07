@@ -165,7 +165,8 @@ enum ActivityService {
 		}
 	}
 
-	/// 按日期范围拉取活动趋势（闭区间，两端为用户时区当天 0 点 unix 秒）：
+	/// 按日期范围拉取活动趋势（闭区间，两端传对应日内任意时刻的 unix 秒即可，
+	/// 服务端结合 timeZone 请求头归一化为日历日）：
 	/// 成功写入 FileCache；网络失败降级读缓存，缓存也没有才抛错
 	static func fetchTrends(startDate: Int, endDate: Int) async throws -> [TrendActivity] {
 		do {
@@ -191,12 +192,12 @@ enum ActivityService {
 	}
 
 	/// 拉取指定日期范围内数据充足的活动轨迹（服务端已按 trip 开始时间归属范围，
-	/// 并按口径过滤：≥2 点、≥0.1m、≥3s），按创建倒序返回（[0] 最近），
+	/// 并按口径过滤：≥2 点、≥0.1m、≥3s），按开始时间倒序返回（[0] 最近），
 	/// 按 trip 分组（携带 activityId + 分段点）。供 Map 页个人热力使用。
 	/// 不做文件缓存——跨设备增删后旧快照会对不上，Map 端只用会话级内存缓存
 	/// - Parameters:
-	///   - startDate: 范围起始日用户时区 0 点 unix 秒；nil 表示不限起始
-	///   - endDate: 范围结束日用户时区 0 点 unix 秒；nil 表示不限结束
+	///   - startDate: 起始日内任意时刻的 unix 秒（服务端按 timeZone 头归一化为日历日）；nil 表示不限起始
+	///   - endDate: 结束日内任意时刻的 unix 秒；nil 表示不限结束
 	static func fetchCompletedTracks(
 		startDate: Int?,
 		endDate: Int?
