@@ -88,7 +88,7 @@ final class ShareCardStatsView: UIView {
 			UILabel().then {
 				$0.text = item.caption
 				$0.font = .bud.roman(size: 10)
-				$0.textColor = UIColor.white.withAlphaComponent(0.8)
+				$0.textColor = UIColor.white
 			}
 		}
 		valueLabels = items.map { item in
