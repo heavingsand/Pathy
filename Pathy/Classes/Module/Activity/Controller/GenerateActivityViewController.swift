@@ -352,6 +352,8 @@ final class GenerateActivityViewController: BUDViewController {
 					title: RecordActivityViewModel.generateTripName(for: trip.startDate),
 					notes: "",
 					startDate: trip.startDate,
+					// 模拟行程无「结束记录」动作，结束时刻即行程自然结束（duration 含模拟停车）
+					endDate: trip.startDate.addingTimeInterval(trip.duration),
 					duration: trip.duration,
 					distance: trip.distance,
 					trackImage: image,

@@ -23,11 +23,14 @@ enum ActivityService {
 
 	/// 创建一条活动记录：先上传轨迹图（失败直接抛错，不提交创建请求），
 	/// 再提交创建请求；成功后广播 .activityRecordsDidChange（携带新记录）供 Home 增量更新缓存。
-	/// - Parameter startDate: 开始录制的时刻；nil 时不上传 startTime，服务端使用其当前时间
+	/// - Parameters:
+	///   - startDate: 开始录制的时刻（v2 起 startTime 必填）；异常缺失时按 endDate - duration 回推兜底
+	///   - endDate: 用户结束记录的时刻
 	static func create(
 		title: String,
 		notes: String,
 		startDate: Date?,
+		endDate: Date,
 		duration: Double,
 		distance: Double,
 		trackImage: UIImage?,
@@ -62,10 +65,15 @@ enum ActivityService {
 			startCoordinate = [start.longitude, start.latitude]
 			endCoordinate = [end.longitude, end.latitude]
 		}
+		// v2 必填 startTime/endTime；startDate 异常缺失时按结束时刻回推兜底，
+		// 并钳制 endTime >= startTime 满足服务端校验
+		let startTime = Int((startDate ?? endDate.addingTimeInterval(-duration)).timeIntervalSince1970)
+		let endTime = max(startTime, Int(endDate.timeIntervalSince1970))
 		let req = ActivityCreateReq(
 			title: title,
 			notes: notes,
-			startTime: startDate.map { Int($0.timeIntervalSince1970) },
+			startTime: startTime,
+			endTime: endTime,
 			duration: duration,
 			distance: distance,
 			trackImageURL: trackImageURL,
@@ -93,11 +101,10 @@ enum ActivityService {
 		)
 
 		// 服务端响应的 activityDate 是 UTC 日 0 点，与 Home/Trends/Heatmap 的本地日 key
-		// 语义不符，一律由客户端从 startTime 自算本地日；startTime 缺失时兜底当前时刻所在日
-		let startTime = activity.startTime ?? req.startTime
-		let activityDate = startTime
-			.map { Date(timeIntervalSince1970: TimeInterval($0)).activityDayUnixSeconds }
-			?? Date().activityDayUnixSeconds
+		// 语义不符，一律由客户端从 startTime 自算本地日
+		let activityDate = Date(
+			timeIntervalSince1970: TimeInterval(activity.startTime ?? req.startTime)
+		).activityDayUnixSeconds
 		NotificationCenter.default.post(
 			name: .activityRecordsDidChange,
 			object: nil,
@@ -262,6 +269,14 @@ enum ActivityService {
 			BUDLog("Failed to decode activity tracks: \(error)")
 			return []
 		}
+	}
+
+	/// 游标分页拉取当前用户的有效活动（服务端已按数据充足口径过滤，按开始时间倒序）。
+	/// 纯网络不做缓存；翻页契约：续页信号以 hasMore 为准（单页可能不足 10 条甚至 0 条），
+	/// hasMore=true 时用 nextCursor 继续翻页
+	/// - Parameter cursor: 首页传 nil，下一页原样回传上一页响应的 nextCursor
+	static func fetchActivityPage(cursor: String?) async throws -> ActivityPageRes {
+		try await ActivityAPI.page(cursor: cursor).perform()
 	}
 
 	/// 解码 trackDataJSON 为轨迹分段（镜像编码端的 .secondsSince1970 策略）；
