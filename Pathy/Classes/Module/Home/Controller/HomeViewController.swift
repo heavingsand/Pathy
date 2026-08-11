@@ -39,7 +39,7 @@ class HomeViewController: BUDViewController {
 	 /// 标题标签
 	 private lazy var titleLabel: UILabel = {
 		 let label = UILabel()
-		 label.text = "Pathy"
+		 label.text = "Pathra"
 		 label.font = .bud.dmSansBold(size: 24)
 		 label.textColor = .black
 		 return label

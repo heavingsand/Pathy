@@ -307,7 +307,7 @@ final class ActivityShareViewController: UIViewController {
 		Task { [weak self] in
 			guard let self, let data = await exportCurrentCardPNGData() else { return }
 			let fileURL = FileManager.default.temporaryDirectory
-				.appendingPathComponent("Pathy Record.png")
+				.appendingPathComponent("Pathra Record.png")
 			do {
 				try data.write(to: fileURL)
 			} catch {

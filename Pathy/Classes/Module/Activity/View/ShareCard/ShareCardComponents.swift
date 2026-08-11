@@ -21,7 +21,7 @@ final class ShareCardFooterView: UIView {
 	}
 
 	private let nameLabel = UILabel().then {
-		$0.text = "Pathy"
+		$0.text = "Pathra"
 		$0.font = .bud.heavy(size: 14)
 		$0.textColor = .white
 	}

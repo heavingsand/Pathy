@@ -309,7 +309,7 @@ final class VideoPlayerViewController: BUDViewController {
 	private func presentPhotoAccessPopup() {
 		guard photoAccessPopupController == nil else { return }
 		let popupView = PhotoAccessPopupView(
-			message: "Pathy needs access to your photos to save this video. You can turn it on in Settings."
+			message: "Pathra needs access to your photos to save this video. You can turn it on in Settings."
 		)
 		let popupController = presentation.presentPopup(popupView)
 		popupView.onLater = { [weak self, weak popupController] in
