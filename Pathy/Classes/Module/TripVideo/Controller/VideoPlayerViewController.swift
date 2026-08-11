@@ -182,7 +182,9 @@ final class VideoPlayerViewController: BUDViewController {
 		view.backgroundColor = .white
 		// 导航栏浮在视频上：背景透明 + 描边返回按钮 + 自绘描边标题
 		setNavigationBackground(.clear)
-		navBar.setBackImage("nav_back_bordered", style: .bordered)
+		if #unavailable(iOS 26.0) {
+			navBar.setBackImage("nav_back_bordered", style: .bordered)
+		}
 
 		playerView.playerLayer.player = player
 
