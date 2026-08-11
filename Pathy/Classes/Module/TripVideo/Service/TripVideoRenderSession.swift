@@ -423,10 +423,12 @@ final class TripVideoRenderSession {
 				currentLabelAlpha = TripVideoTimeline.labelAlpha(overviewT: t)
 				camera = overviewCamera ?? riseTarget
 			case .rise(let t):
+				// 缓动走 riseEase：末端保留速度，落位后直接接上行驶，不减速到停住
 				camera = TripVideoTimeline.interpolateCamera(
 					from: overviewCamera ?? riseTarget,
 					to: riseTarget,
-					t: t
+					t: t,
+					ease: TripVideoTimeline.riseEase
 				)
 			case .drive(let travelledT):
 				// 本帧光标已在上帧帧尾预下发（见 driveCursorCoordinate），这里只推 trim 与相机

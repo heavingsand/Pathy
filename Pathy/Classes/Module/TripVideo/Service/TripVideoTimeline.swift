@@ -202,6 +202,13 @@ enum TripVideoTimeline {
 			: 1 - pow(-2 * clamped + 2, 2) / 2
 	}
 
+	/// 开场推进（overview → 起点跟随镜头）的缓动：p(t) = t^1.5，
+	/// 从静止的 overview 起步（p'(0) = 0），末端保留速度（p'(1) = 1.5）直接交给行驶。
+	/// 对称的 easeInOut 末端速度为 0，镜头会先减速到完全停住再起步，观感是聚焦完顿一下
+	static func riseEase(_ t: Double) -> Double {
+		pow(min(1, max(0, t)), 1.5)
+	}
+
 	/// 段间平移专用缓动「快起慢落」：p(t) = 6t² - 8t³ + 3t⁴，
 	/// 速度 p'(t) = 12t(1-t)² 从 0 起步、在 t≈1/3 达峰（峰值 16/9），
 	/// 其后长尾减速到 0。对称的 easeInOut 峰值在正中间，起步和收尾一样快
