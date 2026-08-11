@@ -113,7 +113,7 @@ final class SelectTripsViewController: BUDViewController {
 	private func configure() {
 		view.backgroundColor = UIColor(hexString: "#F2F2F3")
 		navBar.setTitle("Select trips")
-		navBar.setRightItem(title: "History", style: .plain) { [weak self] in
+		navBar.setRightItem(title: "My video", style: .plain) { [weak self] in
 			self?.handleHistory()
 		}
 
