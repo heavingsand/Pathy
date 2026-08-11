@@ -41,6 +41,7 @@ final class CreatingVideoViewController: BUDViewController {
 	private let taskId: String?
 
 	private static let accentColor = UIColor(hexString: "#778AFD")
+	private static let breathAnimationKey = "creating.icon.breath"
 
 	// MARK: - Subviews
 
@@ -52,8 +53,9 @@ final class CreatingVideoViewController: BUDViewController {
 		$0.contentMode = .scaleAspectFit
 	}
 
+	/// 文案随本页任务状态实时刷新（见 `updateTitle()`），初始给等待态避免首帧闪现
 	private lazy var titleLabel = UILabel().then {
-		$0.text = "Your video is being created"
+		$0.text = "Waiting to start..."
 		$0.font = .bud.dmSansSemiBold(size: 17)
 		$0.textColor = Self.accentColor
 		$0.textAlignment = .center
@@ -98,6 +100,16 @@ final class CreatingVideoViewController: BUDViewController {
 	override func viewDidLoad() {
 		super.viewDidLoad()
 		commonInit()
+	}
+
+	override func viewDidAppear(_ animated: Bool) {
+		super.viewDidAppear(animated)
+		updateIconAnimation()
+	}
+
+	override func viewWillDisappear(_ animated: Bool) {
+		super.viewWillDisappear(animated)
+		iconView.layer.removeAnimation(forKey: Self.breathAnimationKey)
 	}
 
 	// MARK: - Setup
@@ -160,12 +172,73 @@ final class CreatingVideoViewController: BUDViewController {
 			name: .videoGenerationTaskDidComplete,
 			object: nil
 		)
+		// 队列结构变化（本页排队任务被拉起、别的任务取消/完成）也要刷新标题
+		NotificationCenter.default.addObserver(
+			self,
+			selector: #selector(updateTitle),
+			name: .videoTaskQueueDidChange,
+			object: nil
+		)
+		// 进后台时 CAAnimation 会被系统摘除，回前台需重加
+		NotificationCenter.default.addObserver(
+			self,
+			selector: #selector(updateIconAnimation),
+			name: UIApplication.willEnterForegroundNotification,
+			object: nil
+		)
+		NotificationCenter.default.addObserver(
+			self,
+			selector: #selector(updateIconAnimation),
+			name: UIAccessibility.reduceMotionStatusDidChangeNotification,
+			object: nil
+		)
+		updateTitle()
+	}
+
+	// MARK: - Icon Animation
+
+	/// 星星图标呼吸：缩放 + 明暗循环。先摘再加避免重复叠加，减弱动态效果时静止
+	@objc private func updateIconAnimation() {
+		iconView.layer.removeAnimation(forKey: Self.breathAnimationKey)
+		guard viewIfLoaded?.window != nil, !UIAccessibility.isReduceMotionEnabled else { return }
+
+		let scale = CABasicAnimation(keyPath: "transform.scale")
+		scale.fromValue = 1
+		scale.toValue = 1.12
+
+		let fade = CABasicAnimation(keyPath: "opacity")
+		fade.fromValue = 1
+		fade.toValue = 0.65
+
+		let animation = CAAnimationGroup()
+		animation.animations = [scale, fade]
+		animation.duration = 1
+		// 一去一回构成「呼吸」，整周期 2s
+		animation.autoreverses = true
+		animation.repeatCount = .infinity
+		animation.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+		iconView.layer.add(animation, forKey: Self.breathAnimationKey)
 	}
 
 	// MARK: - Generation State
 
+	/// 标题随本页任务状态实时刷新：本页任务渲染中 → 进度；排队中/失败待续渲 → 等待文案
+	@objc private func updateTitle() {
+		let manager = VideoGenerationManager.shared
+		// taskId 为 nil（冷启动恢复等）时回退为当前渲染任务，口径与 Cancel 一致
+		if let id = taskId ?? manager.currentTaskId,
+			id == manager.currentTaskId,
+			case .generating(let progress) = manager.state {
+			let percent = Int(min(max(progress, 0), 1) * 100)
+			titleLabel.text = "Rendering · \(percent)%"
+		} else {
+			titleLabel.text = "Waiting to start..."
+		}
+	}
+
 	/// 失败 → 提示后停留（可取消或返回）
 	@objc private func handleGenerationStateChanged() {
+		updateTitle()
 		switch VideoGenerationManager.shared.state {
 		case .failed:
 			HUD.showError("Failed to create video")
