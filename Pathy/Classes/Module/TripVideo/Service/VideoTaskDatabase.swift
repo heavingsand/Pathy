@@ -290,13 +290,15 @@ final class VideoTaskDatabase {
 		)
 	}
 
-	/// 当天序号标题："Jun 21, 2026 - N"（N = 当天第几个任务，含全部状态）
+	/// 当天序号标题："Jun 21, 2026 - N"。N = 当天已有标题的最大序号 + 1，删除不回填
+	/// （若按当天行数计数，删除中间任务后行数回退，新标题会与现存标题重复）
 	private func nextTitle(for date: Date) -> String {
-		let day = date.activityDayUnixSeconds
-		let countToday = allEntities().count {
-			Date(timeIntervalSince1970: $0.createdAt).activityDayUnixSeconds == day
-		}
-		return "\(DateFormatter.budMonthDayYear.string(from: date)) - \(countToday + 1)"
+		let datePrefix = "\(DateFormatter.budMonthDayYear.string(from: date)) - "
+		let maxSequence = allEntities()
+			.filter { $0.title.hasPrefix(datePrefix) }
+			.compactMap { Int($0.title.dropFirst(datePrefix.count)) }
+			.max() ?? 0
+		return "\(datePrefix)\(maxSequence + 1)"
 	}
 }
 
