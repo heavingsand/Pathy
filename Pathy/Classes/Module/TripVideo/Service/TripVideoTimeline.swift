@@ -55,7 +55,8 @@ struct TripRenderTrack {
 // MARK: - TripVideoTimeline
 
 /// 视频时间轴（纯函数）：把整条视频切成确定性的帧序列。
-/// 每条行程一个 chunk：`[transition(非首段)] + overview + rise + drive [+ tail(末段)]`；
+/// 每条行程一个 chunk：`[transition(非首段)] + [overview + rise(仅首段)] + drive + tail`
+/// （tail = 末段收尾定格 / 非末段段间停顿）；
 /// 所有阶段只由帧号决定，断点续渲时任意 chunk 均可独立重放
 enum TripVideoTimeline {
 
@@ -73,10 +74,10 @@ enum TripVideoTimeline {
 	static let transitionFrames = Int(1.2 * Double(fps))
 	/// 标签淡入 0.4s
 	static let labelFadeFrames = Int(0.4 * Double(fps))
-	/// 末段行驶结束后的收尾停格（1s）
-	static let tailFrames = fps
-	/// 段间停顿：非末段抵达终点后定格 2s，再平移去下一段起点
-	static let interTripRestFrames = fps * 2
+	/// 末段行驶结束后的收尾停格（0.5s）
+	static let tailFrames = fps / 2
+	/// 段间停顿：非末段抵达终点后定格 1s，再平移去下一段起点
+	static let interTripRestFrames = fps
 
 	// MARK: - Phase
 
@@ -103,7 +104,7 @@ enum TripVideoTimeline {
 		let hasTransition: Bool
 		/// 开场动画（overview 停留 + rise 推进），仅首段
 		let hasIntro: Bool
-		/// 行驶结束后的定格帧数：非末段为 2s 段间停顿，末段为 1s 收尾
+		/// 行驶结束后的定格帧数：非末段为段间停顿 1s，末段为收尾 0.5s
 		let tailFrames: Int
 		let driveFrames: Int
 
