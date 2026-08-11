@@ -403,12 +403,13 @@ final class TripVideoRenderSession {
 			switch phase {
 			case .transition(let t):
 				// 段间衔接：从上一段结束镜头直接平移到本段起点跟随镜头（不走开场式取景），
-				// 本段起终点标签在平移前段淡入
+				// 本段起终点标签在平移前段淡入。缓动走 transitionEase：快起、长尾慢落
 				currentLabelAlpha = TripVideoTimeline.labelAlpha(overviewT: t)
 				camera = TripVideoTimeline.interpolateCamera(
 					from: transitionFrom ?? riseTarget,
 					to: riseTarget,
-					t: t
+					t: t,
+					ease: TripVideoTimeline.transitionEase
 				)
 			case .overview(let t):
 				if !hasEnteredOverview {

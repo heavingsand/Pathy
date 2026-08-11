@@ -202,14 +202,24 @@ enum TripVideoTimeline {
 			: 1 - pow(-2 * clamped + 2, 2) / 2
 	}
 
+	/// 段间平移专用缓动「快起慢落」：p(t) = 6t² - 8t³ + 3t⁴，
+	/// 速度 p'(t) = 12t(1-t)² 从 0 起步、在 t≈1/3 达峰（峰值 16/9），
+	/// 其后长尾减速到 0。对称的 easeInOut 峰值在正中间，起步和收尾一样快
+	static func transitionEase(_ t: Double) -> Double {
+		let clamped = min(1, max(0, t))
+		return clamped * clamped * (6 - 8 * clamped + 3 * clamped * clamped)
+	}
+
 	/// 两个完整相机之间的插值：中心走 Web Mercator 投影米（保角），
 	/// 方位走最短弧，zoom 在两地相距较远时叠加抛物线拉远（观感接近飞行动画）
+	/// - Parameter ease: 缓动曲线，默认对称 easeInOut；段间平移传 transitionEase
 	static func interpolateCamera(
 		from: CameraOptions,
 		to: CameraOptions,
-		t: Double
+		t: Double,
+		ease: (Double) -> Double = TripVideoTimeline.easeInOut
 	) -> CameraOptions {
-		let eased = easeInOut(t)
+		let eased = ease(t)
 		guard let fromCenter = from.center, let toCenter = to.center else {
 			return t < 0.5 ? from : to
 		}
