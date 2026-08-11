@@ -516,12 +516,17 @@ final class TripVideoMapRenderer {
 	private var issuedCursorDataId: UInt64 = 0
 	private var appliedCursorDataId: UInt64 = 0
 	private var cursorSyncContinuation: CheckedContinuation<Void, Never>?
+	/// 看门狗连续超时计数：3 次后视为回执通道不可用，停用等待，
+	/// 不能让每帧空等 100ms 把渲染拖慢数倍（退化为旧行为的单帧错位）
+	private var cursorSyncTimeoutStreak = 0
 
 	/// 等待已下发的光标更新全部落到引擎（sourceDataLoaded 回执 dataId）。
 	/// 会话在帧尾预下发下一帧光标，落库与本帧编码/属性设置重叠，此处几乎从不实际等待；
 	/// 100ms 看门狗兜底：事件缺失时退化为旧行为（单帧错位），不能挂死帧循环
 	func waitCursorApplied() async {
+		guard cursorSyncTimeoutStreak < 3 else { return }
 		guard appliedCursorDataId < issuedCursorDataId else { return }
+		let targetDataId = issuedCursorDataId
 		let watchdog = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: false) { _ in
 			Task { @MainActor [weak self] in
 				BUDLog("TripVideo cursor sync wait timed out")
@@ -532,6 +537,14 @@ final class TripVideoMapRenderer {
 			cursorSyncContinuation = cont
 		}
 		watchdog.invalidate()
+		if appliedCursorDataId >= targetDataId {
+			cursorSyncTimeoutStreak = 0
+		} else {
+			cursorSyncTimeoutStreak += 1
+			if cursorSyncTimeoutStreak == 3 {
+				BUDLog("TripVideo cursor sync disabled after repeated timeouts")
+			}
+		}
 	}
 
 	private func resumeCursorSync() {
