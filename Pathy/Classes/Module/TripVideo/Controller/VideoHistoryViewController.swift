@@ -193,7 +193,7 @@ extension VideoHistoryViewController: UITableViewDelegate {
 			case .waiting, .rendering:
 				await view.window?.bud.router?.open(
 					route: .videoCreating,
-					ctx: CreatingVideoViewController.Source.history
+					ctx: CreatingVideoViewController.Context(source: .history, taskId: task.id)
 				)
 			case .completed:
 				guard let record = task.record else { return }

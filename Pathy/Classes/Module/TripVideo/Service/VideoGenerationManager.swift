@@ -73,7 +73,9 @@ final class VideoGenerationManager {
 	// MARK: - Submit / Cancel
 
 	/// 提交生成任务：行程按实际发生时间排序后入队，空闲则立即开渲
-	func submit(_ request: VideoGenerationRequest) {
+	/// - Returns: 入队的任务（入库失败返回 nil），供入口页携带任务 id 进 Creating 页
+	@discardableResult
+	func submit(_ request: VideoGenerationRequest) -> VideoTask? {
 		let sorted = request.trips.sorted { ($0.startTime ?? 0) < ($1.startTime ?? 0) }
 		let snapshot = TripVideoTaskSnapshot(
 			trips: sorted,
@@ -84,13 +86,14 @@ final class VideoGenerationManager {
 		)
 		guard let task = VideoTaskDatabase.shared.insertWaiting(snapshot: snapshot) else {
 			Logger.error("[TripVideo] Submit failed: insert task into DB failed")
-			return
+			return nil
 		}
 		Logger.info(
 			"[TripVideo] Video task enqueued: \(task.title), \(sorted.count) trips, \(request.quality.rawValue)"
 		)
 		postQueueDidChange()
 		startNextIfIdle()
+		return task
 	}
 
 	/// 取消任务：当前任务终止渲染并清分段后自动开下一个；排队任务仅移除

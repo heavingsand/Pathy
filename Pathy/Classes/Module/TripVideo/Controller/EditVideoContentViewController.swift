@@ -215,10 +215,14 @@ final class EditVideoContentViewController: BUDViewController {
 			captions: captions.filter { !$0.value.isEmpty },
 			quality: quality
 		)
-		VideoGenerationManager.shared.submit(request)
+		let task = VideoGenerationManager.shared.submit(request)
 		Task { [weak self] in
 			guard let self else { return }
-			await view.window?.bud.router?.open(route: .videoCreating)
+			// 携带任务 id：排队场景下 Creating 页的 Cancel 才能取消本次任务而非当前渲染任务
+			await view.window?.bud.router?.open(
+				route: .videoCreating,
+				ctx: CreatingVideoViewController.Context(source: .creation, taskId: task?.id)
+			)
 			// 任务已提交，选行程/编辑内容页使命结束：移出导航栈，
 			// Creating 页无论点返回还是侧滑都直接回 Map tab 首页
 			navigationController?.viewControllers.removeAll {

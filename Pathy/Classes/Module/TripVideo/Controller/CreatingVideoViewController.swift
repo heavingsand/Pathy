@@ -17,13 +17,28 @@ final class CreatingVideoViewController: BUDViewController {
 	enum Source {
 		/// 新建流程（Edit content 提交后进入）→ 回 Map tab 首页
 		case creation
-		/// 从生成历史进入（预留）→ 回 History
+		/// 从生成历史进入 → 回 History
 		case history
+	}
+
+	/// 路由 ctx：入口来源 + 本页对应的任务 id
+	/// （Cancel 与成片自动进播放器都按它定位任务，而非笼统取当前渲染任务）
+	struct Context {
+		let source: Source
+		/// nil = 未知（冷启动恢复等场景），回退为当前渲染任务
+		let taskId: String?
+
+		init(source: Source = .creation, taskId: String? = nil) {
+			self.source = source
+			self.taskId = taskId
+		}
 	}
 
 	// MARK: - Properties
 
 	private let source: Source
+	/// 本页对应的 video_task 行 id（可能是排队中任务，不一定是当前渲染任务）
+	private let taskId: String?
 
 	private static let accentColor = UIColor(hexString: "#778AFD")
 
@@ -70,8 +85,9 @@ final class CreatingVideoViewController: BUDViewController {
 
 	// MARK: - Lifecycle
 
-	init(source: Source = .creation) {
-		self.source = source
+	init(context: Context = Context()) {
+		source = context.source
+		taskId = context.taskId
 		super.init(nibName: nil, bundle: nil)
 	}
 
@@ -163,6 +179,9 @@ final class CreatingVideoViewController: BUDViewController {
 		guard viewIfLoaded?.window != nil,
 			navigationController?.topViewController === self else { return }
 		guard let record = notification.userInfo?["record"] as? TripVideoRecord else { return }
+		// 只响应本页对应任务的成片（成片记录 id 即任务行 id）；
+		// 从 History 进入排队任务时，别的任务完成不应把本页顶进它的播放器
+		guard taskId == nil || record.id == taskId else { return }
 		Task { [weak self] in
 			guard let self else { return }
 			await view.window?.bud.router?.open(route: .videoPlayer, ctx: record)
@@ -183,13 +202,17 @@ final class CreatingVideoViewController: BUDViewController {
 		popupView.onKeep = { [weak popupController] in
 			popupController?.dismiss(animated: true)
 		}
-		// 先等弹窗关闭动画完成再终止渲染并回退
+		// 先等弹窗关闭动画完成再取消并回退
 		popupView.onConfirm = { [weak self, weak popupController] in
 			popupController?.dismiss(animated: true) {
-				if let taskId = VideoGenerationManager.shared.currentTaskId {
-					VideoGenerationManager.shared.cancel(taskId: taskId)
+				guard let self else { return }
+				// 取消本页对应的任务（排队中任务仅移除，不影响正在渲染的）；
+				// 未携带 id 时回退为当前渲染任务
+				let manager = VideoGenerationManager.shared
+				if let taskId = self.taskId ?? manager.currentTaskId {
+					manager.cancel(taskId: taskId)
 				}
-				self?.exitToSource()
+				self.exitToSource()
 			}
 		}
 	}

@@ -75,7 +75,7 @@ nonisolated extension Route {
 	/// 足迹视频·内容编辑页，ctx 传 `EditVideoContentContext`（勾选行程 + 取消勾选回调）
 	static let videoEditContent = Route(path: "map/videoEditContent")
 
-	/// 足迹视频·生成中页，ctx 可传 `CreatingVideoViewController.Source`（默认新建流程）
+	/// 足迹视频·生成中页，ctx 可传 `CreatingVideoViewController.Context`（来源 + 任务 id，默认新建流程）
 	static let videoCreating = Route(path: "map/videoCreating")
 
 	/// 足迹视频·播放器页，ctx 传 `TripVideoRecord`

@@ -25,8 +25,8 @@ extension Router {
 		}
 
 		register(path: "map/videoCreating") { _, ctx in
-			let source = ctx as? CreatingVideoViewController.Source ?? .creation
-			let vc = CreatingVideoViewController(source: source)
+			let context = ctx as? CreatingVideoViewController.Context ?? .init()
+			let vc = CreatingVideoViewController(context: context)
 			vc.BUD.setTransitionStyle(.push)
 			return vc
 		}
