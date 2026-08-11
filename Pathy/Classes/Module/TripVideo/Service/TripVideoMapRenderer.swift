@@ -800,6 +800,15 @@ final class TripVideoMapRenderer {
 	func makeFollowState(trackIndex: Int) -> FollowState {
 		var state = FollowState()
 		state.bearing = travelBearing(trackIndex: trackIndex, segmentIndex: 0, distance: 0) ?? 0
+		// 位置也吸附到本段起点（即 startFollowCamera 的取景）并置 hasFrame：
+		// 否则行驶首帧走 advanceFollowStep 的 interval == nil 分支，直接 snap 到
+		// 「一帧行进距离」之后的中心与方位——与聚焦刚落位的镜头差出一整帧位移，
+		// 观感就是聚焦完顿一下、再跳一下才开始走
+		guard trackIndex < trackGeometries.count,
+			let start = trackGeometries[trackIndex].geometries.first?.coordinates.first
+		else { return state }
+		state.smoothedCenter = Projection.projectedMeters(for: start)
+		state.hasFrame = true
 		return state
 	}
 
