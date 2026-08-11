@@ -80,7 +80,7 @@ final class VideoHistoryViewController: BUDViewController {
 
 	private func configure() {
 		view.backgroundColor = .white
-		navBar.setTitle("History")
+		navBar.setTitle("My video")
 		NotificationCenter.default.addObserver(
 			self,
 			selector: #selector(handleQueueChanged),
