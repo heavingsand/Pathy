@@ -11,9 +11,9 @@ import UIKit
 
 /// 足迹视频离屏渲染器，双后端：
 /// - `.snapshotter`（默认）：Mapbox `Snapshotter` 全程离屏渲染（自有线程），
-///   主线程每帧只剩相机/trim 的属性设置，UI 不卡顿；光标/标签/caption 走
-///   overlayHandler 手绘（Snapshotter 运行时 addImage 不渲染，但 Line/Circle
-///   矢量图层正常，TrackingMapView 已有先例）
+///   主线程每帧只剩相机/trim/光标的属性设置，UI 不卡顿；光标/标签走引擎图层
+///   （overlay 的 screenCoordinate 投影不含地形高程，pitch 下会错位），
+///   caption/水印走 overlayHandler 手绘（屏幕锚定不受影响）
 /// - `.hiddenMapView`：隐藏窗口真实 MapView + drawHierarchy 抓帧（每帧同步阻塞
 ///   主线程 50-150ms，会拖慢前台 UI），保留作观感兜底
 /// 地图样式、图层方案与相机数学对齐 TrackPlaybackMapView，
@@ -42,6 +42,10 @@ final class TripVideoMapRenderer {
 	private static let followCenterTimeConstant: Double = 0.35
 	private static let followBearingTimeConstant: Double = 4.0
 	private static let maximumFollowLagPoints: CGFloat = 40
+	/// 跟随平滑的子步长（米）＝回放页采样密度（150 m/s ÷ 60 fps）。
+	/// 24fps 下 12.5m 的整帧大步会让拖尾钳制的偏移方向逐帧跳变（光标肉眼可见地
+	/// 抖动），拆成子步推进后方向变化平滑，且不增加渲染帧数
+	private static let followSubStepMeters: Double = 2.5
 	private static let bearingLookbehind: Double = 15
 	private static let bearingLookahead: Double = 35
 	/// overview 取景内边距：顶部让出 caption 气泡区域（captionTop 120 + 气泡高 41 + 间隙）
@@ -187,6 +191,8 @@ final class TripVideoMapRenderer {
 		var bearing: CLLocationDirection = 0
 		var smoothedCenter: ProjectedMeters?
 		var hasFrame = false
+		/// 已推进到的沿轨迹里程（米），子步插值的起点
+		var travelledMeters: Double = 0
 	}
 
 	// MARK: - Properties
@@ -253,6 +259,11 @@ final class TripVideoMapRenderer {
 		snapshotter.onStyleImageMissing.observe { [weak self] event in
 			self?.handleMissingImage(id: event.imageId)
 		}.store(in: &cancelables)
+		// 光标就位回执（Snapshotter 未暴露现代 onSourceDataLoaded signal，
+		// deprecated 的 onEvery 是唯一公开通道；订阅生命周期随 snapshotter 销毁）
+		snapshotter.onEvery(event: .sourceDataLoaded) { [weak self] event in
+			self?.handleSourceDataLoaded(event)
+		}
 		// 样式加载失败 onStyleLoaded 可能永不触发：带超时防挂死，
 		// 超时后放行由首帧抓取的看门狗按失败收敛
 		await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
@@ -340,12 +351,16 @@ final class TripVideoMapRenderer {
 				self?.isMapLoaded = true
 				cont.resume()
 			}.store(in: &cancelables)
+			mapView.mapboxMap.onSourceDataLoaded.observe { [weak self] event in
+				self?.handleSourceDataLoaded(event)
+			}.store(in: &cancelables)
 		}
 	}
 
 	/// 拆掉渲染后端（会话结束/取消时调用）
 	func teardown() {
 		setAnimationBracket(active: false)
+		resumeCursorSync()
 		cancelables.removeAll()
 		mapView?.removeFromSuperview()
 		mapView = nil
@@ -363,8 +378,8 @@ final class TripVideoMapRenderer {
 
 	// MARK: - Track Loading
 
-	/// 装载全部行程：每段一个 source + LineLayer（lineMetrics + trim 全隐藏）。
-	/// hiddenMapView 后端另加光标 CircleLayer；snapshotter 后端光标由 overlay 手绘
+	/// 装载全部行程：每段一个 source + LineLayer（lineMetrics + trim 全隐藏），
+	/// 光标为 CircleLayer（两后端一致），逐帧更新经 dataId 回执与抓帧对齐
 	func loadTracks(_ tracks: [TripRenderTrack]) {
 		guard let styleTarget, isMapLoaded else { return }
 		trackGeometries = tracks.map { TrackGeometry(segments: $0.segments) }
@@ -451,7 +466,8 @@ final class TripVideoMapRenderer {
 	}
 
 	/// 当前聚焦位置：白底 + 轨迹色描边圆点（同回放页光标，
-	/// circlePitchAlignment .viewport 保证 pitch 75 下仍是屏幕空间正圆）
+	/// circlePitchAlignment .viewport 保证 pitch 75 下仍是屏幕空间正圆；
+	/// LocationIndicatorLayer 虽是同步属性通道但图像贴地渲染，pitch 下会压扁，不可用）
 	private func addCursorLayer(at coordinate: CLLocationCoordinate2D?) {
 		guard let styleTarget, let coordinate,
 			!styleTarget.sourceExists(withId: CursorID.source) else { return }
@@ -468,8 +484,11 @@ final class TripVideoMapRenderer {
 		try? styleTarget.addLayer(layer, layerPosition: nil)
 	}
 
-	/// 光标逐帧移动：同坐标直接跳过（静态帧不发 FFI，也保证静态复用判定准确）；
-	/// 按 feature ID 局部更新（全量 updateGeoJSONSource 会异步重切，出现双光标）
+	/// 光标逐帧移动：同坐标直接跳过（静态帧不发 FFI，也保证静态复用判定准确）。
+	/// 按 feature ID 局部更新（全量 updateGeoJSONSource 会异步重切，出现双光标）；
+	/// 更新经 SDK 后台解析队列异步落库（StyleSourceManager），携带自增 dataId，
+	/// 配合 waitCursorApplied 保证抓帧时光标与 trim/相机同帧——
+	/// 否则锁步快照下光标晚 1-2 帧，表现为跟不上线头、忽快忽慢
 	func updateCursor(_ coordinate: CLLocationCoordinate2D) {
 		if let current = cursorCoordinate,
 			current.latitude == coordinate.latitude,
@@ -478,8 +497,55 @@ final class TripVideoMapRenderer {
 		}
 		cursorCoordinate = coordinate
 		styleMutationCounter += 1
+		issuedCursorDataId += 1
 		styleTarget?.updateGeoJSONSourceFeatures(
-			forSourceId: CursorID.source, features: [cursorFeature(coordinate)])
+			forSourceId: CursorID.source,
+			features: [cursorFeature(coordinate)],
+			dataId: String(issuedCursorDataId)
+		)
+	}
+
+	private func cursorFeature(_ coordinate: CLLocationCoordinate2D) -> Feature {
+		var feature = Feature(geometry: .point(Point(coordinate)))
+		feature.identifier = .string(CursorID.feature)
+		return feature
+	}
+
+	// MARK: - Cursor Sync（锁步快照的光标就位握手）
+
+	private var issuedCursorDataId: UInt64 = 0
+	private var appliedCursorDataId: UInt64 = 0
+	private var cursorSyncContinuation: CheckedContinuation<Void, Never>?
+
+	/// 等待已下发的光标更新全部落到引擎（sourceDataLoaded 回执 dataId）。
+	/// 会话在帧尾预下发下一帧光标，落库与本帧编码/属性设置重叠，此处几乎从不实际等待；
+	/// 100ms 看门狗兜底：事件缺失时退化为旧行为（单帧错位），不能挂死帧循环
+	func waitCursorApplied() async {
+		guard appliedCursorDataId < issuedCursorDataId else { return }
+		let watchdog = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: false) { [weak self] _ in
+			Task { @MainActor in
+				BUDLog("TripVideo cursor sync wait timed out")
+				self?.resumeCursorSync()
+			}
+		}
+		await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
+			cursorSyncContinuation = cont
+		}
+		watchdog.invalidate()
+	}
+
+	private func resumeCursorSync() {
+		cursorSyncContinuation?.resume()
+		cursorSyncContinuation = nil
+	}
+
+	private func handleSourceDataLoaded(_ event: SourceDataLoaded) {
+		guard event.sourceId == CursorID.source,
+			let dataId = event.dataId, let value = UInt64(dataId) else { return }
+		appliedCursorDataId = max(appliedCursorDataId, value)
+		if appliedCursorDataId >= issuedCursorDataId {
+			resumeCursorSync()
+		}
 	}
 
 	/// 光标落到某条行程起点（overview 进场）
@@ -494,12 +560,6 @@ final class TripVideoMapRenderer {
 		guard trackIndex < trackGeometries.count,
 			let end = trackGeometries[trackIndex].geometries.last?.coordinates.last else { return }
 		updateCursor(end)
-	}
-
-	private func cursorFeature(_ coordinate: CLLocationCoordinate2D) -> Feature {
-		var feature = Feature(geometry: .point(Point(coordinate)))
-		feature.identifier = .string(CursorID.feature)
-		return feature
 	}
 
 	// MARK: - Labels（snapshotter 后端：引擎渲染）
@@ -730,15 +790,54 @@ final class TripVideoMapRenderer {
 		return state
 	}
 
-	/// 行驶一帧：推进平滑状态并返回跟随镜头（固定 dt，确定性；不触地图）
+	/// 行驶一帧：把相对上帧的里程增量拆成 ≤followSubStepMeters 的子步，
+	/// 沿轨迹逐子步推进平滑状态后返回本帧跟随镜头（固定 dt，确定性；不触地图）。
+	/// 断点快进与 finalFollowCamera 走同一入口，续渲动力学必然一致。
+	/// 返回 nil 仅在几何不可解析且状态无历史时（实际数据不可达）
 	func advanceFollow(
+		state: inout FollowState,
+		trackIndex: Int,
+		travelled: Double
+	) -> CameraOptions? {
+		guard trackIndex < trackGeometries.count else { return cameraFromState(state) }
+		let geometry = trackGeometries[trackIndex]
+		let from = state.hasFrame ? state.travelledMeters : travelled
+		let delta = max(0, travelled - from)
+		let subCount = max(1, Int(ceil(delta / Self.followSubStepMeters)))
+		var camera: CameraOptions?
+		for step in 1...subCount {
+			let subTravelled = from + delta * Double(step) / Double(subCount)
+			let location = geometry.location(atTravelled: subTravelled)
+			guard let position = geometry.geometries[location.segmentIndex]
+				.position(atDistance: location.distance) else { continue }
+			camera = advanceFollowStep(
+				state: &state,
+				trackIndex: trackIndex,
+				segmentIndex: location.segmentIndex,
+				distanceIntoSegment: location.distance,
+				head: position.coordinate,
+				interval: state.hasFrame ? frameInterval / Double(subCount) : nil
+			)
+		}
+		state.travelledMeters = travelled
+		return camera ?? cameraFromState(state)
+	}
+
+	/// 平滑状态已有历史时按其合成相机（子步全部不可解析的兜底），无历史返回 nil
+	private func cameraFromState(_ state: FollowState) -> CameraOptions? {
+		guard let center = state.smoothedCenter else { return nil }
+		return followCamera(center: Projection.coordinate(for: center), bearing: state.bearing)
+	}
+
+	/// 单个子步：推进平滑状态并返回跟随镜头（interval 为 nil 表示首帧直接落位）
+	private func advanceFollowStep(
 		state: inout FollowState,
 		trackIndex: Int,
 		segmentIndex: Int,
 		distanceIntoSegment: Double,
-		head: CLLocationCoordinate2D
+		head: CLLocationCoordinate2D,
+		interval: Double?
 	) -> CameraOptions {
-		let interval: Double? = state.hasFrame ? frameInterval : nil
 		state.hasFrame = true
 
 		// 中心：投影米上指数趋近 + 拖尾上限（同回放 advanceFollowCenter）
@@ -793,16 +892,7 @@ final class TripVideoMapRenderer {
 		var camera: CameraOptions?
 		for frame in 0..<driveFrames {
 			let travelled = Double(frame + 1) / Double(driveFrames) * geometry.totalMeters
-			let location = geometry.location(atTravelled: travelled)
-			guard let position = geometry.geometries[location.segmentIndex]
-				.position(atDistance: location.distance) else { continue }
-			camera = advanceFollow(
-				state: &state,
-				trackIndex: trackIndex,
-				segmentIndex: location.segmentIndex,
-				distanceIntoSegment: location.distance,
-				head: position.coordinate
-			)
+			camera = advanceFollow(state: &state, trackIndex: trackIndex, travelled: travelled) ?? camera
 		}
 		return camera ?? startFollowCamera(trackIndex: trackIndex)
 	}

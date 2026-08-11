@@ -283,17 +283,11 @@ final class TripVideoRenderSession {
 			hasEnteredOverview = startFrame > plan.transitionFrames
 			for frame in 0..<startFrame {
 				guard case .drive(let travelledT) = plan.phase(at: frame) else { continue }
-				let travelled = travelledT * geometry.totalMeters
-				let location = geometry.location(atTravelled: travelled)
-				guard let position = geometry.geometries[location.segmentIndex]
-					.position(atDistance: location.distance) else { continue }
 				lastCamera = renderer.advanceFollow(
 					state: &followState,
 					trackIndex: index,
-					segmentIndex: location.segmentIndex,
-					distanceIntoSegment: location.distance,
-					head: position.coordinate
-				)
+					travelled: travelledT * geometry.totalMeters
+				) ?? lastCamera
 			}
 			// 恢复地图侧状态（按断点所处阶段推导）：
 			// tail → 行驶已结束（线全显、光标在终点）；
@@ -373,6 +367,11 @@ final class TripVideoRenderSession {
 			#endif
 		}
 
+		// 光标预下发：帧 N 的光标在 N-1 帧尾就发出，SDK 后台队列有整帧时间落库，
+		// 抓帧前的 waitCursorApplied 因而几乎不实际等待；首帧在此播种
+		if let seed = driveCursorCoordinate(plan: plan, geometry: geometry, frame: startFrame) {
+			renderer.updateCursor(seed)
+		}
 		for frame in startFrame..<plan.totalFrames {
 			try checkCancelled()
 			if isPaused || needsCheckpoint {
@@ -428,6 +427,7 @@ final class TripVideoRenderSession {
 					t: t
 				)
 			case .drive(let travelledT):
+				// 本帧光标已在上帧帧尾预下发（见 driveCursorCoordinate），这里只推 trim 与相机
 				let travelled = travelledT * geometry.totalMeters
 				let location = geometry.location(atTravelled: travelled)
 				if let position = geometry.geometries[location.segmentIndex]
@@ -437,15 +437,12 @@ final class TripVideoRenderSession {
 						segmentIndex: location.segmentIndex,
 						revealed: position.fraction
 					)
-					renderer.updateCursor(position.coordinate)
-					camera = renderer.advanceFollow(
-						state: &followState,
-						trackIndex: index,
-						segmentIndex: location.segmentIndex,
-						distanceIntoSegment: location.distance,
-						head: position.coordinate
-					)
 				}
+				camera = renderer.advanceFollow(
+					state: &followState,
+					trackIndex: index,
+					travelled: travelled
+				)
 				showsCaption = caption != nil
 			case .tail:
 				camera = lastCamera
@@ -490,6 +487,8 @@ final class TripVideoRenderSession {
 						timeout = renderer.staticFrameTimeout
 					}
 				}
+				// 光标就位握手：预下发的更新此刻通常已落库，几乎不等待
+				await renderer.waitCursorApplied()
 				#if DEBUG
 				let renderStart = CFAbsoluteTimeGetCurrent()
 				#endif
@@ -519,12 +518,35 @@ final class TripVideoRenderSession {
 			}
 			reportFrames(frame + 1)
 
+			// 预下发下一帧光标（配合 waitCursorApplied，见 TripVideoMapRenderer）
+			if let next = driveCursorCoordinate(plan: plan, geometry: geometry, frame: frame + 1) {
+				renderer.updateCursor(next)
+			}
+
 			// 周期分片边界（或 chunk 末帧）：收片落盘 + 推进帧级断点
 			let isPartBoundary = (frame + 1) % Self.framesPerPart == 0
 			if isPartBoundary || frame == plan.totalFrames - 1 {
 				try await finalizePart(appendedUpTo: frame + 1)
 			}
 		}
+	}
+
+	// MARK: - Cursor
+
+	/// 某帧的行驶光标坐标（非 drive 帧返回 nil）。
+	/// 光标更新提前一帧下发（帧尾发下一帧的位置），SDK 的 GeoJSON 异步落库
+	/// 得以与本帧编码/属性设置重叠，抓帧前的就位等待趋近于零
+	private func driveCursorCoordinate(
+		plan: TripVideoTimeline.ChunkPlan,
+		geometry: TripVideoMapRenderer.TrackGeometry,
+		frame: Int
+	) -> CLLocationCoordinate2D? {
+		guard frame < plan.totalFrames,
+			case .drive(let travelledT) = plan.phase(at: frame) else { return nil }
+		let travelled = travelledT * geometry.totalMeters
+		let location = geometry.location(atTravelled: travelled)
+		return geometry.geometries[location.segmentIndex]
+			.position(atDistance: location.distance)?.coordinate
 	}
 
 	// MARK: - Labels
