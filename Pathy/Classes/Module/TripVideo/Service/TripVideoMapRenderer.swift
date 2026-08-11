@@ -40,7 +40,7 @@ final class TripVideoMapRenderer {
 	static let playbackZoom: CGFloat = 16.5
 	static let playbackPitch: CGFloat = 75
 	private static let followCenterTimeConstant: Double = 0.35
-	private static let followBearingTimeConstant: Double = 4.0
+	private static let followBearingTimeConstant: Double = 12.0
 	private static let maximumFollowLagPoints: CGFloat = 40
 	/// 跟随平滑的子步长（米）＝回放页采样密度（150 m/s ÷ 60 fps）。
 	/// 24fps 下 12.5m 的整帧大步会让拖尾钳制的偏移方向逐帧跳变（光标肉眼可见地
