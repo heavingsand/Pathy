@@ -28,6 +28,13 @@ final class MapViewController: BUDViewController {
   private var bubbleState: MapStatusBubbleView.State?
   /// 切档后待执行的重新取景（等新档位轨迹渲染落地后触发）
   private var pendingRecenterForRangeSwitch = false
+  /// 是否存在未完成的视频任务（进度条的业务显示条件）
+  private var isProgressBarNeeded = false
+  /// 进度条当前是否已展示（去重显隐动画）
+  private var isProgressBarShown = false
+  /// Create video 底部约束：无进度条时贴安全区，有进度条时锚在条顶上方 12
+  private var createButtonDefaultBottom: Constraint?
+  private var createButtonAboveBarBottom: Constraint?
 
   private lazy var mapView = HeatmapMapView()
 
@@ -54,11 +61,27 @@ final class MapViewController: BUDViewController {
     $0.onTap = { [weak self] in self?.viewModel.retry() }
   }
 
-  /// 重新取景按钮（胶囊：准星图标 + Recenter）
+  /// 重新取景按钮（圆形纯图标，38×38 由 24pt 图标 + 7pt 内边距自然撑出）
   private lazy var recenterButton: UIButton = {
     var config = UIButton.Configuration.plain()
-    config.image = Self.resizedIcon(named: "home-map-focus", size: 15)
-    config.title = "Recenter"
+    config.image = Self.resizedIcon(named: "map-recenter", size: 24)
+    config.contentInsets = NSDirectionalEdgeInsets(top: 7, leading: 7, bottom: 7, trailing: 7)
+    let button = UIButton(configuration: config)
+    button.backgroundColor = .white
+    button.layer.cornerRadius = 19
+    button.layer.shadowColor = UIColor.black.cgColor
+    button.layer.shadowOpacity = 0.1
+    button.layer.shadowRadius = 2
+    button.layer.shadowOffset = CGSize(width: 0, height: 0)
+    button.addTarget(self, action: #selector(handleRecenter), for: .touchUpInside)
+    return button
+  }()
+
+  /// 足迹视频入口（胶囊：生成图标 + Create video），与 Recenter 右对齐堆叠
+  private lazy var createVideoButton: UIButton = {
+    var config = UIButton.Configuration.plain()
+    config.image = Self.resizedIcon(named: "map-generate", size: 15)
+    config.title = "Create video"
     config.imagePadding = 3
     config.contentInsets = NSDirectionalEdgeInsets(top: 9, leading: 9, bottom: 9, trailing: 9)
     config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attrs in
@@ -69,14 +92,25 @@ final class MapViewController: BUDViewController {
     }
     let button = UIButton(configuration: config)
     button.backgroundColor = .white
-    button.layer.cornerRadius = 10
+    button.layer.cornerRadius = 16.5
     button.layer.shadowColor = UIColor.black.cgColor
     button.layer.shadowOpacity = 0.1
     button.layer.shadowRadius = 2
     button.layer.shadowOffset = CGSize(width: 0, height: 0)
-    button.addTarget(self, action: #selector(handleRecenter), for: .touchUpInside)
+    button.addTarget(self, action: #selector(handleCreateVideo), for: .touchUpInside)
     return button
   }()
+
+  /// 底部视频生成进度条：有未完成任务时出现，点击进 History
+  private lazy var videoProgressBarView = MapVideoProgressBarView().then {
+    $0.isHidden = true
+    $0.onTap = { [weak self] in
+      guard let self else { return }
+      Task { [weak self] in
+        await self?.view.window?.bud.router?.open(route: .videoHistory)
+      }
+    }
+  }
 
   // MARK: - Life Cycle
 
@@ -93,6 +127,9 @@ final class MapViewController: BUDViewController {
     startLocationUpdates()
     updateCoverAndRecenter()
     applyInitialCameraIfNeeded()
+    // 冷启动恢复的待续渲任务/排队队头随 Map 出现拉起
+    VideoGenerationManager.shared.resumeGenerationIfNeeded()
+    updateVideoProgressBar(animated: false)
   }
 
   override func viewWillDisappear(_ animated: Bool) {
@@ -113,6 +150,8 @@ final class MapViewController: BUDViewController {
     // 灰底压在地图之上、气泡与按钮之下
     view.insertSubview(grayCoverView, aboveSubview: mapView)
     view.addSubview(recenterButton)
+    view.addSubview(createVideoButton)
+    view.addSubview(videoProgressBarView)
     // 分段控件压在灰底之上：即使灰底还盖着（无定位且当前档位无轨迹），也能切档把内容拉出来
     view.addSubview(rangeSegmentView)
     view.addSubview(statusBubbleView)
@@ -125,9 +164,23 @@ final class MapViewController: BUDViewController {
     grayCoverView.snp.makeConstraints { make in
       make.edges.equalToSuperview()
     }
-    recenterButton.snp.makeConstraints { make in
+    // 底部视频生成进度条：贴底距安全区 9，左右 16
+    videoProgressBarView.snp.makeConstraints { make in
+      make.left.right.equalTo(safeAreaLayoutGuide).inset(16)
+      make.bottom.equalTo(safeAreaLayoutGuide).offset(-9)
+    }
+    // 右下角悬浮按钮堆叠：Create video 贴底，Recenter 在其上方 10，两者右对齐；
+    // 进度条出现时 Create video 改锚到条顶上方 12，按钮堆整体顺延上移
+    createVideoButton.snp.makeConstraints { make in
       make.right.equalTo(safeAreaLayoutGuide).offset(-16)
-      make.bottom.equalTo(safeAreaLayoutGuide).offset(-11)
+      createButtonDefaultBottom = make.bottom.equalTo(safeAreaLayoutGuide).offset(-11).constraint
+      createButtonAboveBarBottom = make.bottom.equalTo(videoProgressBarView.snp.top)
+        .offset(-12).constraint
+    }
+    createButtonAboveBarBottom?.deactivate()
+    recenterButton.snp.makeConstraints { make in
+      make.right.equalTo(createVideoButton)
+      make.bottom.equalTo(createVideoButton.snp.top).offset(-10)
     }
 
     // 时间粒度切换：距安全区顶 12，水平居中，宽度由内容撑开
@@ -169,6 +222,20 @@ final class MapViewController: BUDViewController {
     updateCoverAndRecenter()
     bindLocation()
     bindViewModel()
+    // 视频任务进度与队列变化驱动底部进度条
+    NotificationCenter.default.addObserver(
+      self,
+      selector: #selector(handleVideoTaskChanged),
+      name: .videoGenerationStateDidChange,
+      object: nil
+    )
+    NotificationCenter.default.addObserver(
+      self,
+      selector: #selector(handleVideoTaskChanged),
+      name: .videoTaskQueueDidChange,
+      object: nil
+    )
+    updateVideoProgressBar(animated: false)
   }
 
   // MARK: - Bindings
@@ -254,6 +321,7 @@ final class MapViewController: BUDViewController {
     // 具备揭开条件但首屏镜头还没落定时，灰底与 Recenter 一并继续压着
     let coverUp = !hasContent || !hasRevealedCover
     setCoverHidden(!coverUp)
+    // 仅 Recenter 跟随灰底：Create video 与视频进度条即使置灰也保持可见/可用
     recenterButton.isHidden = coverUp
   }
 
@@ -413,6 +481,83 @@ final class MapViewController: BUDViewController {
       mapView.fitLatestTrip(animated: true, verticalPadding: trackCameraVerticalPadding())
     } else if let userCoordinate {
       mapView.center(on: userCoordinate, zoom: HeatmapMapView.streetZoom, animated: true)
+    }
+  }
+
+  /// 足迹视频入口：会员过付费墙后进选择行程页（生成中也可继续排队新任务，
+  /// 进度查看入口是底部进度条 → History）
+  @objc private func handleCreateVideo() {
+    Task { [weak self] in
+      guard let self else { return }
+      guard await Paywall.tryPass(from: self) else { return }
+      await view.window?.bud.router?.open(route: .selectTrips)
+    }
+  }
+
+  // MARK: - Video Progress Bar
+
+  @objc private func handleVideoTaskChanged() {
+    updateVideoProgressBar(animated: true)
+  }
+
+  /// 刷新进度条文案/进度并同步显隐：
+  /// 仅 1 个任务 → "Creating your video · 42%"；有排队 → "Creating video 1 of 3 · 42%"
+  private func updateVideoProgressBar(animated: Bool) {
+    let manager = VideoGenerationManager.shared
+    let total = manager.remainingTaskCount
+    isProgressBarNeeded = total > 0
+    if total > 0 {
+      let progress = manager.currentProgress
+      let percent = Int(progress * 100)
+      let title = total == 1
+        ? "Creating your video · \(percent)%"
+        : "Creating video 1 of \(total) · \(percent)%"
+      videoProgressBarView.configure(title: title, progress: progress)
+    }
+    updateProgressBarVisibility(animated: animated)
+  }
+
+  /// 进度条显隐（含 Create video 底部约束切换，按钮堆随条一起滑动）
+  private func updateProgressBarVisibility(animated: Bool) {
+    let visible = isProgressBarNeeded
+    guard visible != isProgressBarShown else { return }
+    isProgressBarShown = visible
+
+    if visible {
+      createButtonDefaultBottom?.deactivate()
+      createButtonAboveBarBottom?.activate()
+      videoProgressBarView.isHidden = false
+      guard animated else { return }
+      videoProgressBarView.alpha = 0
+      videoProgressBarView.transform = CGAffineTransform(translationX: 0, y: 12)
+      UIView.animate(
+        withDuration: 0.5, delay: 0,
+        usingSpringWithDamping: 0.7, initialSpringVelocity: 0.5
+      ) {
+        self.videoProgressBarView.alpha = 1
+        self.videoProgressBarView.transform = .identity
+        self.view.layoutIfNeeded()
+      }
+    } else {
+      createButtonAboveBarBottom?.deactivate()
+      createButtonDefaultBottom?.activate()
+      guard animated else {
+        videoProgressBarView.isHidden = true
+        return
+      }
+      UIView.animate(
+        withDuration: 0.25,
+        animations: {
+          self.videoProgressBarView.alpha = 0
+          self.videoProgressBarView.transform = CGAffineTransform(translationX: 0, y: 12)
+          self.view.layoutIfNeeded()
+        },
+        completion: { _ in
+          self.videoProgressBarView.isHidden = true
+          self.videoProgressBarView.alpha = 1
+          self.videoProgressBarView.transform = .identity
+        }
+      )
     }
   }
 
