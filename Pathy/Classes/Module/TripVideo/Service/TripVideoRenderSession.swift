@@ -1,0 +1,609 @@
+//
+//  TripVideoRenderSession.swift
+//  Pathy
+//
+//  Created by liujie on 2026/8/10.
+//
+
+import CoreLocation
+import Foundation
+@_spi(Experimental) import MapboxMaps
+import UIKit
+
+/// 一次足迹视频生成会话：按 chunk（每条行程一个）逐帧渲染，chunk 内再按分片
+/// （framesPerPart 帧一个 mp4）落盘；支持取消、前后台暂停恢复与**帧级断点续渲**——
+/// 时间轴完全由帧号决定，恢复时纯数学快进相机平滑状态到上个分片边界继续渲
+@MainActor
+final class TripVideoRenderSession {
+
+	/// 分片大小：300 帧 = 10 秒视频，即被杀后最多重渲 10 秒内容
+	private static let framesPerPart = 300
+
+	enum SessionError: Error {
+		case emptyTracks
+		case cameraUnavailable
+		case captureFailed
+		case cancelled
+	}
+
+	// MARK: - Callbacks
+
+	var onProgress: ((Double) -> Void)?
+	/// 成片已落盘 videos/ 目录，参数为文件名；记录登记与 current/ 清理由 manager 负责
+	var onCompleted: ((String) -> Void)?
+	var onFailed: ((Error) -> Void)?
+
+	// MARK: - Properties
+
+	private var snapshot: TripVideoTaskSnapshot
+	private let renderer: TripVideoMapRenderer
+	private let pixelSize: CGSize
+
+	private var runTask: Task<Void, Never>?
+	private var isCancelled = false
+	private var isPaused = false
+	/// 失活后置位：下帧先封片推进断点。前台直接杀进程（App 切换器划掉）
+	/// 收不到 didEnterBackground，失活是能拿到的最后一个可靠时机
+	private var needsCheckpoint = false
+	private var resumeContinuation: CheckedContinuation<Void, Never>?
+	private var observers: [NSObjectProtocol] = []
+
+	// MARK: - Lifecycle
+
+	init(snapshot: TripVideoTaskSnapshot) {
+		self.snapshot = snapshot
+		// 竖屏 9:16：画布 360×640 pt，720p ×2 / 1080p ×3
+		let scale: CGFloat = snapshot.quality == .p1080 ? 3 : 2
+		let sizePoints = CGSize(width: 360, height: 640)
+		pixelSize = CGSize(width: sizePoints.width * scale, height: sizePoints.height * scale)
+		renderer = TripVideoMapRenderer(
+			sizePoints: sizePoints,
+			outputScale: scale,
+			fps: TripVideoTimeline.fps
+		)
+		observeAppState()
+	}
+
+	deinit {
+		observers.forEach { NotificationCenter.default.removeObserver($0) }
+	}
+
+	// MARK: - Control
+
+	func start() {
+		guard runTask == nil else { return }
+		runTask = Task { [weak self] in
+			await self?.run()
+		}
+	}
+
+	func cancel() {
+		isCancelled = true
+		resumePausedLoop()
+		runTask?.cancel()
+	}
+
+	// MARK: - App State（Metal 后台会被系统终止，必须暂停帧循环）
+
+	private func observeAppState() {
+		let center = NotificationCenter.default
+		// 失活不暂停渲染（通知横幅/控制中心也会触发），只标记封片：
+		// 此刻编码器仍完全可用，封片必然先于随后的任何终止完成
+		observers.append(center.addObserver(
+			forName: UIApplication.willResignActiveNotification, object: nil, queue: .main
+		) { [weak self] _ in
+			MainActor.assumeIsolated { self?.needsCheckpoint = true }
+		})
+		observers.append(center.addObserver(
+			forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main
+		) { [weak self] _ in
+			MainActor.assumeIsolated { self?.isPaused = true }
+		})
+		observers.append(center.addObserver(
+			forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main
+		) { [weak self] _ in
+			MainActor.assumeIsolated {
+				self?.isPaused = false
+				self?.resumePausedLoop()
+			}
+		})
+	}
+
+	private func waitWhilePaused() async {
+		while isPaused, !isCancelled {
+			await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
+				resumeContinuation = cont
+			}
+		}
+	}
+
+	private func resumePausedLoop() {
+		resumeContinuation?.resume()
+		resumeContinuation = nil
+	}
+
+	// MARK: - Run
+
+	private func run() async {
+		do {
+			try await renderAllChunks()
+		} catch is CancellationError {
+			renderer.teardown()
+		} catch SessionError.cancelled {
+			renderer.teardown()
+		} catch {
+			Logger.error("[TripVideo] Render session failed: \(error)")
+			renderer.teardown()
+			onFailed?(error)
+		}
+	}
+
+	private func renderAllChunks() async throws {
+		// 1. 拉轨迹（详情有 FileCache 永久缓存）并清洗
+		let tracks = try await loadRenderTracks()
+		guard !tracks.isEmpty else { throw SessionError.emptyTracks }
+
+		let plans = tracks.enumerated().map { index, track in
+			TripVideoTimeline.chunkPlan(
+				trackIndex: index,
+				track: track,
+				isLast: index == tracks.count - 1
+			)
+		}
+		let totalFrames = plans.reduce(0) { $0 + $1.totalFrames }
+		// 时间轴护栏：fps/推进速度等参数变更会改变总帧数，旧断点的「帧号 ↔ 内容」映射
+		// 随之失效——重置进度并清掉全部旧分片，从头渲，防止错位拼接
+		if let persistedTotal = snapshot.totalFrames, persistedTotal != totalFrames {
+			Logger.info(
+				"[TripVideo] Timeline changed (\(persistedTotal) → \(totalFrames) frames), restarting from scratch"
+			)
+			snapshot.completedChunks = 0
+			snapshot.doneFrames = 0
+			snapshot.reportedFrames = 0
+			for url in VideoTaskStore.sortedPartURLs() {
+				try? FileManager.default.removeItem(at: url)
+			}
+		}
+		var framesDone = plans.prefix(snapshot.completedChunks).reduce(0) { $0 + $1.totalFrames }
+		if snapshot.totalFrames != totalFrames {
+			snapshot.totalFrames = totalFrames
+			VideoTaskStore.saveTask(snapshot)
+		}
+		// 帧级断点：doneFrames（绝对帧数，分片边界落盘）换算出首个未完成 chunk 的起始帧
+		let resumeFrame = min(
+			max(0, (snapshot.doneFrames ?? framesDone) - framesDone),
+			snapshot.completedChunks < plans.count ? plans[snapshot.completedChunks].totalFrames : 0
+		)
+
+		// 2. 地图就绪 + 装载图层，恢复已完成行程的累积显示
+		await renderer.prepare()
+		try checkCancelled()
+		renderer.loadTracks(tracks)
+		renderer.revealTracks(before: snapshot.completedChunks)
+		// 断点恢复：光标先落到上一条行程的终点，避免续渲 transition 期间闪现在首条起点
+		if snapshot.completedChunks > 0 {
+			renderer.moveCursorToEnd(of: snapshot.completedChunks - 1)
+		}
+
+		// 3. 逐 chunk 渲染（首个未完成 chunk 从分片边界续渲，其余从 0）
+		// 展示进度地钉：恢复后界面从上次已展示的进度起步（实际续渲从 doneFrames 起，
+		// 追上地钉前进度条持稳不回退）
+		let reportedFloor = min(snapshot.reportedFrames ?? 0, totalFrames)
+		var lastReportedPercent = -1
+		for index in snapshot.completedChunks..<tracks.count {
+			try checkCancelled()
+			let plan = plans[index]
+			let startFrame = index == snapshot.completedChunks ? resumeFrame : 0
+			// 清掉旧格式的整块残留（被杀时写了一半的 chunk-XXX.mp4，会污染拼接）
+			try? FileManager.default.removeItem(at: VideoTaskStore.legacyChunkURL(index: index))
+			framesDone += startFrame
+			try await renderChunk(
+				index: index,
+				track: tracks[index],
+				plan: plan,
+				plans: plans,
+				startFrame: startFrame,
+				chunkBaseFrames: framesDone - startFrame
+			) { framesIntoChunk in
+				let displayFrames = max(framesDone - startFrame + framesIntoChunk, reportedFloor)
+				let progress = Double(displayFrames) / Double(max(1, totalFrames))
+				let percent = Int(progress * 100)
+				// 取消后任务已清理，落盘会复活 task.json、上报会复活幽灵进度，都不能再做
+				if percent != lastReportedPercent, !self.isCancelled {
+					lastReportedPercent = percent
+					// 展示进度同步落盘：封片外的任何终止（前台强杀/崩溃/Xcode Stop）后，
+					// 恢复展示仍能和被杀前界面对齐
+					self.snapshot.reportedFrames = displayFrames
+					VideoTaskStore.saveTask(self.snapshot)
+					self.onProgress?(progress)
+				}
+			}
+			// 取消收敛防护：renderChunk 末次封片期间被取消时不得再写盘
+			try checkCancelled()
+			framesDone += plan.totalFrames - startFrame
+			snapshot.completedChunks = index + 1
+			snapshot.doneFrames = framesDone
+			VideoTaskStore.saveTask(snapshot)
+		}
+
+		// 4. 拼接成片（全部分片按文件名序）
+		renderer.teardown()
+		let fileName = "\(UUID().uuidString).mp4"
+		let outputURL = VideoTaskStore.videosDirectory.appendingPathComponent(fileName)
+		try FileManager.default.createDirectory(
+			at: VideoTaskStore.videosDirectory, withIntermediateDirectories: true
+		)
+		try await TripVideoComposer.compose(
+			chunkURLs: VideoTaskStore.sortedPartURLs(),
+			outputURL: outputURL,
+			expectedDuration: Double(totalFrames) / Double(TripVideoTimeline.fps)
+		)
+		onCompleted?(fileName)
+	}
+
+	// MARK: - Chunk Rendering
+
+	private func renderChunk(
+		index: Int,
+		track: TripRenderTrack,
+		plan: TripVideoTimeline.ChunkPlan,
+		plans: [TripVideoTimeline.ChunkPlan],
+		startFrame: Int,
+		chunkBaseFrames: Int,
+		reportFrames: @escaping (Int) -> Void
+	) async throws {
+		guard let riseTarget = renderer.startFollowCamera(trackIndex: index) else {
+			throw SessionError.cameraUnavailable
+		}
+		// overview 取景（含 561 次方位搜索）只有首段开场需要
+		var overviewCamera: CameraOptions?
+		if plan.hasIntro {
+			overviewCamera = renderer.overviewCamera(for: track.allCoordinates)
+			guard overviewCamera != nil else { throw SessionError.cameraUnavailable }
+		}
+
+		// 段间平移的起点 = 上一段行驶结束时的跟随镜头（确定性重算，断点恢复无缝）
+		var transitionFrom: CameraOptions?
+		if plan.hasTransition {
+			transitionFrom = renderer.finalFollowCamera(
+				trackIndex: index - 1,
+				driveFrames: plans[index - 1].driveFrames
+			)
+		}
+
+		let geometry = renderer.trackGeometries[index]
+		var followState = renderer.makeFollowState(trackIndex: index)
+		var lastCamera: CameraOptions?
+		var hasEnteredOverview = false
+		let caption = (track.caption?.isEmpty == false) ? track.caption : nil
+
+		// 帧级续渲：时间轴由帧号决定，纯数学快进相机平滑状态到 startFrame
+		// （只有 drive 帧影响 followState/lastCamera，逐帧 advanceFollow 与正常渲染同参）
+		if startFrame > 0 {
+			hasEnteredOverview = startFrame > plan.transitionFrames
+			for frame in 0..<startFrame {
+				guard case .drive(let travelledT) = plan.phase(at: frame) else { continue }
+				let travelled = travelledT * geometry.totalMeters
+				let location = geometry.location(atTravelled: travelled)
+				guard let position = geometry.geometries[location.segmentIndex]
+					.position(atDistance: location.distance) else { continue }
+				lastCamera = renderer.advanceFollow(
+					state: &followState,
+					trackIndex: index,
+					segmentIndex: location.segmentIndex,
+					distanceIntoSegment: location.distance,
+					head: position.coordinate
+				)
+			}
+			// 恢复地图侧状态（按断点所处阶段推导）：
+			// tail → 行驶已结束（线全显、光标在终点）；
+			// transition → 镜头还在飞向本段，光标应停在上一段终点；
+			// 其余 → 落到本段起点（drive 首帧会立即按精确进度覆盖）
+			switch plan.phase(at: startFrame) {
+			case .tail:
+				let lastSegment = max(0, geometry.geometries.count - 1)
+				renderer.applyDriveTrims(trackIndex: index, segmentIndex: lastSegment, revealed: 1)
+				renderer.moveCursorToEnd(of: index)
+			case .transition:
+				renderer.applyDriveTrims(trackIndex: index, segmentIndex: 0, revealed: 0)
+				if index > 0 {
+					renderer.moveCursorToEnd(of: index - 1)
+				}
+			case .overview, .rise, .drive:
+				renderer.applyDriveTrims(trackIndex: index, segmentIndex: 0, revealed: 0)
+				renderer.moveCursorToStart(of: index)
+			}
+		}
+
+		// 分片写入：周期边界（framesPerPart）+ 失活/退后台/抓帧失败时立即封片，
+		// 每次封片成功即把 doneFrames 推进到已写帧——断点精确到被杀前最后一帧。
+		// 深度 1 编码管线：本帧 append 与下一帧渲染重叠，编码耗时被渲染耗时遮蔽
+		var writer: VideoChunkWriter?
+		var partStartFrame = startFrame
+		var pendingAppend: Task<Void, Error>?
+		// 静态帧复用：样式计数/相机/caption 均未变时跳过渲染，直接复用上帧图像
+		var lastAppliedCamera: CameraOptions?
+		var lastImage: UIImage?
+		var lastCaptionText: String?
+		#if DEBUG
+		var statRenderSeconds: Double = 0
+		var statRenderedFrames = 0
+		var statReusedFrames = 0
+		#endif
+		defer {
+			if let writer {
+				Task { await writer.cancel() }
+			}
+		}
+		// 等上一帧编码完成（doneFrames 只统计编码已落盘的帧）
+		func drainPendingAppend() async throws {
+			guard let task = pendingAppend else { return }
+			pendingAppend = nil
+			try await task.value
+		}
+		// 收尾当前分片并推进帧级断点；编码/收尾失败 → 丢弃该片并中止 chunk
+		// （doneFrames 停在上个断点，分片总是从断点帧开始，重试时同名覆盖不留脏文件）
+		func finalizePart(appendedUpTo frame: Int) async throws {
+			try await drainPendingAppend()
+			guard let activeWriter = writer else { return }
+			writer = nil
+			do {
+				try await activeWriter.finish()
+			} catch {
+				try? FileManager.default.removeItem(
+					at: VideoTaskStore.partURL(chunkIndex: index, startFrame: partStartFrame)
+				)
+				throw error
+			}
+			// 取消收敛防护：manager 可能已清目录并拉起下一任务，
+			// 此刻再落盘会把已取消任务的 task.json 复活到新任务目录里
+			guard !isCancelled else { throw SessionError.cancelled }
+			snapshot.doneFrames = chunkBaseFrames + frame
+			VideoTaskStore.saveTask(snapshot)
+			#if DEBUG
+			let rendered = max(1, statRenderedFrames)
+			Logger.info(String(
+				format: "[TripVideo] part c%03d@%06d: %d frames, render avg %.0fms, reused %d",
+				index, partStartFrame, frame - partStartFrame,
+				statRenderSeconds / Double(rendered) * 1000, statReusedFrames
+			))
+			statRenderSeconds = 0
+			statRenderedFrames = 0
+			statReusedFrames = 0
+			#endif
+		}
+
+		for frame in startFrame..<plan.totalFrames {
+			try checkCancelled()
+			if isPaused || needsCheckpoint {
+				// 失活/退后台先封片：此刻杀 App，断点即停在界面所示进度，不丢已渲内容
+				needsCheckpoint = false
+				try await finalizePart(appendedUpTo: frame)
+			}
+			await waitWhilePaused()
+			try checkCancelled()
+
+			if writer == nil {
+				partStartFrame = frame
+				writer = try VideoChunkWriter(
+					outputURL: VideoTaskStore.partURL(chunkIndex: index, startFrame: frame),
+					size: pixelSize,
+					fps: TripVideoTimeline.fps
+				)
+			}
+
+			let phase = plan.phase(at: frame)
+			var camera: CameraOptions?
+			var currentLabelAlpha: CGFloat = 1
+			var showsCaption = false
+			var isStaticFrame = false
+
+			let mutationsBefore = renderer.styleMutationCounter
+
+			switch phase {
+			case .transition(let t):
+				// 段间衔接：从上一段结束镜头直接平移到本段起点跟随镜头（不走开场式取景），
+				// 本段起终点标签在平移前段淡入
+				currentLabelAlpha = TripVideoTimeline.labelAlpha(overviewT: t)
+				camera = TripVideoTimeline.interpolateCamera(
+					from: transitionFrom ?? riseTarget,
+					to: riseTarget,
+					t: t
+				)
+			case .overview(let t):
+				if !hasEnteredOverview {
+					hasEnteredOverview = true
+					// 光标与揭示进度落到本段起点
+					renderer.applyDriveTrims(trackIndex: index, segmentIndex: 0, revealed: 0)
+					renderer.moveCursorToStart(of: index)
+				} else {
+					isStaticFrame = true
+				}
+				currentLabelAlpha = TripVideoTimeline.labelAlpha(overviewT: t)
+				camera = overviewCamera ?? riseTarget
+			case .rise(let t):
+				camera = TripVideoTimeline.interpolateCamera(
+					from: overviewCamera ?? riseTarget,
+					to: riseTarget,
+					t: t
+				)
+			case .drive(let travelledT):
+				let travelled = travelledT * geometry.totalMeters
+				let location = geometry.location(atTravelled: travelled)
+				if let position = geometry.geometries[location.segmentIndex]
+					.position(atDistance: location.distance) {
+					renderer.applyDriveTrims(
+						trackIndex: index,
+						segmentIndex: location.segmentIndex,
+						revealed: position.fraction
+					)
+					renderer.updateCursor(position.coordinate)
+					camera = renderer.advanceFollow(
+						state: &followState,
+						trackIndex: index,
+						segmentIndex: location.segmentIndex,
+						distanceIntoSegment: location.distance,
+						head: position.coordinate
+					)
+				}
+				showsCaption = caption != nil
+			case .tail:
+				camera = lastCamera
+				showsCaption = caption != nil
+				isStaticFrame = true
+			}
+
+			// 相机与上帧相同则不重复下发（同时是静态复用判定的一环）
+			var cameraChanged = false
+			if let camera {
+				if lastAppliedCamera != camera {
+					renderer.applyCamera(camera)
+					lastAppliedCamera = camera
+					cameraChanged = true
+				}
+				lastCamera = camera
+			}
+
+			// snapshotter 后端：标签由引擎图层渲染，这里只刷透明度
+			renderer.applyLabelAlphas(currentIndex: index, currentAlpha: currentLabelAlpha)
+
+			let captionText = showsCaption ? caption : nil
+			let styleMutated = renderer.styleMutationCounter != mutationsBefore
+
+			let image: UIImage
+			if !styleMutated, !cameraChanged, captionText == lastCaptionText,
+				let reusable = lastImage {
+				// 画面与上帧完全一致（overview 淡入完成后的停留、tail 停格）：零渲染复用
+				image = reusable
+				#if DEBUG
+				statReusedFrames += 1
+				#endif
+			} else {
+				// labelSpecs / 抓帧超时仅 hiddenMapView 后端需要，snapshotter 路径不再构造
+				var labels: [TripVideoMapRenderer.LabelSpec] = []
+				var timeout: TimeInterval?
+				if TripVideoMapRenderer.backend == .hiddenMapView {
+					labels = labelSpecs(currentIndex: index, currentAlpha: currentLabelAlpha)
+					if frame == startFrame {
+						timeout = TripVideoMapRenderer.chunkWarmupTimeout
+					} else if isStaticFrame {
+						timeout = renderer.staticFrameTimeout
+					}
+				}
+				#if DEBUG
+				let renderStart = CFAbsoluteTimeGetCurrent()
+				#endif
+				guard let captured = await renderer.captureFrame(
+					labels: labels,
+					caption: captionText.map { TripVideoMapRenderer.CaptionSpec(text: $0) },
+					renderTimeout: timeout
+				) else {
+					// 抓帧失败（多为退后台 Metal 被停）：先保住已渲帧再抛错
+					try? await finalizePart(appendedUpTo: frame)
+					throw SessionError.captureFailed
+				}
+				#if DEBUG
+				statRenderSeconds += CFAbsoluteTimeGetCurrent() - renderStart
+				statRenderedFrames += 1
+				#endif
+				image = captured
+				lastImage = captured
+			}
+			lastCaptionText = captionText
+
+			guard let activeWriter = writer else { throw SessionError.captureFailed }
+			// 管线：先等上一帧编码完，再把本帧交给 writer actor，立即渲下一帧
+			try await drainPendingAppend()
+			pendingAppend = Task {
+				try await activeWriter.append(image: image)
+			}
+			reportFrames(frame + 1)
+
+			// 周期分片边界（或 chunk 末帧）：收片落盘 + 推进帧级断点
+			let isPartBoundary = (frame + 1) % Self.framesPerPart == 0
+			if isPartBoundary || frame == plan.totalFrames - 1 {
+				try await finalizePart(appendedUpTo: frame + 1)
+			}
+		}
+	}
+
+	// MARK: - Labels
+
+	/// 全部行程的渲染输入（labelSpecs 需要跨行程的地名，会话持有）
+	private var renderTracks: [TripRenderTrack] = []
+
+	/// 累积标签：已完成行程恒显，当前行程按淡入透明度
+	private func labelSpecs(
+		currentIndex: Int,
+		currentAlpha: CGFloat
+	) -> [TripVideoMapRenderer.LabelSpec] {
+		var specs: [TripVideoMapRenderer.LabelSpec] = []
+		for (index, track) in renderTracks.enumerated() {
+			let alpha: CGFloat
+			if index < currentIndex {
+				alpha = 1
+			} else if index == currentIndex {
+				alpha = currentAlpha
+			} else {
+				continue
+			}
+			if let start = track.startCoordinate {
+				specs.append(.init(text: track.startPlace, coordinate: start, alpha: alpha))
+			}
+			if let end = track.endCoordinate {
+				specs.append(.init(text: track.endPlace, coordinate: end, alpha: alpha))
+			}
+		}
+		return specs
+	}
+
+	// MARK: - Data
+
+	/// 并发拉取全部行程轨迹并清洗（结果按下标保序，解码/清洗随各任务下放）；
+	/// 地名空串按 Unknown 兜底（与列表口径一致）；轨迹为空的行程丢弃
+	private func loadRenderTracks() async throws -> [TripRenderTrack] {
+		let trips = snapshot.trips
+		let captions = snapshot.captions
+		let ordered: [TripRenderTrack?] = try await withThrowingTaskGroup(
+			of: (Int, TripRenderTrack?).self
+		) { group in
+			for (index, trip) in trips.enumerated() {
+				group.addTask {
+					let detail = try await ActivityService.fetchActivity(activityId: trip.id)
+					let segments = ActivityService.sanitizedTrackSegments(
+						ActivityService.decodeTrackDataJSON(detail.trackDataJSON).map { $0.map(\.coordinate) }
+					)
+					guard !segments.isEmpty else { return (index, nil) }
+					return (index, TripRenderTrack(
+						activityId: trip.id,
+						caption: captions[trip.id],
+						startPlace: Self.placeText(trip.startPlace),
+						endPlace: Self.placeText(trip.endPlace),
+						segments: segments
+					))
+				}
+			}
+			var buffer = [TripRenderTrack?](repeating: nil, count: trips.count)
+			for try await (index, track) in group {
+				buffer[index] = track
+			}
+			return buffer
+		}
+		let tracks = ordered.compactMap { $0 }
+		renderTracks = tracks
+		return tracks
+	}
+
+	private nonisolated static func placeText(_ place: String?) -> String {
+		guard let place, !place.isEmpty else { return "Unknown" }
+		return place
+	}
+
+	// MARK: - Helpers
+
+	private func checkCancelled() throws {
+		if isCancelled || Task.isCancelled {
+			throw SessionError.cancelled
+		}
+	}
+}

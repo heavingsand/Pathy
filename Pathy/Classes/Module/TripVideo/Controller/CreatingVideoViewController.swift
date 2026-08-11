@@ -1,0 +1,208 @@
+//
+//  CreatingVideoViewController.swift
+//  Pathy
+//
+//  Created by liujie on 2026/8/10.
+//
+
+import UIKit
+import SnapKit
+
+/// 足迹视频·生成中页：提示可浏览其他 Tab，支持取消生成（二次确认）
+final class CreatingVideoViewController: BUDViewController {
+
+	// MARK: - Source
+
+	/// 入口来源，决定返回/取消后的去向
+	enum Source {
+		/// 新建流程（Edit content 提交后进入）→ 回 Map tab 首页
+		case creation
+		/// 从生成历史进入（预留）→ 回 History
+		case history
+	}
+
+	// MARK: - Properties
+
+	private let source: Source
+
+	private static let accentColor = UIColor(hexString: "#778AFD")
+
+	// MARK: - Subviews
+
+	private lazy var contentView = UIView()
+
+	private lazy var iconView = UIImageView(
+		image: UIImage(named: "map-video-generating")
+	).then {
+		$0.contentMode = .scaleAspectFit
+	}
+
+	private lazy var titleLabel = UILabel().then {
+		$0.text = "Your video is being created"
+		$0.font = .bud.dmSansSemiBold(size: 17)
+		$0.textColor = Self.accentColor
+		$0.textAlignment = .center
+	}
+
+	private lazy var descriptionLabel = UILabel().then {
+		$0.text = "You can browse other tabs. Just keep the app open until it's ready."
+		$0.font = .bud.dmSansRegular(size: 13)
+		$0.textColor = UIColor(hexString: "#AFAFAF")
+		$0.textAlignment = .center
+		$0.numberOfLines = 0
+	}
+
+	/// 描边次按钮（自带描边能力的 ButtonStyle.stroke 首次使用）
+	private lazy var cancelButton = UIButton.bud.create(
+		using: .plain().normal({ style in
+			style.title = "Cancel video"
+			style.font = .bud.medium(size: 14)
+			style.textColor = Self.accentColor
+			style.backgroundColor = .clear
+			style.cornerStyle = .fixed
+			style.cornerRadius = 5
+			style.stroke = StrokeStyle(width: 1, color: Self.accentColor)
+			style.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 13, bottom: 8, trailing: 13)
+		})
+	).then {
+		$0.bud.addAction { [weak self] _ in self?.handleCancelTapped() }
+	}
+
+	// MARK: - Lifecycle
+
+	init(source: Source = .creation) {
+		self.source = source
+		super.init(nibName: nil, bundle: nil)
+	}
+
+	required init?(coder: NSCoder) {
+		fatalError("init(coder:) has not been implemented")
+	}
+
+	override func viewDidLoad() {
+		super.viewDidLoad()
+		commonInit()
+	}
+
+	// MARK: - Setup
+
+	private func commonInit() {
+		addSubviews()
+		layoutSubviews()
+		configure()
+	}
+
+	private func addSubviews() {
+		view.addSubview(contentView)
+		contentView.addSubview(iconView)
+		contentView.addSubview(titleLabel)
+		contentView.addSubview(descriptionLabel)
+		contentView.addSubview(cancelButton)
+	}
+
+	private func layoutSubviews() {
+		// 整块内容（图标到按钮）在安全区内垂直居中
+		contentView.snp.makeConstraints { make in
+			make.centerY.equalTo(safeAreaLayoutGuide)
+			make.left.right.equalToSuperview().inset(30)
+		}
+		iconView.snp.makeConstraints { make in
+			make.top.equalToSuperview()
+			make.centerX.equalToSuperview()
+			make.width.height.equalTo(50)
+		}
+		titleLabel.snp.makeConstraints { make in
+			make.top.equalTo(iconView.snp.bottom).offset(22)
+			make.left.right.equalToSuperview()
+		}
+		descriptionLabel.snp.makeConstraints { make in
+			make.top.equalTo(titleLabel.snp.bottom).offset(15)
+			make.centerX.equalToSuperview()
+			make.width.lessThanOrEqualTo(295)
+		}
+		cancelButton.snp.makeConstraints { make in
+			make.top.equalTo(descriptionLabel.snp.bottom).offset(40)
+			make.centerX.equalToSuperview()
+			make.bottom.equalToSuperview()
+		}
+	}
+
+	private func configure() {
+		view.backgroundColor = .white
+		navBar.setTitle("Creating your video")
+		// 冷启动恢复的待续渲任务随本页出现实际开渲
+		VideoGenerationManager.shared.resumeGenerationIfNeeded()
+		NotificationCenter.default.addObserver(
+			self,
+			selector: #selector(handleGenerationStateChanged),
+			name: .videoGenerationStateDidChange,
+			object: nil
+		)
+		NotificationCenter.default.addObserver(
+			self,
+			selector: #selector(handleTaskDidComplete(_:)),
+			name: .videoGenerationTaskDidComplete,
+			object: nil
+		)
+	}
+
+	// MARK: - Generation State
+
+	/// 失败 → 提示后停留（可取消或返回）
+	@objc private func handleGenerationStateChanged() {
+		switch VideoGenerationManager.shared.state {
+		case .failed:
+			HUD.showError("Failed to create video")
+		case .idle, .generating:
+			break
+		}
+	}
+
+	/// 成片且本页可见 → 自动进播放器（并把本页移出导航栈）
+	@objc private func handleTaskDidComplete(_ notification: Notification) {
+		guard viewIfLoaded?.window != nil,
+			navigationController?.topViewController === self else { return }
+		guard let record = notification.userInfo?["record"] as? TripVideoRecord else { return }
+		Task { [weak self] in
+			guard let self else { return }
+			await view.window?.bud.router?.open(route: .videoPlayer, ctx: record)
+			navigationController?.viewControllers.removeAll { $0 === self }
+		}
+	}
+
+	// MARK: - Actions
+
+	/// 返回箭头：生成任务继续，直接回入口来源页
+	override func handleBack() {
+		exitToSource()
+	}
+
+	private func handleCancelTapped() {
+		let popupView = CancelVideoPopupView()
+		let popupController = presentation.presentPopup(popupView)
+		popupView.onKeep = { [weak popupController] in
+			popupController?.dismiss(animated: true)
+		}
+		// 先等弹窗关闭动画完成再终止渲染并回退
+		popupView.onConfirm = { [weak self, weak popupController] in
+			popupController?.dismiss(animated: true) {
+				if let taskId = VideoGenerationManager.shared.currentTaskId {
+					VideoGenerationManager.shared.cancel(taskId: taskId)
+				}
+				self?.exitToSource()
+			}
+		}
+	}
+
+	// MARK: - Private
+
+	/// 按入口来源回退：新建流程回 Map tab 首页（栈根即 MapViewController）；历史入口回上一页
+	private func exitToSource() {
+		switch source {
+		case .creation:
+			navigationController?.popToRootViewController(animated: true)
+		case .history:
+			super.handleBack()
+		}
+	}
+}
