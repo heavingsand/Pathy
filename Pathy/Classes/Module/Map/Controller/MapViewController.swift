@@ -35,6 +35,9 @@ final class MapViewController: BUDViewController {
   /// Create video 底部约束：无进度条时贴安全区，有进度条时锚在条顶上方 12
   private var createButtonDefaultBottom: Constraint?
   private var createButtonAboveBarBottom: Constraint?
+  /// Recenter 底部约束：My video 出现时锚它，否则直接锚 Create video
+  private var recenterAboveMyVideoBottom: Constraint?
+  private var recenterAboveCreateBottom: Constraint?
 
   private lazy var mapView = HeatmapMapView()
 
@@ -74,6 +77,32 @@ final class MapViewController: BUDViewController {
     button.layer.shadowRadius = 2
     button.layer.shadowOffset = CGSize(width: 0, height: 0)
     button.addTarget(self, action: #selector(handleRecenter), for: .touchUpInside)
+    return button
+  }()
+
+  /// 生成历史入口（胶囊：视频图标 + My video），仅在已有视频任务时出现。
+  /// 默认隐藏，由 `updateMyVideoButton()` 同步真实状态，避免首帧闪现
+  private lazy var myVideoButton: UIButton = {
+    var config = UIButton.Configuration.plain()
+    config.image = Self.resizedIcon(named: "map-video", size: 15)
+    config.title = "My video"
+    config.imagePadding = 2
+    config.contentInsets = NSDirectionalEdgeInsets(top: 9, leading: 9, bottom: 9, trailing: 9)
+    config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attrs in
+      var updated = attrs
+      updated.font = .bud.medium(size: 12)
+      updated.foregroundColor = UIColor(hexString: "#212121")
+      return updated
+    }
+    let button = UIButton(configuration: config)
+    button.isHidden = true
+    button.backgroundColor = .white
+    button.layer.cornerRadius = 16.5
+    button.layer.shadowColor = UIColor.black.cgColor
+    button.layer.shadowOpacity = 0.1
+    button.layer.shadowRadius = 2
+    button.layer.shadowOffset = CGSize(width: 0, height: 0)
+    button.addTarget(self, action: #selector(handleMyVideo), for: .touchUpInside)
     return button
   }()
 
@@ -129,6 +158,8 @@ final class MapViewController: BUDViewController {
     applyInitialCameraIfNeeded()
     // 冷启动恢复的待续渲任务/排队队头随 Map 出现拉起
     VideoGenerationManager.shared.resumeGenerationIfNeeded()
+    // 先同步 My video 显隐，让约束变化被进度条那一次布局动画一起带上
+    updateMyVideoButton()
     updateVideoProgressBar(animated: false)
   }
 
@@ -150,6 +181,7 @@ final class MapViewController: BUDViewController {
     // 灰底压在地图之上、气泡与按钮之下
     view.insertSubview(grayCoverView, aboveSubview: mapView)
     view.addSubview(recenterButton)
+    view.addSubview(myVideoButton)
     view.addSubview(createVideoButton)
     view.addSubview(videoProgressBarView)
     // 分段控件压在灰底之上：即使灰底还盖着（无定位且当前档位无轨迹），也能切档把内容拉出来
@@ -169,19 +201,28 @@ final class MapViewController: BUDViewController {
       make.left.right.equalTo(safeAreaLayoutGuide).inset(16)
       make.bottom.equalTo(safeAreaLayoutGuide).offset(-9)
     }
-    // 右下角悬浮按钮堆叠：Create video 贴底，Recenter 在其上方 10，两者右对齐；
-    // 进度条出现时 Create video 改锚到条顶上方 12，按钮堆整体顺延上移
+    // 右下角悬浮按钮堆叠（自上而下 Recenter → My video → Create video，间距各 10，右对齐）：
+    // Create video 贴底；进度条出现时改锚到条顶上方 12，按钮堆整体顺延上移。
+    // My video 可隐藏，隐藏时 Recenter 直接锚回 Create video（隐藏视图仍占位，只能切约束）
     createVideoButton.snp.makeConstraints { make in
       make.right.equalTo(safeAreaLayoutGuide).offset(-16)
-      createButtonDefaultBottom = make.bottom.equalTo(safeAreaLayoutGuide).offset(-11).constraint
+      createButtonDefaultBottom = make.bottom.equalTo(safeAreaLayoutGuide).offset(-30).constraint
       createButtonAboveBarBottom = make.bottom.equalTo(videoProgressBarView.snp.top)
         .offset(-12).constraint
     }
     createButtonAboveBarBottom?.deactivate()
-    recenterButton.snp.makeConstraints { make in
+    myVideoButton.snp.makeConstraints { make in
       make.right.equalTo(createVideoButton)
       make.bottom.equalTo(createVideoButton.snp.top).offset(-10)
     }
+    recenterButton.snp.makeConstraints { make in
+      make.right.equalTo(createVideoButton)
+      recenterAboveMyVideoBottom = make.bottom.equalTo(myVideoButton.snp.top)
+        .offset(-10).constraint
+      recenterAboveCreateBottom = make.bottom.equalTo(createVideoButton.snp.top)
+        .offset(-10).constraint
+    }
+    recenterAboveMyVideoBottom?.deactivate()
 
     // 时间粒度切换：距安全区顶 12，水平居中，宽度由内容撑开
     rangeSegmentView.snp.makeConstraints { make in
@@ -235,6 +276,7 @@ final class MapViewController: BUDViewController {
       name: .videoTaskQueueDidChange,
       object: nil
     )
+    updateMyVideoButton()
     updateVideoProgressBar(animated: false)
   }
 
@@ -484,6 +526,13 @@ final class MapViewController: BUDViewController {
     }
   }
 
+  /// 生成历史入口：回看自己已有的视频，不过付费墙
+  @objc private func handleMyVideo() {
+    Task { [weak self] in
+      await self?.view.window?.bud.router?.open(route: .videoHistory)
+    }
+  }
+
   /// 足迹视频入口：会员过付费墙后进选择行程页（生成中也可继续排队新任务，
   /// 进度查看入口是底部进度条 → History）
   @objc private func handleCreateVideo() {
@@ -497,7 +546,22 @@ final class MapViewController: BUDViewController {
   // MARK: - Video Progress Bar
 
   @objc private func handleVideoTaskChanged() {
+    updateMyVideoButton()
     updateVideoProgressBar(animated: true)
+  }
+
+  /// My video 显隐：口径与 History 页空态一致——排队中/渲染中/已完成任一存在即显示
+  private func updateMyVideoButton() {
+    let hasVideos = !VideoTaskDatabase.shared.allTasksForHistory().isEmpty
+    guard myVideoButton.isHidden == hasVideos else { return }
+    myVideoButton.isHidden = !hasVideos
+    if hasVideos {
+      recenterAboveCreateBottom?.deactivate()
+      recenterAboveMyVideoBottom?.activate()
+    } else {
+      recenterAboveMyVideoBottom?.deactivate()
+      recenterAboveCreateBottom?.activate()
+    }
   }
 
   /// 刷新进度条文案/进度并同步显隐：
