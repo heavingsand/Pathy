@@ -522,8 +522,8 @@ final class TripVideoMapRenderer {
 	/// 100ms 看门狗兜底：事件缺失时退化为旧行为（单帧错位），不能挂死帧循环
 	func waitCursorApplied() async {
 		guard appliedCursorDataId < issuedCursorDataId else { return }
-		let watchdog = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: false) { [weak self] _ in
-			Task { @MainActor in
+		let watchdog = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: false) { _ in
+			Task { @MainActor [weak self] in
 				BUDLog("TripVideo cursor sync wait timed out")
 				self?.resumeCursorSync()
 			}
