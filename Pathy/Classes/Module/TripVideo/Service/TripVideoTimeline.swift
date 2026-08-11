@@ -64,14 +64,18 @@ enum TripVideoTimeline {
 
 	/// 24fps：地图动画观感接近 30fps，总帧数（≈生成时长）直接省 20%
 	static let fps = 24
-	/// 沿轨迹的固定推进速度（m/s）：回放页基准（TrackPlaybackEngine 150 m/s）× 2 倍速
+	/// 沿轨迹的固定推进速度（m/s）：回放页基准（TrackPlaybackEngine 150 m/s）× 3 倍速
 	static let playbackSpeed: Double = 150 * 3
 	/// overview 停留 1.0s（同回放 holdDuration，标签在其中淡入）
 	static let overviewFrames = fps
 	/// overview 推到起点跟随镜头 1.0s（同回放 introDuration）
 	static let riseFrames = fps
-	/// 段间镜头平移 1.2s（同回放 endFocusDuration）
-	static let transitionFrames = Int(1.2 * Double(fps))
+	/// 段间镜头平移时长按两段端点距离伸缩（近距下限 1.5s）
+	static let transitionMinFrames = Int(1.5 * Double(fps))
+	/// 远距上限 4.0s
+	static let transitionMaxFrames = Int(4.0 * Double(fps))
+	/// 取到上限时长的端点距离（米）
+	static let transitionFarMeters: Double = 50_000
 	/// 标签淡入 0.4s
 	static let labelFadeFrames = Int(0.4 * Double(fps))
 	/// 末段行驶结束后的收尾停格（0.5s）
@@ -101,14 +105,16 @@ enum TripVideoTimeline {
 	/// 首段 = 开场（overview + rise）+ 行驶；后续段 = 段间平移（直达起点跟随镜头）+ 行驶
 	struct ChunkPlan {
 		let trackIndex: Int
-		let hasTransition: Bool
+		/// 段间平移帧数（首段为 0）：按与上一段端点的距离伸缩，见 transitionFrames(gapMeters:)
+		let transitionFrames: Int
 		/// 开场动画（overview 停留 + rise 推进），仅首段
 		let hasIntro: Bool
 		/// 行驶结束后的定格帧数：非末段为段间停顿 1s，末段为收尾 0.5s
 		let tailFrames: Int
 		let driveFrames: Int
 
-		var transitionFrames: Int { hasTransition ? TripVideoTimeline.transitionFrames : 0 }
+		/// 非首段才有段间平移
+		var hasTransition: Bool { transitionFrames > 0 }
 		var introOverviewFrames: Int { hasIntro ? TripVideoTimeline.overviewFrames : 0 }
 		var introRiseFrames: Int { hasIntro ? TripVideoTimeline.riseFrames : 0 }
 
@@ -120,10 +126,10 @@ enum TripVideoTimeline {
 		func phase(at frame: Int) -> FramePhase {
 			var cursor = frame
 			if hasTransition {
-				if cursor < TripVideoTimeline.transitionFrames {
-					return .transition(t: Self.unitProgress(cursor, of: TripVideoTimeline.transitionFrames))
+				if cursor < transitionFrames {
+					return .transition(t: Self.unitProgress(cursor, of: transitionFrames))
 				}
-				cursor -= TripVideoTimeline.transitionFrames
+				cursor -= transitionFrames
 			}
 			if cursor < introOverviewFrames {
 				return .overview(t: Self.unitProgress(cursor, of: introOverviewFrames))
@@ -148,15 +154,39 @@ enum TripVideoTimeline {
 		}
 	}
 
-	/// 行驶帧数：总米数 / 150 m/s × fps，至少 1 帧
+	/// 行驶帧数：总米数 / playbackSpeed × fps，至少 1 帧
 	static func driveFrames(totalMeters: Double) -> Int {
 		max(1, Int(ceil(totalMeters / playbackSpeed * Double(fps))))
 	}
 
-	static func chunkPlan(trackIndex: Int, track: TripRenderTrack, isLast: Bool) -> ChunkPlan {
+	/// 两段衔接的端点直线距离（米）；端点缺失按 0 计（退回最短平移时长）
+	private static func gapMeters(from previous: TripRenderTrack, to next: TripRenderTrack) -> Double {
+		guard let from = previous.endCoordinate, let to = next.startCoordinate else { return 0 }
+		return CLLocation(latitude: from.latitude, longitude: from.longitude)
+			.distance(from: CLLocation(latitude: to.latitude, longitude: to.longitude))
+	}
+
+	/// 段间平移帧数：距离越远飞得越久，按 sqrt(距离) 在 min...max 之间取值。
+	/// 用 sqrt 而非线性——平移途中相机会按 log2 拉远（interpolateCamera 的 dip），
+	/// 屏幕位移随地理距离次线性增长，时长跟着次线性才匀速观感一致
+	static func transitionFrames(gapMeters meters: Double) -> Int {
+		let normalized = min(1, max(0, meters) / transitionFarMeters)
+		let span = Double(transitionMaxFrames - transitionMinFrames)
+		return transitionMinFrames + Int((span * normalized.squareRoot()).rounded())
+	}
+
+	/// - Parameter previousTrack: 上一段（首段传 nil），按两段端点距离决定平移时长
+	static func chunkPlan(
+		trackIndex: Int,
+		track: TripRenderTrack,
+		previousTrack: TripRenderTrack?,
+		isLast: Bool
+	) -> ChunkPlan {
 		ChunkPlan(
 			trackIndex: trackIndex,
-			hasTransition: trackIndex > 0,
+			transitionFrames: previousTrack.map {
+				transitionFrames(gapMeters: gapMeters(from: $0, to: track))
+			} ?? 0,
 			hasIntro: trackIndex == 0,
 			tailFrames: isLast ? tailFrames : interTripRestFrames,
 			driveFrames: driveFrames(totalMeters: track.totalMeters)

@@ -147,6 +147,7 @@ final class TripVideoRenderSession {
 			TripVideoTimeline.chunkPlan(
 				trackIndex: index,
 				track: track,
+				previousTrack: index > 0 ? tracks[index - 1] : nil,
 				isLast: index == tracks.count - 1
 			)
 		}

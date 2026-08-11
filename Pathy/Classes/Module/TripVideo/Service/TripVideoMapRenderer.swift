@@ -904,6 +904,8 @@ final class TripVideoMapRenderer {
 		var state = makeFollowState(trackIndex: trackIndex)
 		var camera: CameraOptions?
 		for frame in 0..<driveFrames {
+			// 线性推进，与 ChunkPlan.phase 的 unitProgress 同口径——
+			// drive 速度曲线若改（如加起步缓动），这里必须同步，否则段间衔接镜头会错开
 			let travelled = Double(frame + 1) / Double(driveFrames) * geometry.totalMeters
 			camera = advanceFollow(state: &state, trackIndex: trackIndex, travelled: travelled) ?? camera
 		}
