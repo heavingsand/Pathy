@@ -80,8 +80,8 @@ enum TripVideoTimeline {
 	static let labelFadeFrames = Int(0.4 * Double(fps))
 	/// 末段行驶结束后的收尾停格（0.5s）
 	static let tailFrames = fps / 2
-	/// 段间停顿：非末段抵达终点后定格 1s，再平移去下一段起点
-	static let interTripRestFrames = fps
+	/// 段间停顿：非末段抵达终点后定格 0.5s，再平移去下一段起点
+	static let interTripRestFrames = fps / 2
 
 	// MARK: - Phase
 
@@ -109,7 +109,7 @@ enum TripVideoTimeline {
 		let transitionFrames: Int
 		/// 开场动画（overview 停留 + rise 推进），仅首段
 		let hasIntro: Bool
-		/// 行驶结束后的定格帧数：非末段为段间停顿 1s，末段为收尾 0.5s
+		/// 行驶结束后的定格帧数：非末段为段间停顿、末段为收尾，均 0.5s
 		let tailFrames: Int
 		let driveFrames: Int
 
