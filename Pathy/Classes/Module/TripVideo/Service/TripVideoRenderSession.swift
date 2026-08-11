@@ -569,9 +569,10 @@ final class TripVideoRenderSession {
 		) { group in
 			for (index, trip) in trips.enumerated() {
 				group.addTask {
-					let detail = try await ActivityService.fetchActivity(activityId: trip.id)
+					// 轨迹专用接口（轻量，不含详情字段），命中 FileCache 则不发网络请求
+					let track = try await ActivityService.fetchActivityTrack(activityId: trip.id)
 					let segments = ActivityService.sanitizedTrackSegments(
-						ActivityService.decodeTrackDataJSON(detail.trackDataJSON).map { $0.map(\.coordinate) }
+						ActivityService.decodeTrackDataJSON(track.trackDataJSON).map { $0.map(\.coordinate) }
 					)
 					guard !segments.isEmpty else { return (index, nil) }
 					return (index, TripRenderTrack(

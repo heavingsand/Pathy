@@ -147,6 +147,19 @@ enum ActivityService {
 		return detail
 	}
 
+	/// 按 activityId 拉取单条活动轨迹（trackDataJSON 原样透传，未上传时为空串）；
+	/// 缓存优先：命中直接返回（轨迹内容不可变，无需回源）；未命中才请求网络并写入缓存
+	static func fetchActivityTrack(activityId: String) async throws -> ActivityTrackRes {
+		let cacheKey = FileCacheKey.activityTrack(activityId: activityId)
+		if let cached: ActivityTrackRes = try? await FileCache.default.load(for: cacheKey) {
+			return cached
+		}
+		let track: ActivityTrackRes = try await ActivityAPI.track(activityId: activityId)
+			.perform()
+		await FileCache.default.save(data: track, for: cacheKey)
+		return track
+	}
+
 	/// 按天拉取活动列表：成功写入 FileCache；网络失败降级读缓存，缓存也没有才抛错
 	static func fetchList(for date: Date) async throws -> [Activity] {
 		let day = date.activityDayUnixSeconds

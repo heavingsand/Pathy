@@ -20,6 +20,9 @@ enum ActivityAPI {
     case list(activityDate: Int)
     /// 按 activityId 拉取单条活动详情（含完整轨迹），只能读取自己的活动
     case detail(activityId: String)
+    /// 按 activityId 拉取单条活动轨迹（原样透传存储内容，未上传时 trackDataJSON 为空串），
+    /// 只能读取自己的活动
+    case track(activityId: String)
     /// 按日期范围拉取活动趋势（startDate/endDate 为对应日内任意时刻的 unix 秒，
     /// 服务端结合 timeZone 请求头归一化为日历日，闭区间含两端整天）
     case trends(startDate: Int, endDate: Int)
@@ -38,6 +41,7 @@ extension ActivityAPI: Request {
         case .delete: return "/activity/delete"
         case .list: return "/activity/v2/list"
         case .detail(let activityId): return "/activity/\(activityId)"
+        case .track(let activityId): return "/activity/\(activityId)/track"
         case .trends: return "/activity/v2/trends"
         case .tracks: return "/activity/v2/tracks"
         case .page: return "/activity/v2/page"
@@ -47,7 +51,7 @@ extension ActivityAPI: Request {
     var method: RestAPI.Verb {
         switch self {
         case .create, .delete: return .post
-        case .list, .detail, .trends, .tracks, .page: return .get
+        case .list, .detail, .track, .trends, .tracks, .page: return .get
         }
     }
 
@@ -56,7 +60,7 @@ extension ActivityAPI: Request {
         case .create(let req): return .codable(req)
         case .delete(let activityId): return .codable(ActivityDeleteReq(activityId: activityId))
         case .list(let activityDate): return .params(["activityDate": "\(activityDate)"])
-        case .detail: return .plain
+        case .detail, .track: return .plain
         case .trends(let startDate, let endDate):
             return .params(["startDate": "\(startDate)", "endDate": "\(endDate)"])
         case .tracks(let startDate, let endDate):
@@ -72,11 +76,11 @@ extension ActivityAPI: Request {
         }
     }
 
-    /// 趋势/分页请求由页面自身承担加载态，不弹全局 HUD
+    /// 趋势/分页/轨迹（视频渲染后台拉取）由调用方自身承担加载态，不弹全局 HUD
     var plugins: [any RestAPIPlugin] {
         let apiPlugin: PathyAPIPlugin
         switch self {
-        case .trends, .tracks, .page: apiPlugin = PathyAPIPlugin(showsHUD: false)
+        case .trends, .tracks, .track, .page: apiPlugin = PathyAPIPlugin(showsHUD: false)
         default: apiPlugin = PathyAPIPlugin()
         }
         #if DEBUG
@@ -138,6 +142,14 @@ struct ActivityDetail: Codable, Sendable {
     let duration: Double
     let distance: Double
     let trackImageURL: String
+    let trackDataJSON: String
+}
+
+/// 单条活动轨迹响应（GET /activity/:activityId/track）
+struct ActivityTrackRes: Codable, Sendable {
+    /// 活动 ID
+    let id: String
+    /// 轨迹坐标点 JSON（原样透传存储内容，未上传轨迹时为空串）
     let trackDataJSON: String
 }
 
