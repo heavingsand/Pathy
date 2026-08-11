@@ -15,3 +15,19 @@ extension Date {
         Int(Calendar.current.startOfDay(for: self).timeIntervalSince1970)
     }
 }
+
+// MARK: - Formatters
+
+extension DateFormatter {
+    /// "Jun 21, 2026"（POSIX locale 固定英文输出）
+    static let budMonthDayYear = DateFormatter().then {
+        $0.locale = Locale(identifier: "en_US_POSIX")
+        $0.dateFormat = "MMM d, yyyy"
+    }
+
+    /// "3:30 PM"（POSIX locale 保证 24 小时制系统下仍输出 12 小时制 AM/PM）
+    static let budHourMinuteMeridiem = DateFormatter().then {
+        $0.locale = Locale(identifier: "en_US_POSIX")
+        $0.dateFormat = "h:mm a"
+    }
+}

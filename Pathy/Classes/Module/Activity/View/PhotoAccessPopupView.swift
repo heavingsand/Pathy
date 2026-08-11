@@ -66,6 +66,12 @@ final class PhotoAccessPopupView: UIView {
 		commonInit()
 	}
 
+	/// 自定义说明文案（默认沿用保存图片场景）
+	convenience init(message: String) {
+		self.init(frame: .zero)
+		messageLabel.text = message
+	}
+
 	required init?(coder: NSCoder) {
 		super.init(coder: coder)
 		commonInit()
