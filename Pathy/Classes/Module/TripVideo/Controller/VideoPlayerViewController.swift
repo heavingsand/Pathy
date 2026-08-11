@@ -59,7 +59,7 @@ final class VideoPlayerViewController: BUDViewController {
 	}
 
 	private lazy var saveButton = UIButton.bud.create(
-		using: .plain().normal({ style in
+		using: .glass().normal({ style in
 			style.title = "Save video"
 			style.image = UIImage(named: "map-video-save")
 			style.font = .bud.regular(size: 14)
