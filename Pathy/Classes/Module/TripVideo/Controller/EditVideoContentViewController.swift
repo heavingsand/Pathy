@@ -40,7 +40,8 @@ final class EditVideoContentViewController: BUDViewController {
 
 	private lazy var stackView = UIStackView().then {
 		$0.axis = .vertical
-		$0.spacing = 24
+		// 行间分隔线在各行顶部：上一行输入框 —15— 分隔线 —15— 下一行标题
+		$0.spacing = 15
 	}
 
 	private lazy var createButton = UIButton.bud.create(
@@ -115,8 +116,10 @@ final class EditVideoContentViewController: BUDViewController {
 	private func configure() {
 		view.backgroundColor = .white
 		navBar.setTitle("Edit content")
-		for trip in trips {
-			stackView.addArrangedSubview(makeRow(for: trip))
+		for (index, trip) in trips.enumerated() {
+			let row = makeRow(for: trip)
+			row.showsTopDivider = index > 0
+			stackView.addArrangedSubview(row)
 		}
 		updateSubtitle()
 		// 点输入区以外的空白收起键盘；不拦截触摸，按钮/聚焦各自照常响应
@@ -158,6 +161,11 @@ final class EditVideoContentViewController: BUDViewController {
 		captions[id] = nil
 		onDeselect(id)
 		updateSubtitle()
+		// 删的是首行时，下一行升为首行，隐藏其顶部分隔线（非首行删除时该行本就是隐藏，无副作用）
+		stackView.arrangedSubviews
+			.compactMap { $0 as? TripCaptionEditRowView }
+			.first { $0 !== row }?
+			.showsTopDivider = false
 		UIView.animate(
 			withDuration: 0.25,
 			animations: {

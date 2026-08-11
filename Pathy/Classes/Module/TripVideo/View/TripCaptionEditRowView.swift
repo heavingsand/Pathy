@@ -9,7 +9,7 @@ import QuickLayout
 import UIKit
 
 /// Edit content 页的单条行程编辑模块：
-/// 起终点 + Delete 链接 / 日期时间段 / 分隔线 / caption 标签与字数 / 文案输入框
+/// 行间分隔线（首行无）/ 起终点 + Delete 链接 / 日期时间段 / caption 标签与字数 / 文案输入框
 @QuickLayout
 final class TripCaptionEditRowView: UIView {
 
@@ -19,6 +19,16 @@ final class TripCaptionEditRowView: UIView {
 	static let captionLimit = 50
 
 	let activityId: String
+
+	/// 行间分隔线放在行顶部：首行隐藏，其余显示。
+	/// 相比放行底，只需判断"是否首行"，无需依赖行总数（删行后由控制器刷新首行）
+	var showsTopDivider = false {
+		didSet {
+			guard showsTopDivider != oldValue else { return }
+			invalidateIntrinsicContentSize()
+			setNeedsLayout()
+		}
+	}
 
 	/// 点击 Delete，移出本次生成范围
 	var onDelete: (() -> Void)?
@@ -114,6 +124,12 @@ final class TripCaptionEditRowView: UIView {
 
 	var body: Layout {
 		VStack(alignment: .leading, spacing: 0) {
+			if showsTopDivider {
+				separator
+					.resizable()
+					.frame(maxWidth: .infinity, minHeight: 1, maxHeight: 1)
+					.padding(.bottom, 15)
+			}
 			HStack(alignment: .center, spacing: 8) {
 				routeLabel
 				Spacer()
@@ -122,10 +138,6 @@ final class TripCaptionEditRowView: UIView {
 			.frame(maxWidth: .infinity)
 			dateLabel
 				.padding(.top, 5)
-			separator
-				.resizable()
-				.frame(maxWidth: .infinity, minHeight: 1, maxHeight: 1)
-				.padding(.top, 10)
 			HStack(alignment: .center, spacing: 8) {
 				captionTitleLabel
 				Spacer()
@@ -143,7 +155,7 @@ final class TripCaptionEditRowView: UIView {
 				}
 				.padding(.horizontal, 10)
 			}
-			.frame(maxWidth: .infinity, minHeight: 40, maxHeight: 40)
+			.frame(maxWidth: .infinity, minHeight: 50, maxHeight: 50)
 			.padding(.top, 8)
 		}
 		.frame(maxWidth: .infinity)
