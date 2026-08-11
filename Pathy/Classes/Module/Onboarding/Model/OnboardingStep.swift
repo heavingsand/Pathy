@@ -55,6 +55,7 @@ enum OnboardingStep: Int, CaseIterable {
 
 	/// 底部 Continue 按钮标题
 	var buttonTitle: String {
-		self == .location ? "Enable Location" : "Continue"
+		"Continue"
+//		self == .location ? "Enable Location" : "Continue"
 	}
 }
