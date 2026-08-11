@@ -46,6 +46,9 @@ PODS:
     - ThinkingSDK/iOS
     - ThinkingSDK/OSX
   - Turf (4.0.0)
+  - WCDB.swift (2.1.16):
+    - WCDBOptimizedSQLCipher (= 1.4.8)
+  - WCDBOptimizedSQLCipher (1.4.8)
 
 DEPENDENCIES:
   - AppsFlyerFramework (~> 6.17)
@@ -61,6 +64,7 @@ DEPENDENCIES:
   - SnapKit
   - Then
   - ThinkingSDK
+  - WCDB.swift (~> 2.1)
 
 SPEC REPOS:
   trunk:
@@ -82,6 +86,8 @@ SPEC REPOS:
     - ThinkingDataCore
     - ThinkingSDK
     - Turf
+    - WCDB.swift
+    - WCDBOptimizedSQLCipher
 
 SPEC CHECKSUMS:
   AppsFlyerFramework: 319c8357ea52a559c27a7b474f0b50833e76e3eb
@@ -102,7 +108,9 @@ SPEC CHECKSUMS:
   ThinkingDataCore: 69334fda774daf150396514cfd79b90cdb0c0d16
   ThinkingSDK: 124ba6aa0a641329b9636da6fbd6b3b14100a065
   Turf: c9eb11a65d96af58cac523460fd40fec5061b081
+  WCDB.swift: d9c65b12e4ca9c97387c75c2393a50d9649d99e0
+  WCDBOptimizedSQLCipher: 871994f7f620302fdf87a2729c099a1efa2223da
 
-PODFILE CHECKSUM: 207992d983ddf97c76655b7407eebc4b6456ff0f
+PODFILE CHECKSUM: 14f319b2af7d38dece1ce26aec3e9885113adf6c
 
 COCOAPODS: 1.16.2
