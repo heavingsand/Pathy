@@ -184,7 +184,7 @@ final class GenerateActivityViewController: BUDViewController {
 		generateButton.snp.makeConstraints { make in
 			make.leading.trailing.equalTo(safeAreaLayoutGuide).inset(16)
 			make.height.equalTo(46)
-			make.bottom.equalTo(safeAreaLayoutGuide)
+			make.bottom.equalTo(view.safeAreaLayoutGuide)
 		}
 	}
 
