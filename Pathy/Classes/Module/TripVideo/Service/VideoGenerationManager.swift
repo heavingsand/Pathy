@@ -50,6 +50,20 @@ final class VideoGenerationManager {
 	/// 待续渲快照（冷启动恢复 / 渲染失败保留），等入口触发再实际开渲
 	private var pendingSnapshot: TripVideoTaskSnapshot?
 
+	/// 失败后是否已排上自动续渲。界面据此区分「几秒后自己接上」与「真的停住了」——
+	/// 两者都是 .failed，但对用户是完全不同的两件事
+	private(set) var isAutoRetrying = false
+	/// 失败后的自动续渲（退避重试），见 scheduleAutoRetry
+	private var retryTask: Task<Void, Never>?
+	/// 连续无进展的自动重试次数；有实质进展或回前台即清零
+	private var autoRetryCount = 0
+	/// 上次自动重试时的已完成帧数，用来判定这一轮有没有推进
+	private var lastAutoRetryFrames = -1
+	/// 前台连续无进展的自动重试上限（用来掐死循环，不是总次数上限）
+	private static let maxAutoRetries = 3
+	/// 回前台观察者（单例常驻，无需移除）
+	private var didBecomeActiveObserver: NSObjectProtocol?
+
 	/// Map 进度条 "1 of N" 的分母：rendering(含失败待续渲) + waiting。
 	/// 缓存值——进度每 1% 刷一次 UI，不能每次都触发 WCDB 全表读；
 	/// 队列结构变化（postQueueDidChange）与冷启动恢复时刷新
@@ -68,7 +82,30 @@ final class VideoGenerationManager {
 		}
 	}
 
-	private init() { }
+	private init() {
+		observeAppState()
+	}
+
+	// MARK: - App State
+
+	/// 回前台即续渲失败任务。退后台时 Metal 被停，进行中的抓帧会以 captureFailed 告终，
+	/// 而它不属于 AVFoundationErrorDomain、会话内的瞬时错误重试不接手，任务直接落到 failed。
+	/// 此刻用户多半仍停在 Creating 页，而那里的 resumeGenerationIfNeeded 只在 viewDidLoad
+	/// 跑过一次——没有这个观察者，进度与标题会永远停在原地，只能靠切页面或重启恢复。
+	/// 只处理 failed：冷启动恢复的待续渲任务仍按原设计等入口页出现再开渲
+	private func observeAppState() {
+		didBecomeActiveObserver = NotificationCenter.default.addObserver(
+			forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
+		) { [weak self] _ in
+			MainActor.assumeIsolated {
+				guard let self, case .failed = self.state else { return }
+				// 回前台是环境变化（后台失败的成因已消失），重试预算重新给满
+				self.autoRetryCount = 0
+				Logger.info("[TripVideo] Foreground resume for failed task")
+				self.resumeGenerationIfNeeded()
+			}
+		}
+	}
 
 	// MARK: - Submit / Cancel
 
@@ -101,6 +138,12 @@ final class VideoGenerationManager {
 		if taskId == currentTaskId {
 			session?.cancel()
 			session = nil
+			// 取消即撤掉待执行的自动重试，否则它会把刚取消的任务再拉起来
+			retryTask?.cancel()
+			retryTask = nil
+			isAutoRetrying = false
+			autoRetryCount = 0
+			lastAutoRetryFrames = -1
 			pendingSnapshot = nil
 			currentTaskId = nil
 			UIApplication.shared.isIdleTimerDisabled = false
@@ -178,9 +221,53 @@ final class VideoGenerationManager {
 		startSession(with: snapshot)
 	}
 
+	// MARK: - Auto Retry
+
+	/// 失败后的自动续渲（退避重试）。
+	/// 没有它，失败任务只能干等入口页的 viewDidAppear：用户停在 Creating 页时那里不会再触发
+	/// （resumeGenerationIfNeeded 只在 viewDidLoad 调过一次），表现就是进度与标题永远停在原地。
+	/// 后台失败不在这里重试——Metal 仍是停的，重试必然再失败，留给回前台的观察者。
+	/// 预算口径同会话内的瞬时错误重试：上限只用来掐「立刻再失败」的死循环，
+	/// 断点有推进就把次数还回去，不封顶总重试次数
+	private func scheduleAutoRetry() {
+		retryTask?.cancel()
+		retryTask = nil
+		isAutoRetrying = false
+		guard UIApplication.shared.applicationState == .active else {
+			// 回前台的观察者会接手，对用户而言任务仍在推进中
+			isAutoRetrying = true
+			Logger.info("[TripVideo] Failed while not active; retry deferred to foreground")
+			return
+		}
+		// 高水位口径：只有推进到从未到过的进度才还预算。若按「上次值」比较，
+		// 会话侧「丢弃分片从头渲」会让进度先归零再爬回来，每轮都拿回满额预算，永不收敛
+		let frames = pendingSnapshot?.doneFrames ?? 0
+		if frames > lastAutoRetryFrames {
+			autoRetryCount = 0
+			lastAutoRetryFrames = frames
+		}
+		guard autoRetryCount < Self.maxAutoRetries else {
+			Logger.error("[TripVideo] Auto retry exhausted; waiting for an entry page to trigger")
+			return
+		}
+		autoRetryCount += 1
+		isAutoRetrying = true
+		let delay = Double(1 << (autoRetryCount - 1))
+		Logger.info("[TripVideo] Auto retry \(autoRetryCount)/\(Self.maxAutoRetries) in \(delay)s")
+		retryTask = Task { [weak self] in
+			try? await Task.sleep(for: .seconds(delay))
+			guard !Task.isCancelled else { return }
+			self?.resumeGenerationIfNeeded()
+		}
+	}
+
 	// MARK: - Private
 
 	private func startSession(with snapshot: TripVideoTaskSnapshot) {
+		// 已经开渲，待执行的退避重试作废（入口页触发与自动重试可能同时到）
+		isAutoRetrying = false
+		retryTask?.cancel()
+		retryTask = nil
 		setState(.generating(progress: initialProgress(of: snapshot)))
 		UIApplication.shared.isIdleTimerDisabled = true
 		let session = TripVideoRenderSession(snapshot: snapshot)
@@ -190,6 +277,9 @@ final class VideoGenerationManager {
 		session.onCompleted = { [weak self] fileName in
 			guard let self else { return }
 			self.session = nil
+			// 成片即重试预算清零，下一个任务从满额开始
+			autoRetryCount = 0
+			lastAutoRetryFrames = -1
 			UIApplication.shared.isIdleTimerDisabled = false
 			let taskId = currentTaskId
 			currentTaskId = nil
@@ -217,9 +307,12 @@ final class VideoGenerationManager {
 			if let taskId = currentTaskId {
 				VideoTaskDatabase.shared.updateState(id: taskId, state: .waiting)
 			}
+			Logger.error("[TripVideo] Video generation failed: \(error)")
+			// 先排重试再广播：isAutoRetrying 必须在通知发出时就是准的，
+			// 否则界面会先弹一次失败提示、再退回等待文案，而实际上几秒后就自己接上了
+			scheduleAutoRetry()
 			setState(.failed)
 			postQueueDidChange()
-			Logger.error("[TripVideo] Video generation failed: \(error)")
 		}
 		self.session = session
 		session.start()
