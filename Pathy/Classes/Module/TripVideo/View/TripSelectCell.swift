@@ -20,8 +20,8 @@ final class TripSelectCell: UITableViewCell {
 	// MARK: - Subviews
 
 	private lazy var cardView = UIView().then {
-		$0.backgroundColor = .white
-		$0.layer.cornerRadius = 16
+		$0.backgroundColor = UIColor(red: 0.93, green: 0.93, blue: 0.93, alpha: 1)
+		$0.layer.cornerRadius = 12
 	}
 
 	private lazy var checkView = UIImageView().then {
