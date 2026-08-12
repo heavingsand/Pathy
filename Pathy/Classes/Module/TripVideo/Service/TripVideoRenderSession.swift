@@ -5,6 +5,7 @@
 //  Created by liujie on 2026/8/10.
 //
 
+import AVFoundation
 import CoreLocation
 import Foundation
 @_spi(Experimental) import MapboxMaps
@@ -47,6 +48,18 @@ final class TripVideoRenderSession {
 	private var needsCheckpoint = false
 	private var resumeContinuation: CheckedContinuation<Void, Never>?
 	private var observers: [NSObjectProtocol] = []
+
+	/// 封片临界区的后台任务断言（见 beginKeepAlive）
+	private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
+	/// 连续瞬时错误的重试次数与退避时长；每次成功封片（有实质进展）即重置
+	private var retryCount = 0
+	private var retryDelaySeconds = TripVideoRenderSession.initialRetryDelay
+	/// renderChunk 退出时对 writer 的异步 cancel；重试前必须等它落定
+	private var pendingWriterCancel: Task<Void, Never>?
+
+	/// 连续无进展的瞬时错误重试上限（用来掐死循环，不是总次数上限）
+	private static let maxTransientRetries = 3
+	private static let initialRetryDelay: Double = 1
 
 	// MARK: - Lifecycle
 
@@ -92,21 +105,86 @@ final class TripVideoRenderSession {
 		observers.append(center.addObserver(
 			forName: UIApplication.willResignActiveNotification, object: nil, queue: .main
 		) { [weak self] _ in
-			MainActor.assumeIsolated { self?.needsCheckpoint = true }
+			MainActor.assumeIsolated {
+				#if DEBUG
+				Logger.info("[TripVideo] willResignActive")
+				#endif
+				// 断言必须在此刻（仍在前台）申请：进程一旦被挂起就来不及了
+				self?.beginKeepAlive()
+				self?.needsCheckpoint = true
+			}
 		})
 		observers.append(center.addObserver(
 			forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main
 		) { [weak self] _ in
-			MainActor.assumeIsolated { self?.isPaused = true }
+			MainActor.assumeIsolated {
+				#if DEBUG
+				Logger.info("[TripVideo] didEnterBackground")
+				#endif
+				self?.isPaused = true
+			}
 		})
 		observers.append(center.addObserver(
 			forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main
 		) { [weak self] _ in
 			MainActor.assumeIsolated {
+				#if DEBUG
+				Logger.info("[TripVideo] willEnterForeground")
+				#endif
+				self?.endKeepAlive()
 				self?.isPaused = false
 				self?.resumePausedLoop()
 			}
 		})
+	}
+
+	// MARK: - Background Assertion
+
+	/// 申请后台任务断言：从失活到封片完成这段临界区内不能被挂起，
+	/// 否则 VideoToolbox 会话被回收，收尾的 finish() 会以 -11847（operationInterrupted）失败。
+	/// 与 endKeepAlive 必须成对——超时不释放，系统会直接终止 App
+	private func beginKeepAlive() {
+		guard backgroundTask == .invalid else { return }
+		backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "TripVideoCheckpoint") {
+			Task { @MainActor [weak self] in self?.endKeepAlive() }
+		}
+		#if DEBUG
+		Logger.info("[TripVideo] KeepAlive begin (remaining \(Self.backgroundTimeText))")
+		#endif
+	}
+
+	private func endKeepAlive() {
+		guard backgroundTask != .invalid else { return }
+		#if DEBUG
+		Logger.info("[TripVideo] KeepAlive end (remaining \(Self.backgroundTimeText))")
+		#endif
+		UIApplication.shared.endBackgroundTask(backgroundTask)
+		backgroundTask = .invalid
+	}
+
+	#if DEBUG
+	/// 剩余后台运行时间；前台时系统返回 .greatestFiniteMagnitude
+	private static var backgroundTimeText: String {
+		let remaining = UIApplication.shared.backgroundTimeRemaining
+		return remaining > 1e6 ? "∞" : String(format: "%.1fs", remaining)
+	}
+	#endif
+
+	/// 可自动重试的瞬时错误：编码会话被抢占（录屏/投屏/别的 App 导出）或媒体服务重启。
+	/// 都是外因，与数据无关，等一下重来即可；错误被 Writer/Composer 各包了一层，逐层解包
+	private static func isTransient(_ error: Error) -> Bool {
+		if let writerError = error as? VideoChunkWriter.WriterError {
+			guard case .writerFailed(let underlying) = writerError, let underlying else { return false }
+			return isTransient(underlying)
+		}
+		if let composerError = error as? TripVideoComposer.ComposerError {
+			guard case .exportFailed(let underlying) = composerError, let underlying else { return false }
+			return isTransient(underlying)
+		}
+		let nsError = error as NSError
+		guard nsError.domain == AVFoundationErrorDomain else { return false }
+		return nsError.code == AVError.Code.operationInterrupted.rawValue
+			|| nsError.code == AVError.Code.mediaServicesWereReset.rawValue
 	}
 
 	private func waitWhilePaused() async {
@@ -124,23 +202,54 @@ final class TripVideoRenderSession {
 
 	// MARK: - Run
 
+	/// 瞬时错误（编码器被抢占等外因）自动重试：重试即再跑一遍 renderAllChunks，
+	/// 它会从 snapshot.doneFrames 走既有续渲路径接上，无需额外状态
 	private func run() async {
-		do {
-			try await renderAllChunks()
-		} catch is CancellationError {
-			renderer.teardown()
-		} catch SessionError.cancelled {
-			renderer.teardown()
-		} catch {
-			Logger.error("[TripVideo] Render session failed: \(error)")
-			renderer.teardown()
-			onFailed?(error)
+		while true {
+			do {
+				try await renderAllChunks()
+				endKeepAlive()
+				return
+			} catch is CancellationError {
+				renderer.teardown()
+				endKeepAlive()
+				return
+			} catch SessionError.cancelled {
+				renderer.teardown()
+				endKeepAlive()
+				return
+			} catch {
+				guard Self.isTransient(error), retryCount < Self.maxTransientRetries, !isCancelled else {
+					let reason = Self.isTransient(error) ? "retries exhausted" : "non-retryable"
+					Logger.error("[TripVideo] Render session failed (\(reason)): \(error)")
+					renderer.teardown()
+					endKeepAlive()
+					onFailed?(error)
+					return
+				}
+				retryCount += 1
+				Logger.info(
+					"""
+					[TripVideo] Transient encoder error, \
+					retry \(retryCount)/\(Self.maxTransientRetries) after \(retryDelaySeconds)s: \(error)
+					"""
+				)
+				// cancelWriting 会删掉同名分片文件，等它落定再重建 writer
+				await pendingWriterCancel?.value
+				try? await Task.sleep(for: .seconds(retryDelaySeconds))
+				retryDelaySeconds = min(retryDelaySeconds * 2, 8)
+				if isCancelled {
+					renderer.teardown()
+					endKeepAlive()
+					return
+				}
+			}
 		}
 	}
 
 	private func renderAllChunks() async throws {
-		// 1. 拉轨迹（详情有 FileCache 永久缓存）并清洗
-		let tracks = try await loadRenderTracks()
+		// 1. 拉轨迹（详情有 FileCache 永久缓存）并清洗；重试时复用已解码结果
+		let tracks = renderTracks.isEmpty ? try await loadRenderTracks() : renderTracks
 		guard !tracks.isEmpty else { throw SessionError.emptyTracks }
 
 		let plans = tracks.enumerated().map { index, track in
@@ -234,11 +343,14 @@ final class TripVideoRenderSession {
 		try FileManager.default.createDirectory(
 			at: VideoTaskStore.videosDirectory, withIntermediateDirectories: true
 		)
+		// 导出同样吃编码器，被切走打断一样会 -11847：整段用断言护住
+		beginKeepAlive()
 		try await TripVideoComposer.compose(
 			chunkURLs: VideoTaskStore.sortedPartURLs(),
 			outputURL: outputURL,
 			expectedDuration: Double(totalFrames) / Double(TripVideoTimeline.fps)
 		)
+		endKeepAlive()
 		onCompleted?(fileName)
 	}
 
@@ -327,7 +439,9 @@ final class TripVideoRenderSession {
 		#endif
 		defer {
 			if let writer {
-				Task { await writer.cancel() }
+				// 存住这次 cancel：cancelWriting 会删掉同名分片文件，
+				// 重试重建 writer 前必须等它落定（见 run 的重试分支）
+				pendingWriterCancel = Task { await writer.cancel() }
 			}
 		}
 		// 等上一帧编码完成（doneFrames 只统计编码已落盘的帧）
@@ -355,6 +469,12 @@ final class TripVideoRenderSession {
 			guard !isCancelled else { throw SessionError.cancelled }
 			snapshot.doneFrames = chunkBaseFrames + frame
 			VideoTaskStore.saveTask(snapshot)
+			// 有实质进展就还回重试预算：上限只用来掐「立刻再失败」的死循环
+			retryCount = 0
+			retryDelaySeconds = Self.initialRetryDelay
+			#if DEBUG
+			Logger.info("[TripVideo] Checkpoint sealed, doneFrames=\(snapshot.doneFrames ?? 0)")
+			#endif
 			#if DEBUG
 			let rendered = max(1, statRenderedFrames)
 			Logger.info(String(
@@ -378,6 +498,11 @@ final class TripVideoRenderSession {
 			if isPaused || needsCheckpoint {
 				// 失活/退后台先封片：此刻杀 App，断点即停在界面所示进度，不丢已渲内容
 				needsCheckpoint = false
+				#if DEBUG
+				Logger.info("[TripVideo] Checkpoint sealing at frame \(frame)")
+				#endif
+				// 封片结束（成功或抛错）即释放断言，别把它带进后台停等
+				defer { endKeepAlive() }
 				try await finalizePart(appendedUpTo: frame)
 			}
 			await waitWhilePaused()
