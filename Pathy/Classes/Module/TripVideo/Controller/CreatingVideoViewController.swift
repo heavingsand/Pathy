@@ -222,27 +222,43 @@ final class CreatingVideoViewController: BUDViewController {
 
 	// MARK: - Generation State
 
-	/// 标题随本页任务状态实时刷新：本页任务渲染中 → 进度；排队中/失败待续渲 → 等待文案
+	/// 标题随本页任务状态实时刷新：本页任务推进中 → 进度；排队中/真的停住了 → 等待文案。
+	/// 失败但已排上自动续渲的任务算「推进中」——它几秒后就会从断点接上，
+	/// 若也显示等待文案，用户无从分辨「马上回来」与「彻底停住」
 	@objc private func updateTitle() {
 		let manager = VideoGenerationManager.shared
 		// taskId 为 nil（冷启动恢复等）时回退为当前渲染任务，口径与 Cancel 一致
-		if let id = taskId ?? manager.currentTaskId,
-			id == manager.currentTaskId,
-			case .generating(let progress) = manager.state {
-			let percent = Int(min(max(progress, 0), 1) * 100)
-			titleLabel.text = "Rendering · \(percent)%"
-		} else {
+		guard let id = taskId ?? manager.currentTaskId, id == manager.currentTaskId else {
 			titleLabel.text = "Waiting to start..."
+			return
 		}
+		let isWorking: Bool
+		switch manager.state {
+		case .generating:
+			isWorking = true
+		case .failed:
+			isWorking = manager.isAutoRetrying
+		case .idle:
+			isWorking = false
+		}
+		guard isWorking else {
+			titleLabel.text = "Waiting to start..."
+			return
+		}
+		// .failed 待续渲时 currentProgress 给的是断点估算，与渲染中同一口径
+		let percent = Int(min(max(manager.currentProgress, 0), 1) * 100)
+		titleLabel.text = "Rendering · \(percent)%"
 	}
 
-	/// 失败 → 提示后停留（可取消或返回）
+	/// 失败 → 只有在确实停住（自动续渲已排不上）时才提示，
+	/// 否则每次可自愈的失败都弹一次错误，而任务几秒后就自己接上了
 	@objc private func handleGenerationStateChanged() {
 		updateTitle()
-		switch VideoGenerationManager.shared.state {
-		case .failed:
+		let manager = VideoGenerationManager.shared
+		switch manager.state {
+		case .failed where !manager.isAutoRetrying:
 			HUD.showError("Failed to create video")
-		case .idle, .generating:
+		case .failed, .idle, .generating:
 			break
 		}
 	}
