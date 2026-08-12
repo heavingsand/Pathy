@@ -268,11 +268,13 @@ final class TripVideoMapRenderer {
 		// 超时后放行由首帧抓取的看门狗按失败收敛
 		await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
 			var isFinished = false
-			var timeoutTimer: Timer?
+			// 用 Task 而非 Timer：Timer 只挂在 run loop 的 default 模式上，
+			// 用户滚动列表时（tracking 模式）不会触发，看门狗形同虚设
+			var timeoutTask: Task<Void, Never>?
 			let finish = { [weak self] in
 				guard !isFinished else { return }
 				isFinished = true
-				timeoutTimer?.invalidate()
+				timeoutTask?.cancel()
 				self?.isMapLoaded = true
 				cont.resume()
 			}
@@ -287,11 +289,11 @@ final class TripVideoMapRenderer {
 				}
 				finish()
 			}.store(in: &cancelables)
-			timeoutTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: false) { _ in
-				Task { @MainActor in
-					BUDLog("TripVideo snapshotter style load timed out")
-					finish()
-				}
+			timeoutTask = Task { @MainActor in
+				try? await Task.sleep(for: .seconds(30))
+				guard !Task.isCancelled else { return }
+				BUDLog("TripVideo snapshotter style load timed out")
+				finish()
 			}
 			snapshotter.mapStyle = Self.mapStyle
 		}
@@ -527,16 +529,18 @@ final class TripVideoMapRenderer {
 		guard cursorSyncTimeoutStreak < 3 else { return }
 		guard appliedCursorDataId < issuedCursorDataId else { return }
 		let targetDataId = issuedCursorDataId
-		let watchdog = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: false) { _ in
-			Task { @MainActor [weak self] in
-				BUDLog("TripVideo cursor sync wait timed out")
-				self?.resumeCursorSync()
-			}
+		// Task 而非 Timer：Timer 只在 run loop 的 default 模式触发，滚动时会被饿死，
+		// 回执一旦缺失就没人来解开这次等待
+		let watchdog = Task { @MainActor [weak self] in
+			try? await Task.sleep(for: .milliseconds(100))
+			guard !Task.isCancelled else { return }
+			BUDLog("TripVideo cursor sync wait timed out")
+			self?.resumeCursorSync()
 		}
 		await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
 			cursorSyncContinuation = cont
 		}
-		watchdog.invalidate()
+		watchdog.cancel()
 		if appliedCursorDataId >= targetDataId {
 			cursorSyncTimeoutStreak = 0
 		} else {
@@ -978,20 +982,20 @@ final class TripVideoMapRenderer {
 		// 同一 Snapshotter 的 start 会取消 pending 请求，帧循环天然串行 await，不会并发
 		return await withCheckedContinuation { (cont: CheckedContinuation<UIImage?, Never>) in
 			var isFinished = false
-			var watchdog: Timer?
+			// Task 而非 Timer：Timer 只在 run loop 的 default 模式触发，用户滚动时不会响，
+			// completion 永不回调的场景（后台 Metal 停摆边缘）就没有兜底了
+			var watchdog: Task<Void, Never>?
 			let finish: (UIImage?) -> Void = { image in
 				guard !isFinished else { return }
 				isFinished = true
-				watchdog?.invalidate()
+				watchdog?.cancel()
 				cont.resume(returning: image)
 			}
-			watchdog = Timer.scheduledTimer(
-				withTimeInterval: Self.captureWatchdogTimeout, repeats: false
-			) { _ in
-				Task { @MainActor in
-					BUDLog("TripVideo snapshot frame watchdog fired")
-					finish(nil)
-				}
+			watchdog = Task { @MainActor in
+				try? await Task.sleep(for: .seconds(Self.captureWatchdogTimeout))
+				guard !Task.isCancelled else { return }
+				BUDLog("TripVideo snapshot frame watchdog fired")
+				finish(nil)
 			}
 			snapshotter.start(overlayHandler: { overlay in
 				let context = overlay.context
@@ -1018,11 +1022,11 @@ final class TripVideoMapRenderer {
 		await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
 			var isFinished = false
 			var cancelable: AnyCancelable?
-			var timer: Timer?
+			var timeoutTask: Task<Void, Never>?
 			let finish = {
 				guard !isFinished else { return }
 				isFinished = true
-				timer?.invalidate()
+				timeoutTask?.cancel()
 				cont.resume()
 				// 订阅在回调返回后再释放，避免在通知过程中销毁自己
 				Task { @MainActor in
@@ -1034,8 +1038,10 @@ final class TripVideoMapRenderer {
 				guard event.renderMode == .full else { return }
 				finish()
 			}
-			timer = Timer.scheduledTimer(withTimeInterval: timeout, repeats: false) { _ in
-				Task { @MainActor in finish() }
+			timeoutTask = Task { @MainActor in
+				try? await Task.sleep(for: .seconds(timeout))
+				guard !Task.isCancelled else { return }
+				finish()
 			}
 		}
 	}
