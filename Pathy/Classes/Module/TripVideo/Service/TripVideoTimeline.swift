@@ -65,7 +65,7 @@ enum TripVideoTimeline {
 	/// 24fps：地图动画观感接近 30fps，总帧数（≈生成时长）直接省 20%
 	static let fps = 24
 	/// 沿轨迹的固定推进速度（m/s）：回放页基准（TrackPlaybackEngine 150 m/s）× 3 倍速
-	static let playbackSpeed: Double = 150 * 3
+	static let playbackSpeed: Double = 150 * 2
 	/// overview 停留 1.0s（同回放 holdDuration，标签在其中淡入）
 	static let overviewFrames = fps
 	/// overview 推到起点跟随镜头 1.0s（同回放 introDuration）
