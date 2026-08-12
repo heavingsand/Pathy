@@ -117,10 +117,23 @@ enum VideoTaskStore {
 	}
 
 	/// 原子写入任务快照（分片封盘与展示进度每 1% 时更新）
-	static func saveTask(_ snapshot: TripVideoTaskSnapshot) {
+	/// - Returns: 是否写入成功。**断点落盘失败必须被调用方当回事**——
+	///   静默失败会让 task.json 停在旧值，续渲据此跳过没有分片覆盖的帧区间，
+	///   最终拼接必然时长对不上，且每次重试都拿同一批残片重演，无法自愈
+	@discardableResult
+	static func saveTask(_ snapshot: TripVideoTaskSnapshot) -> Bool {
 		createDirectoryIfNeeded(currentDirectory)
-		guard let data = try? JSONEncoder().encode(snapshot) else { return }
-		try? data.write(to: taskURL, options: .atomic)
+		guard let data = try? JSONEncoder().encode(snapshot) else {
+			Logger.error("[TripVideo] Encoding task snapshot failed")
+			return false
+		}
+		do {
+			try data.write(to: taskURL, options: .atomic)
+			return true
+		} catch {
+			Logger.error("[TripVideo] Writing task.json failed: \(error)")
+			return false
+		}
 	}
 
 	/// 清理进行中任务（取消 / 完成后调用）

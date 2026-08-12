@@ -25,6 +25,8 @@ final class TripVideoRenderSession {
 		case cameraUnavailable
 		case captureFailed
 		case cancelled
+		/// 断点落盘失败：继续渲会让账本与磁盘上的分片脱节，只能就地失败交给重试
+		case checkpointFailed
 	}
 
 	// MARK: - Callbacks
@@ -60,6 +62,10 @@ final class TripVideoRenderSession {
 	/// 连续无进展的瞬时错误重试上限（用来掐死循环，不是总次数上限）
 	private static let maxTransientRetries = 3
 	private static let initialRetryDelay: Double = 1
+	/// 下一轮 renderAllChunks 前丢弃全部分片、断点归零（分片与断点对不上时的唯一出路）
+	private var needsFullRestart = false
+	/// 每个会话只允许因分片不一致重渲一次，防止「渲完→拼接又对不上」的无限循环
+	private var hasRestartedForMismatch = false
 
 	// MARK: - Lifecycle
 
@@ -219,6 +225,17 @@ final class TripVideoRenderSession {
 				endKeepAlive()
 				return
 			} catch {
+				// 分片与断点对不上：拼接出的时长与时间轴算出的对不上，说明磁盘上的分片集合
+				// 与 task.json 的断点不一致（如落盘失败导致断点停在旧值，中间缺了整段分片）。
+				// 这类失败是确定性的——重试多少次都拿同一批残缺分片拼出同样结果，
+				// 唯一出路是丢弃分片从头渲。每个会话只做一次，避免无限重渲
+				if let composerError = error as? TripVideoComposer.ComposerError,
+					case .durationMismatch = composerError, !hasRestartedForMismatch {
+					hasRestartedForMismatch = true
+					needsFullRestart = true
+					Logger.error("[TripVideo] \(error) — discarding parts and re-rendering from scratch")
+					continue
+				}
 				guard Self.isTransient(error), retryCount < Self.maxTransientRetries, !isCancelled else {
 					let reason = Self.isTransient(error) ? "retries exhausted" : "non-retryable"
 					Logger.error("[TripVideo] Render session failed (\(reason)): \(error)")
@@ -247,6 +264,19 @@ final class TripVideoRenderSession {
 		}
 	}
 
+	/// 丢弃已渲分片并把断点归零：分片与断点对不上时，续渲只会重复拼出同样的残片，
+	/// 从头渲是唯一能收敛的路径
+	private func restartFromScratch(reason: String) {
+		Logger.info("[TripVideo] Restarting from scratch: \(reason)")
+		snapshot.completedChunks = 0
+		snapshot.doneFrames = 0
+		snapshot.reportedFrames = 0
+		for url in VideoTaskStore.sortedPartURLs() {
+			try? FileManager.default.removeItem(at: url)
+		}
+		VideoTaskStore.saveTask(snapshot)
+	}
+
 	private func renderAllChunks() async throws {
 		// 1. 拉轨迹（详情有 FileCache 永久缓存）并清洗；重试时复用已解码结果
 		let tracks = renderTracks.isEmpty ? try await loadRenderTracks() : renderTracks
@@ -261,18 +291,14 @@ final class TripVideoRenderSession {
 			)
 		}
 		let totalFrames = plans.reduce(0) { $0 + $1.totalFrames }
-		// 时间轴护栏：fps/推进速度等参数变更会改变总帧数，旧断点的「帧号 ↔ 内容」映射
-		// 随之失效——重置进度并清掉全部旧分片，从头渲，防止错位拼接
-		if let persistedTotal = snapshot.totalFrames, persistedTotal != totalFrames {
-			Logger.info(
-				"[TripVideo] Timeline changed (\(persistedTotal) → \(totalFrames) frames), restarting from scratch"
-			)
-			snapshot.completedChunks = 0
-			snapshot.doneFrames = 0
-			snapshot.reportedFrames = 0
-			for url in VideoTaskStore.sortedPartURLs() {
-				try? FileManager.default.removeItem(at: url)
-			}
+		if needsFullRestart {
+			// 分片与断点对不上（见 run 的 durationMismatch 分支）
+			needsFullRestart = false
+			restartFromScratch(reason: "parts inconsistent with checkpoint")
+		} else if let persistedTotal = snapshot.totalFrames, persistedTotal != totalFrames {
+			// 时间轴护栏：fps/推进速度等参数变更会改变总帧数，旧断点的「帧号 ↔ 内容」映射
+			// 随之失效——重置进度并清掉全部旧分片，从头渲，防止错位拼接
+			restartFromScratch(reason: "timeline changed (\(persistedTotal) → \(totalFrames) frames)")
 		}
 		var framesDone = plans.prefix(snapshot.completedChunks).reduce(0) { $0 + $1.totalFrames }
 		if snapshot.totalFrames != totalFrames {
@@ -333,7 +359,9 @@ final class TripVideoRenderSession {
 			framesDone += plan.totalFrames - startFrame
 			snapshot.completedChunks = index + 1
 			snapshot.doneFrames = framesDone
-			VideoTaskStore.saveTask(snapshot)
+			// 断点写不进去就必须失败收敛：带着过期账本继续渲，会跳过没有分片覆盖的帧区间，
+			// 拼接时才暴露成时长对不上，且重试永远重演同一个结果
+			guard VideoTaskStore.saveTask(snapshot) else { throw SessionError.checkpointFailed }
 		}
 
 		// 4. 拼接成片（全部分片按文件名序）
@@ -468,7 +496,8 @@ final class TripVideoRenderSession {
 			// 此刻再落盘会把已取消任务的 task.json 复活到新任务目录里
 			guard !isCancelled else { throw SessionError.cancelled }
 			snapshot.doneFrames = chunkBaseFrames + frame
-			VideoTaskStore.saveTask(snapshot)
+			// 分片已封盘但断点没记上 = 账本与磁盘脱节，必须就地失败（见 saveTask 注释）
+			guard VideoTaskStore.saveTask(snapshot) else { throw SessionError.checkpointFailed }
 			// 有实质进展就还回重试预算：上限只用来掐「立刻再失败」的死循环
 			retryCount = 0
 			retryDelaySeconds = Self.initialRetryDelay
