@@ -124,14 +124,13 @@ final class VideoHistoryViewController: BUDViewController {
 
 	// MARK: - Actions
 
-	/// 右侧按钮：未完成 → 取消（二次确认）；成片 → 系统分享
-	private func handleAction(for task: VideoTask, sourceView: UIView) {
+	/// 最右侧按钮：未完成 → 取消生成；成片 → 删除（均二次确认）
+	private func handleAction(for task: VideoTask) {
 		switch task.state {
 		case .waiting, .rendering:
 			presentCancelPopup(taskId: task.id)
 		case .completed:
-			guard let record = task.record else { return }
-			TripVideoSharing.presentShareSheet(for: record, from: self, sourceView: sourceView)
+			presentDeletePopup(task: task)
 		}
 	}
 
@@ -146,6 +145,40 @@ final class VideoHistoryViewController: BUDViewController {
 			popupController?.dismiss(animated: true) {
 				VideoGenerationManager.shared.cancel(taskId: taskId)
 			}
+		}
+	}
+
+	private func presentDeletePopup(task: VideoTask) {
+		let popupView = DeleteVideoConfirmPopupView()
+		let popupController = presentation.presentPopup(popupView)
+		popupView.onCancel = { [weak popupController] in
+			popupController?.dismiss(animated: true)
+		}
+		// 先等弹窗关闭动画完成再删除，避免删除后列表刷新与转场动画打架
+		popupView.onDelete = { [weak self, weak popupController] in
+			popupController?.dismiss(animated: true) {
+				self?.deleteVideo(task: task)
+			}
+		}
+	}
+
+	/// 删除成片：先删本地 mp4 再删数据库行，最后带动画移除该行
+	private func deleteVideo(task: VideoTask) {
+		if let record = task.record {
+			VideoTaskStore.deleteVideo(for: record)
+		}
+		VideoTaskDatabase.shared.delete(id: task.id)
+		guard let row = tasks.firstIndex(where: { $0.id == task.id }) else {
+			reload()
+			return
+		}
+		tableView.performBatchUpdates {
+			tasks.remove(at: row)
+			tableView.deleteRows(at: [IndexPath(row: row, section: 0)], with: .fade)
+		} completion: { [weak self] _ in
+			// 等行淡出结束再显示空态，避免空态从正在消失的行后面透出来
+			guard let self else { return }
+			emptyStateView.isHidden = !tasks.isEmpty
 		}
 	}
 }
@@ -171,9 +204,12 @@ extension VideoHistoryViewController: UITableViewDataSource {
 			let manager = VideoGenerationManager.shared
 			let progress = task.id == manager.currentTaskId ? manager.currentProgress : nil
 			cell.configure(task: task, progress: progress)
-			cell.onAction = { [weak self, weak cell] in
-				guard let self, let cell else { return }
-				handleAction(for: task, sourceView: cell)
+			cell.onAction = { [weak self] in
+				self?.handleAction(for: task)
+			}
+			cell.onShare = { [weak self, weak cell] in
+				guard let self, let cell, let record = task.record else { return }
+				TripVideoSharing.presentShareSheet(for: record, from: self, sourceView: cell)
 			}
 		}
 		return cell

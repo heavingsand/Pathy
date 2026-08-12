@@ -98,6 +98,12 @@ enum VideoTaskStore {
 		videosDirectory.appendingPathComponent(record.fileName)
 	}
 
+	/// 删除成片文件（History 页删除记录时调用）
+	/// - Note: 文件不存在（如已被系统清理）不视为错误，删除记录仍应继续，故忽略失败
+	static func deleteVideo(for record: TripVideoRecord) {
+		try? FileManager.default.removeItem(at: videoURL(for: record))
+	}
+
 	private static func createDirectoryIfNeeded(_ url: URL) {
 		try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
 	}
