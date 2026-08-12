@@ -19,7 +19,15 @@ actor VideoChunkWriter {
 		case pixelBufferPoolUnavailable
 		case pixelBufferCreationFailed
 		case writerFailed(Error?)
+		/// 编码器长时间不就绪且不报错（会话被回收等）：不能无限轮询把帧循环挂死
+		case notReadyTimeout
 	}
+
+	/// 等待编码器就绪的上限。正常几毫秒即可就绪；久等不就绪又不置错误状态，
+	/// 说明编码会话已经僵死，必须收敛成一次失败交给上层重试——
+	/// 无上限的轮询会让帧循环卡在 append 里，进度永远不动且任何入口都救不回来
+	private static let readinessTimeout: TimeInterval = 15
+	private static let readinessPollInterval: TimeInterval = 0.005
 
 	private let writer: AVAssetWriter
 	private let input: AVAssetWriterInput
@@ -63,11 +71,16 @@ actor VideoChunkWriter {
 	/// 追加一帧；内部等待编码器就绪（非实时写入的标准节流方式）
 	func append(image: UIImage) async throws {
 		guard let cgImage = image.cgImage else { throw WriterError.invalidImage }
+		var waited: TimeInterval = 0
 		while !input.isReadyForMoreMediaData {
 			guard writer.status == .writing else {
 				throw WriterError.writerFailed(writer.error)
 			}
-			try await Task.sleep(nanoseconds: 5_000_000)
+			guard waited < Self.readinessTimeout else {
+				throw WriterError.notReadyTimeout
+			}
+			try await Task.sleep(for: .seconds(Self.readinessPollInterval))
+			waited += Self.readinessPollInterval
 		}
 		guard writer.status == .writing else {
 			throw WriterError.writerFailed(writer.error)
