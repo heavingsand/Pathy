@@ -25,7 +25,7 @@ final class AppsFlyerService: NSObject {
 			AppsFlyerLib.shared().isDebug = true
 		#endif
 		AppsFlyerLib.shared().appsFlyerDevKey = "xtM8JoUoGupCrEhqjL3ntf"
-		AppsFlyerLib.shared().appleAppID = "6752986909"
+		AppsFlyerLib.shared().appleAppID = "6787823732"
 		// 首个归因请求最多等待 ATT 结果 120s，期间 logEvent 会被 SDK 缓存不丢失
 		AppsFlyerLib.shared().waitForATTUserAuthorization(timeoutInterval: 120)
 		AppsFlyerLib.shared().delegate = self
