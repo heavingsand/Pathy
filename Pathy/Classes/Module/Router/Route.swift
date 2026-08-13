@@ -69,21 +69,6 @@ nonisolated extension Route {
 		Route(path: "activity/playback", parameters: ["id": id])
 	}
 
-	/// 足迹视频·选择行程页
-	static let selectTrips = Route(path: "map/selectTrips")
-
-	/// 足迹视频·内容编辑页，ctx 传 `EditVideoContentContext`（勾选行程 + 取消勾选回调）
-	static let videoEditContent = Route(path: "map/videoEditContent")
-
-	/// 足迹视频·生成中页，ctx 可传 `CreatingVideoViewController.Context`（来源 + 任务 id，默认新建流程）
-	static let videoCreating = Route(path: "map/videoCreating")
-
-	/// 足迹视频·播放器页，ctx 传 `TripVideoRecord`
-	static let videoPlayer = Route(path: "map/videoPlayer")
-
-	/// 足迹视频·生成历史页
-	static let videoHistory = Route(path: "map/videoHistory")
-
 	static let systemSetting = Route(path: "system/setting")
 
 	static func web(_ url: URL) -> Route {

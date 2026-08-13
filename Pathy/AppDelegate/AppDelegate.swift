@@ -21,10 +21,6 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         // 记录状态是纯内存态，进程重启后残留的行程卡片只会展示冻结的假数据，启动统一清掉。
         // 这也是 App 被系统杀死 / 崩溃（applicationWillTerminate 不会触发）时最可靠的兜底。
         RecordTripLiveActivityService.endAll()
-        // 建表 + 旧 videos.json 一次性导入，必须先于 restoreIfNeeded
-        VideoTaskDatabase.shared.setup()
-        // 恢复被杀进程遗留的足迹视频生成任务（置为待续渲，入口触发实际续渲）
-        VideoGenerationManager.shared.restoreIfNeeded()
         return true
     }
 
