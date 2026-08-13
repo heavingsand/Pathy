@@ -116,21 +116,16 @@ final class TrackPlaybackMapView: UIView {
 	private static let fullRenderTimeout: TimeInterval = 1.5
 
 	private enum SourceID {
-		static let cursor = "playback-cursor-source"
 		static let start = "playback-start-source"
 		static let end = "playback-end-source"
 	}
 	private enum LayerID {
-		static let cursor = "playback-cursor-circle"
 		static let start = "playback-start-symbol"
 		static let end = "playback-end-symbol"
 	}
 	private enum ImageID {
 		static let start = "playback-start-marker"
 		static let end = "playback-end-marker"
-	}
-	private enum FeatureID {
-		static let cursor = "playback-cursor"
 	}
 
 	private var trackSegments: [[CLLocation]] = []
@@ -325,6 +320,11 @@ final class TrackPlaybackMapView: UIView {
 		mapView.snp.makeConstraints { make in
 			make.edges.equalToSuperview()
 		}
+		// 当前位置圆点是叠在地图上的 UIKit 视图（见 cursorDotView）：
+		// 同步呈现让 Metal 地图帧与 CoreAnimation 事务一起提交，
+		// 圆点与线头/相机逐帧原子合成（SDK 为"自定义视图钉在地图坐标"场景提供的模式）
+		mapView.presentationTransactionMode = .sync
+		addSubview(cursorDotView)
 
 		// 用户手势脱离锁定视角
 		mapView.gestures.delegate = self
@@ -356,6 +356,11 @@ final class TrackPlaybackMapView: UIView {
 			guard let self else { return }
 			isMapLoaded = true
 			onMapLoaded?()
+		}.store(in: &cancellables)
+
+		// 相机每次变化（跟随推进/手势/镜头动画）都把圆点重投影到地理锚点上
+		mapView.mapboxMap.onCameraChanged.observe { [weak self] _ in
+			self?.repositionCursorDot()
 		}.store(in: &cancellables)
 	}
 
@@ -443,7 +448,9 @@ final class TrackPlaybackMapView: UIView {
 		registerMarkerImages()
 		addRouteLayers()
 		addStartMarker()
-		addCursorLayer()
+		if let first = segmentGeometries.first?.coordinates.first {
+			moveCursor(to: first)
+		}
 		playbackBearing = calculatePlaybackBearing()
 		resetFollowState()
 		rebuildPlaybackCameras(for: viewport)
@@ -551,7 +558,8 @@ final class TrackPlaybackMapView: UIView {
 		mapView.gestures.options.quickZoomEnabled = enabled
 	}
 
-	/// 逐帧绘制：已走线只改各段的 `line-trim-offset`（同步生效），圆点移到 head。
+	/// 逐帧绘制：已走线只改各段的 `line-trim-offset`（同步生效），
+	/// 圆点是 UIKit 视图，待相机落位后按引擎投影钉到 head（defer 覆盖各相机分支）。
 	/// 不再每帧重传几何——整源替换要走 GeoJSON 串行队列异步重切，
 	/// 相机是同帧同步落位的，两者错帧就表现为线头/圆点相对地面抖动与闪烁。
 	func renderPlayback(segmentIndex: Int, distanceIntoSegment: Double) {
@@ -563,7 +571,9 @@ final class TrackPlaybackMapView: UIView {
 		let head = position.coordinate
 
 		applyRouteTrims(currentSegment: segIdx, revealed: position.fraction)
-		updateCursor(head)
+		cursorCoordinate = head
+		// 相机在下方分支落位后再投影圆点（含提前 return 的分支）
+		defer { repositionCursorDot() }
 
 		// 方位取样与 Recenter 兜底走 Turf 口径，这里换算一次
 		let distance = turfDistance(engineDistance: distanceIntoSegment, segmentIndex: segIdx)
@@ -674,7 +684,7 @@ final class TrackPlaybackMapView: UIView {
 		rebuildRaisedCamera()
 		resetRouteTrims()
 		if let first = segmentGeometries.first?.coordinates.first {
-			updateCursor(first)
+			moveCursor(to: first)
 		}
 		try? mapView.mapboxMap.removeLayer(withId: LayerID.end)
 		try? mapView.mapboxMap.removeSource(withId: SourceID.end)
@@ -767,28 +777,48 @@ final class TrackPlaybackMapView: UIView {
 		}
 	}
 
-	/// 光标用屏幕对齐的 `CircleLayer`（`circlePitchAlignment = .viewport`）：
-	/// 任何 pitch 下都是正圆，不像 `LocationIndicatorLayer` 那样贴地被压扁。
-	/// 逐帧移动走按 feature ID 的局部更新；轨迹线已改为只写 trim 属性、不再占用
-	/// GeoJSON 串行队列，光标这一条小载荷不会被排队延迟。
-	private func addCursorLayer() {
-		guard let first = segmentGeometries.first?.coordinates.first,
-			!mapView.mapboxMap.sourceExists(withId: SourceID.cursor) else { return }
-		var source = GeoJSONSource(id: SourceID.cursor)
-		source.data = .feature(cursorFeature(first))
-		try? mapView.mapboxMap.addSource(source)
+	// MARK: - Cursor（UIKit 圆点 + 同步呈现）
 
-		var layer = CircleLayer(id: LayerID.cursor, source: SourceID.cursor)
-		layer.circleRadius = .constant(Self.cursorRadius)
-		layer.circleColor = .constant(StyleColor(.white))
-		layer.circleStrokeColor = .constant(StyleColor(Self.routeColor))
-		layer.circleStrokeWidth = .constant(Self.cursorStrokeWidth)
-		// 显式声明屏幕对齐（也是默认值），pitch 75 下保持正圆
-		layer.circlePitchAlignment = .constant(.viewport)
-		let layerPosition: LayerPosition? = mapView.mapboxMap.layerExists(withId: LayerID.start)
-			? .above(LayerID.start)
-			: nil
-		try? mapView.mapboxMap.addLayer(layer, layerPosition: layerPosition)
+	/// 当前位置圆点：UIKit 视图叠在地图上，逐帧用引擎投影 `point(for:)` 钉到 head，
+	/// 配合 `presentationTransactionMode = .sync` 与地图帧同一事务合成。
+	/// 引擎图层方案不可行：CircleLayer + GeoJSON 源的更新要经 SDK 后台队列异步落库，
+	/// 与同步生效的 trim/相机永远差 1-2 帧（表现为圆点脱线头抖动、忽快忽慢），
+	/// 且 sourceDataLoaded 回执对齐不到瓦片可渲染时机；LocationIndicatorLayer
+	/// 属性通道虽同步，但图像贴地渲染，pitch 下压扁
+	private lazy var cursorDotView = UIView().then {
+		let diameter = (Self.cursorRadius + Self.cursorStrokeWidth) * 2
+		$0.bounds = CGRect(x: 0, y: 0, width: diameter, height: diameter)
+		$0.backgroundColor = .white
+		$0.layer.cornerRadius = diameter / 2
+		$0.layer.borderWidth = Self.cursorStrokeWidth
+		$0.layer.borderColor = Self.routeColor.cgColor
+		$0.isUserInteractionEnabled = false
+		$0.isHidden = true
+	}
+
+	/// 圆点锚定的地理坐标；相机每次变化（跟随推进/手势/镜头动画）都重投影
+	private var cursorCoordinate: CLLocationCoordinate2D?
+
+	private func moveCursor(to coordinate: CLLocationCoordinate2D) {
+		cursorCoordinate = coordinate
+		repositionCursorDot()
+	}
+
+	/// 把圆点钉到锚定坐标的当前屏幕投影上；投影无效或远离可视区则隐藏
+	private func repositionCursorDot() {
+		guard let coordinate = cursorCoordinate, isMapLoaded else { return }
+		let point = mapView.mapboxMap.point(for: coordinate)
+		guard point.x.isFinite, point.y.isFinite,
+			bounds.insetBy(dx: -200, dy: -200).contains(point) else {
+			cursorDotView.isHidden = true
+			return
+		}
+		cursorDotView.isHidden = false
+		// 关闭隐式动画：圆点必须与本帧地图内容硬同步，任何缓动都会重新引入错位
+		CATransaction.begin()
+		CATransaction.setDisableActions(true)
+		cursorDotView.center = point
+		CATransaction.commit()
 	}
 
 	private func addStartMarker() {
@@ -804,20 +834,6 @@ final class TrackPlaybackMapView: UIView {
 		// 默认被地形遮挡时整个图标隐藏（anchor 模式是全有全无），DEM 加载中会闪
 		layer.iconOcclusionOpacity = .constant(1)
 		try? mapView.mapboxMap.addLayer(layer)
-	}
-
-	/// 光标随相机逐帧移动，必须走按 feature ID 的局部更新：
-	/// 全量 `updateGeoJSONSource` 会异步重切整个源，相机移动时新旧版本的 tile
-	/// 会同帧混渲，表现为同时出现两个当前位置圆点
-	private func updateCursor(_ coordinate: CLLocationCoordinate2D) {
-		mapView.mapboxMap.updateGeoJSONSourceFeatures(
-			forSourceId: SourceID.cursor, features: [cursorFeature(coordinate)])
-	}
-
-	private func cursorFeature(_ coordinate: CLLocationCoordinate2D) -> Feature {
-		var feature = Feature(geometry: .point(Point(coordinate)))
-		feature.identifier = .string(FeatureID.cursor)
-		return feature
 	}
 
 	// MARK: - Camera

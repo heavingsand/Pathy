@@ -114,8 +114,16 @@ public struct ButtonConfiguration {
 			config.background.customView = gradientView
 		}
 		if #unavailable(iOS 26.0), style.base == .prominentGlass {
-			// 低版本无 Liquid Glass 自带按压反馈，按压时降低整体透明度
-			let alpha: CGFloat = button.isHighlighted ? 0.6 : 1
+			// 低版本无 Liquid Glass 自带按压/禁用反馈：按压降低整体透明度，禁用按惯例置 0.5。
+			// 任何状态变化都会走到这里重算 alpha，外部手动设置的 alpha 会被覆盖
+			let alpha: CGFloat
+			if button.isHighlighted {
+				alpha = 0.6
+			} else if !button.isEnabled {
+				alpha = 0.5
+			} else {
+				alpha = 1
+			}
 			if button.alpha != alpha {
 				UIView.animate(withDuration: 0.15) {
 					button.alpha = alpha

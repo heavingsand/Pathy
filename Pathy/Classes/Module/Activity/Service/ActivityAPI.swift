@@ -15,33 +15,43 @@ enum ActivityAPI {
     case create(ActivityCreateReq)
     /// 删除自己的活动
     case delete(activityId: String)
-    /// 按天拉取活动列表（activityDate 为用户时区当天 0 点 unix 秒，服务端精确匹配）
+    /// 按天拉取活动列表（activityDate 为目标日内任意时刻的 unix 秒，
+    /// 服务端结合 timeZone 请求头归一化为该时区日历日过滤）
     case list(activityDate: Int)
     /// 按 activityId 拉取单条活动详情（含完整轨迹），只能读取自己的活动
     case detail(activityId: String)
-    /// 按日期范围拉取活动趋势（startDate/endDate 为用户时区当天 0 点 unix 秒，闭区间）
+    /// 按 activityId 拉取单条活动轨迹（原样透传存储内容，未上传时 trackDataJSON 为空串），
+    /// 只能读取自己的活动
+    case track(activityId: String)
+    /// 按日期范围拉取活动趋势（startDate/endDate 为对应日内任意时刻的 unix 秒，
+    /// 服务端结合 timeZone 请求头归一化为日历日，闭区间含两端整天）
     case trends(startDate: Int, endDate: Int)
-    /// 拉取当前用户数据充足的活动轨迹（服务端已按口径过滤，按创建倒序）；
-    /// startDate/endDate 为用户时区当天 0 点 unix 秒，闭区间，任一为 nil 表示该侧不限
+    /// 拉取当前用户数据充足的活动轨迹（服务端已按口径过滤，按开始时间倒序）；
+    /// startDate/endDate 为对应日内任意时刻的 unix 秒，闭区间，任一为 nil 表示该侧不限
     case tracks(startDate: Int?, endDate: Int?)
+    /// 游标分页拉取当前用户的有效活动（服务端已按数据充足口径过滤，按开始时间倒序，
+    /// 每页最多 10 条）；首页 cursor 传 nil，下一页原样回传上一页响应的 nextCursor
+    case page(cursor: String?)
 }
 
 extension ActivityAPI: Request {
     var path: String? {
         switch self {
-        case .create: return "/activity/create"
+        case .create: return "/activity/v2/create"
         case .delete: return "/activity/delete"
-        case .list: return "/activity/list"
+        case .list: return "/activity/v2/list"
         case .detail(let activityId): return "/activity/\(activityId)"
-        case .trends: return "/activity/trends"
-        case .tracks: return "/activity/tracks"
+        case .track(let activityId): return "/activity/\(activityId)/track"
+        case .trends: return "/activity/v2/trends"
+        case .tracks: return "/activity/v2/tracks"
+        case .page: return "/activity/v2/page"
         }
     }
 
     var method: RestAPI.Verb {
         switch self {
         case .create, .delete: return .post
-        case .list, .detail, .trends, .tracks: return .get
+        case .list, .detail, .track, .trends, .tracks, .page: return .get
         }
     }
 
@@ -50,7 +60,7 @@ extension ActivityAPI: Request {
         case .create(let req): return .codable(req)
         case .delete(let activityId): return .codable(ActivityDeleteReq(activityId: activityId))
         case .list(let activityDate): return .params(["activityDate": "\(activityDate)"])
-        case .detail: return .plain
+        case .detail, .track: return .plain
         case .trends(let startDate, let endDate):
             return .params(["startDate": "\(startDate)", "endDate": "\(endDate)"])
         case .tracks(let startDate, let endDate):
@@ -59,14 +69,18 @@ extension ActivityAPI: Request {
             if let startDate { params["startDate"] = "\(startDate)" }
             if let endDate { params["endDate"] = "\(endDate)" }
             return params.isEmpty ? .plain : .params(params)
+        case .page(let cursor):
+            // 游标对客户端不透明，原样回传；首页不带 query
+            guard let cursor else { return .plain }
+            return .params(["cursor": cursor])
         }
     }
 
-    /// 趋势请求由页面骨架屏承担加载态，不弹全局 HUD
+    /// 趋势/分页/轨迹（视频渲染后台拉取）由调用方自身承担加载态，不弹全局 HUD
     var plugins: [any RestAPIPlugin] {
         let apiPlugin: PathyAPIPlugin
         switch self {
-        case .trends, .tracks: apiPlugin = PathyAPIPlugin(showsHUD: false)
+        case .trends, .tracks, .track, .page: apiPlugin = PathyAPIPlugin(showsHUD: false)
         default: apiPlugin = PathyAPIPlugin()
         }
         #if DEBUG
@@ -82,12 +96,20 @@ extension ActivityAPI: Request {
 struct ActivityCreateReq: Codable, Sendable {
     let title: String
     let notes: String
-    /// 活动开始时间 unix 秒；nil 时不编码该键，服务端使用其当前时间
-    let startTime: Int?
+    /// 活动开始时间 unix 秒，必填
+    let startTime: Int
+    /// 活动结束时间 unix 秒（用户结束记录的时刻），必填；duration 是运动时长，
+    /// 有暂停时会小于 endTime - startTime，两者独立、服务端不做一致性校验
+    let endTime: Int
     let duration: Double
     let distance: Double
     let trackImageURL: String
     let trackDataJSON: String
+    /// 起点坐标 [经度, 纬度]（Mapbox 顺序）；与 endCoordinate 必须成对提供才被服务端采用，
+    /// 用于反查起终点地名；nil 时不编码该键，服务端降级解析 trackDataJSON 首尾采样点
+    let startCoordinate: [Double]?
+    /// 终点坐标 [经度, 纬度]；同 startCoordinate
+    let endCoordinate: [Double]?
 }
 
 struct ActivityDeleteReq: Codable, Sendable {
@@ -102,7 +124,8 @@ struct Activity: Codable, Sendable {
     let notes: String
     /// 活动开始时间 unix 秒（创建/列表响应均回传）
     let startTime: Int?
-    /// 服务端按 startTime + timeZone 计算的当天 0 点 unix 秒；仅创建响应回传，列表项为 nil
+    /// startTime 所在 UTC 日 0 点 unix 秒（仅存储语义，与客户端本地日 key 不同，
+    /// 勿直接用作按天缓存 key）；仅创建响应回传，列表项为 nil
     let activityDate: Int?
     let duration: Double
     let distance: Double
@@ -119,6 +142,14 @@ struct ActivityDetail: Codable, Sendable {
     let duration: Double
     let distance: Double
     let trackImageURL: String
+    let trackDataJSON: String
+}
+
+/// 单条活动轨迹响应（GET /activity/:activityId/track）
+struct ActivityTrackRes: Codable, Sendable {
+    /// 活动 ID
+    let id: String
+    /// 轨迹坐标点 JSON（原样透传存储内容，未上传轨迹时为空串）
     let trackDataJSON: String
 }
 
@@ -158,4 +189,27 @@ struct ActivityTrack: Codable, Sendable {
 struct ActivityTracksRes: Codable, Sendable {
     /// 无有效轨迹时服务端可能返回 null，声明为可选做解码容错
     let activities: [ActivityTrack]?
+}
+
+/// 分页接口返回的单条有效活动
+struct PagedActivity: Codable, Sendable {
+    /// 活动 id
+    let id: String
+    /// 开始时间 unix 秒
+    let startTime: Int?
+    /// 结束时间 unix 秒
+    let endTime: Int?
+    /// 起点地名；创建时反查失败为空串（服务端读取时会自动重试反查）
+    let startPlace: String?
+    /// 终点地名；同 startPlace
+    let endPlace: String?
+}
+
+struct ActivityPageRes: Codable, Sendable {
+    /// 采样点校验在服务层过滤，单页可能不足 10 条（极端情况 0 条且 hasMore=true）
+    let activities: [PagedActivity]?
+    /// 下一页游标，空串表示没有下一页
+    let nextCursor: String?
+    /// 续页信号以此为准（而非本页条数）
+    let hasMore: Bool?
 }

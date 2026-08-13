@@ -10,7 +10,8 @@ target 'Pathy' do
 	pod 'MapboxMaps', '11.25.0'
   
   # 第三方统计
-#  pod 'PurchaseConnector'
+  pod 'AppsFlyerFramework', '~> 6.17'
+  pod 'PurchaseConnector', '~> 6.17'
   pod 'ThinkingSDK'
 
   # UI 调试库
@@ -27,7 +28,7 @@ target 'Pathy' do
 	pod 'Then'
 	
 	pod 'DGCharts'
-	
+
 	post_install do |installer|
 			installer.pods_project.targets.each do |target|
 				target.build_configurations.each do |config|

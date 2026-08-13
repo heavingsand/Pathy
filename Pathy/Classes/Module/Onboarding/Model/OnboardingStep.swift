@@ -34,9 +34,9 @@ enum OnboardingStep: Int, CaseIterable {
 		case .journey: return "Every drive is saved as a map you can \nrevisit and share."
 		case .vehicle: return "Select your primary ride — you can change \nit anytime."
 		case .unit: return "Pick how your speed and distance are \nshown."
-		case .review: return "A quick rating on the App Store helps more drivers \ndiscover Pathy — it means a lot to us."
+		case .review: return "A quick rating on the App Store helps more drivers \ndiscover Pathra — it means a lot to us."
 		case .dataSafe: return "Your routes and driving data are kept secure \nand private — they're yours alone."
-		case .location: return "Pathy uses your location to map your route \nand measure speed while you record."
+		case .location: return "Pathra uses your location to map your route \nand measure speed while you record."
 		case .ready: return "Your driving journal is ready — time to hit \nthe road."
 		}
 	}
@@ -55,6 +55,7 @@ enum OnboardingStep: Int, CaseIterable {
 
 	/// 底部 Continue 按钮标题
 	var buttonTitle: String {
-		self == .location ? "Enable Location" : "Continue"
+		"Continue"
+//		self == .location ? "Enable Location" : "Continue"
 	}
 }

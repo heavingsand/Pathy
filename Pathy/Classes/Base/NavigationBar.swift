@@ -135,7 +135,8 @@ class NavigationBar: UIView, NativeNavigationBar {
 			cfg.updateNormal { normal in
 				normal.title = title
 				normal.font = font ?? .bud.medium(size: 14)
-				normal.textColor = color
+				// 默认黑色：不兜底时文字会落到样式引擎的默认色（非黑）
+				normal.textColor = color ?? .black
 			}
 		}
 		button.onTap = action

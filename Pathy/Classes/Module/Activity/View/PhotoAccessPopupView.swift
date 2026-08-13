@@ -25,7 +25,7 @@ final class PhotoAccessPopupView: UIView {
 	}
 
 	private let messageLabel = UILabel().then {
-		$0.text = "Pathy needs access to your photos to save this image. You can turn it on in Settings."
+		$0.text = "Pathra needs access to your photos to save this image. You can turn it on in Settings."
 		$0.font = .bud.roman(size: 13)
 		$0.textColor = UIColor(hexString: "#43423F")
 		$0.textAlignment = .center
@@ -64,6 +64,12 @@ final class PhotoAccessPopupView: UIView {
 	override init(frame: CGRect) {
 		super.init(frame: frame)
 		commonInit()
+	}
+
+	/// 自定义说明文案（默认沿用保存图片场景）
+	convenience init(message: String) {
+		self.init(frame: .zero)
+		messageLabel.text = message
 	}
 
 	required init?(coder: NSCoder) {

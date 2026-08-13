@@ -105,8 +105,6 @@
 		};
 		56C60C3230185C02004DEB4B /* docs */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			exceptions = (
-			);
 			path = docs;
 			sourceTree = "<group>";
 		};
@@ -204,6 +202,7 @@
 				0BF469C96B0AAF3F254A2586 /* [CP] Embed Pods Frameworks */,
 				3B77A34D2EF3E3BD00F7494C /* Embed Frameworks */,
 				56159488301C8B160044FEF0 /* Embed Foundation Extensions */,
+				41CAF4E53F669FE5356511FB /* [CP] Copy Pods Resources */,
 			);
 			buildRules = (
 			);
@@ -268,9 +267,9 @@
 			packageReferences = (
 				56C15DF72FF3885B00C2D8E6 /* XCRemoteSwiftPackageReference "QuickLayout" */,
 				562DD4E02FF4F6F000827F59 /* XCRemoteSwiftPackageReference "BUDRouterKit" */,
-				56CF37BB2FF66C420097FFF7 /* XCLocalSwiftPackageReference "BUDNetworking" */,
-				56741B4B2FF7873C00C8AFC5 /* XCLocalSwiftPackageReference "BUDWebKit" */,
-				5642A03E2FFB5E880073850C /* XCLocalSwiftPackageReference "IAPKit" */,
+				56CF37BB2FF66C420097FFF7 /* XCLocalSwiftPackageReference "Packages/BUDNetworking" */,
+				56741B4B2FF7873C00C8AFC5 /* XCLocalSwiftPackageReference "Packages/BUDWebKit" */,
+				5642A03E2FFB5E880073850C /* XCLocalSwiftPackageReference "Packages/IAPKit" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 3BA499922EE9658A0051184E /* Products */;
@@ -310,13 +309,38 @@
 			inputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-Pathy/Pods-Pathy-frameworks-${CONFIGURATION}-input-files.xcfilelist",
 			);
+			inputPaths = (
+			);
 			name = "[CP] Embed Pods Frameworks";
 			outputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-Pathy/Pods-Pathy-frameworks-${CONFIGURATION}-output-files.xcfilelist",
 			);
+			outputPaths = (
+			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "\"${PODS_ROOT}/Target Support Files/Pods-Pathy/Pods-Pathy-frameworks.sh\"\n";
+			showEnvVarsInLog = 0;
+		};
+		41CAF4E53F669FE5356511FB /* [CP] Copy Pods Resources */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+				"${PODS_ROOT}/Target Support Files/Pods-Pathy/Pods-Pathy-resources-${CONFIGURATION}-input-files.xcfilelist",
+			);
+			inputPaths = (
+			);
+			name = "[CP] Copy Pods Resources";
+			outputFileListPaths = (
+				"${PODS_ROOT}/Target Support Files/Pods-Pathy/Pods-Pathy-resources-${CONFIGURATION}-output-files.xcfilelist",
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"${PODS_ROOT}/Target Support Files/Pods-Pathy/Pods-Pathy-resources.sh\"\n";
 			showEnvVarsInLog = 0;
 		};
 		A31A510CF08A277A5DB24A55 /* [CP] Check Pods Manifest.lock */ = {
@@ -381,19 +405,20 @@
 				CODE_SIGN_ENTITLEMENTS = Pathy/Pathy.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = 89P5DKC3MM;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Pathy/SupportingFiles/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Pathra;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
-				INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription = "Pathy needs access to your location to track your routes in the background and display them on the map.";
-				INFOPLIST_KEY_NSLocationAlwaysUsageDescription = "Pathy needs access to your location to track your routes in the background.";
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Pathy needs access to your location to track your routes and display them on the map.";
-				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Pathy saves your share images to your photo library.";
+				INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription = "Pathra needs access to your location to track your routes in the background and display them on the map.";
+				INFOPLIST_KEY_NSLocationAlwaysUsageDescription = "Pathra needs access to your location to track your routes in the background.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Pathra needs access to your location to track your routes and display them on the map.";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Pathra saves your share images to your photo library.";
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
 				INFOPLIST_KEY_NSSupportsLiveActivitiesFrequentUpdates = YES;
-				INFOPLIST_KEY_NSUserTrackingUsageDescription = "Allow tracking so Pathy can personalize your experience and measure how well our ads work.";
+				INFOPLIST_KEY_NSUserTrackingUsageDescription = "Allow tracking so Pathra can personalize your experience and measure how well our ads work.";
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreen;
 				INFOPLIST_KEY_UIStatusBarHidden = YES;
@@ -404,7 +429,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.5.0;
+				MARKETING_VERSION = 1.6.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.pointone.bud.pathy;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -432,19 +457,20 @@
 				CODE_SIGN_ENTITLEMENTS = Pathy/Pathy.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = 89P5DKC3MM;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Pathy/SupportingFiles/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Pathra;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
-				INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription = "Pathy needs access to your location to track your routes in the background and display them on the map.";
-				INFOPLIST_KEY_NSLocationAlwaysUsageDescription = "Pathy needs access to your location to track your routes in the background.";
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Pathy needs access to your location to track your routes and display them on the map.";
-				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Pathy saves your share images to your photo library.";
+				INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription = "Pathra needs access to your location to track your routes in the background and display them on the map.";
+				INFOPLIST_KEY_NSLocationAlwaysUsageDescription = "Pathra needs access to your location to track your routes in the background.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Pathra needs access to your location to track your routes and display them on the map.";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Pathra saves your share images to your photo library.";
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
 				INFOPLIST_KEY_NSSupportsLiveActivitiesFrequentUpdates = YES;
-				INFOPLIST_KEY_NSUserTrackingUsageDescription = "Allow tracking so Pathy can personalize your experience and measure how well our ads work.";
+				INFOPLIST_KEY_NSUserTrackingUsageDescription = "Allow tracking so Pathra can personalize your experience and measure how well our ads work.";
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreen;
 				INFOPLIST_KEY_UIStatusBarHidden = YES;
@@ -455,7 +481,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.5.0;
+				MARKETING_VERSION = 1.6.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.pointone.bud.pathy;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -601,7 +627,7 @@
 				ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME = WidgetBackground;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 8;
+				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = 89P5DKC3MM;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = WidgetExtension/Resources/Info.plist;
@@ -613,7 +639,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.4.0;
+				MARKETING_VERSION = 1.6.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.pointone.bud.pathy.WidgetExtension;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -633,7 +659,7 @@
 				ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME = WidgetBackground;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 8;
+				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = 89P5DKC3MM;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = WidgetExtension/Resources/Info.plist;
@@ -645,7 +671,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.4.0;
+				MARKETING_VERSION = 1.6.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.pointone.bud.pathy.WidgetExtension;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -691,15 +717,15 @@
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
-		5642A03E2FFB5E880073850C /* XCLocalSwiftPackageReference "IAPKit" */ = {
+		5642A03E2FFB5E880073850C /* XCLocalSwiftPackageReference "Packages/IAPKit" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/IAPKit;
 		};
-		56741B4B2FF7873C00C8AFC5 /* XCLocalSwiftPackageReference "BUDWebKit" */ = {
+		56741B4B2FF7873C00C8AFC5 /* XCLocalSwiftPackageReference "Packages/BUDWebKit" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/BUDWebKit;
 		};
-		56CF37BB2FF66C420097FFF7 /* XCLocalSwiftPackageReference "BUDNetworking" */ = {
+		56CF37BB2FF66C420097FFF7 /* XCLocalSwiftPackageReference "Packages/BUDNetworking" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/BUDNetworking;
 		};
