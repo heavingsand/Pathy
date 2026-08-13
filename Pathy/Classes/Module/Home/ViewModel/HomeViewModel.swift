@@ -117,7 +117,9 @@ final class HomeViewModel {
     private func apply(_ change: ActivityChange?) {
         switch change {
         case .created(let activity, let activityDate):
-            // 该天已缓存才头插（服务端列表按创建时间倒序）；未缓存的天访问时会全量拉取
+            // 该天已缓存才头插（服务端列表按开始时间倒序，刚录完的活动 startTime≈现在，
+            // 头插成立；Generate 的历史时刻行程位置可能短暂不一致，下次全量拉取自然对齐）；
+            // 未缓存的天访问时会全量拉取
             recordsCache[activityDate]?
                 .insert(ActivityRecordViewModel(from: activity), at: 0)
         case .deleted(let activityId, let activityDate):

@@ -54,22 +54,14 @@ final class MapViewController: BUDViewController {
     $0.onTap = { [weak self] in self?.viewModel.retry() }
   }
 
-  /// 重新取景按钮（胶囊：准星图标 + Recenter）
+  /// 重新取景按钮（圆形纯图标，38×38 由 24pt 图标 + 7pt 内边距自然撑出）
   private lazy var recenterButton: UIButton = {
     var config = UIButton.Configuration.plain()
-    config.image = Self.resizedIcon(named: "home-map-focus", size: 15)
-    config.title = "Recenter"
-    config.imagePadding = 3
-    config.contentInsets = NSDirectionalEdgeInsets(top: 9, leading: 9, bottom: 9, trailing: 9)
-    config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attrs in
-      var updated = attrs
-      updated.font = .bud.medium(size: 12)
-      updated.foregroundColor = UIColor(hexString: "#212121")
-      return updated
-    }
+    config.image = Self.resizedIcon(named: "map-recenter", size: 24)
+    config.contentInsets = NSDirectionalEdgeInsets(top: 7, leading: 7, bottom: 7, trailing: 7)
     let button = UIButton(configuration: config)
     button.backgroundColor = .white
-    button.layer.cornerRadius = 10
+    button.layer.cornerRadius = 19
     button.layer.shadowColor = UIColor.black.cgColor
     button.layer.shadowOpacity = 0.1
     button.layer.shadowRadius = 2
@@ -125,9 +117,10 @@ final class MapViewController: BUDViewController {
     grayCoverView.snp.makeConstraints { make in
       make.edges.equalToSuperview()
     }
+    // 右下角悬浮的重新取景按钮：距安全区右 16、底 30
     recenterButton.snp.makeConstraints { make in
       make.right.equalTo(safeAreaLayoutGuide).offset(-16)
-      make.bottom.equalTo(safeAreaLayoutGuide).offset(-11)
+      make.bottom.equalTo(safeAreaLayoutGuide).offset(-30)
     }
 
     // 时间粒度切换：距安全区顶 12，水平居中，宽度由内容撑开
@@ -254,6 +247,7 @@ final class MapViewController: BUDViewController {
     // 具备揭开条件但首屏镜头还没落定时，灰底与 Recenter 一并继续压着
     let coverUp = !hasContent || !hasRevealedCover
     setCoverHidden(!coverUp)
+    // 灰底盖着时没有可取景的内容，Recenter 一并压住
     recenterButton.isHidden = coverUp
   }
 
@@ -418,7 +412,7 @@ final class MapViewController: BUDViewController {
 
   // MARK: - Helpers
 
-  /// 等比缩放资源图到指定边长（居中），供胶囊按钮内小图标使用
+  /// 等比缩放资源图到指定边长（居中），供悬浮按钮内小图标使用
   private static func resizedIcon(named name: String, size: CGFloat) -> UIImage? {
     guard let image = UIImage(named: name), image.size.width > 0, image.size.height > 0
     else { return UIImage(named: name) }

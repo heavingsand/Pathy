@@ -25,7 +25,7 @@ final class ActivityShareCardView: UIView {
 	private let footerView = ShareCardFooterView()
 
 	private lazy var bigTitleLabel = UILabel().then {
-		$0.text = "Pathy"
+		$0.text = "Pathra"
 		$0.font = .bud.black(size: 22)
 		$0.textColor = .white
 	}
@@ -66,7 +66,7 @@ final class ActivityShareCardView: UIView {
 	}
 
 	private lazy var darkTitleLabel = UILabel().then {
-		$0.text = "Pathy"
+		$0.text = "Pathra"
 		$0.font = .bud.black(size: 20)
 		$0.textColor = .white
 	}

@@ -456,6 +456,9 @@ final class RecordActivityViewController: BUDViewController {
 		guard !isSavingActivity else { return }
 		isSavingActivity = true
 
+		// 结束时刻取点 Finish 这一刻，导图的一两秒不算进去
+		let endDate = Date()
+
 		// 导图 + 保存要一两秒，灵动岛按需求在点击 Finish 时就收掉，不等 stopTracking
 		viewModel.endLiveActivity()
 
@@ -478,7 +481,7 @@ final class RecordActivityViewController: BUDViewController {
 					HUD.showError("Unable to export map image. Please try again.")
 					return
 				}
-				await saveActivity(trackImage: image)
+				await saveActivity(trackImage: image, endDate: endDate)
 			}
 		}
 	}
@@ -515,18 +518,20 @@ final class RecordActivityViewController: BUDViewController {
 	}
 
 	@MainActor
-	private func saveActivity(trackImage: UIImage) async {
+	private func saveActivity(trackImage: UIImage, endDate: Date) async {
 		var trackSegments = viewModel.trackSegments
 		var startDate = viewModel.startDate
+		var endDate = endDate
 		var duration = viewModel.duration
 		var distance = viewModel.distance
 		#if DEBUG
 		// DEBUG：「Mock 保存轨迹」开启时保存数据同样使用 mock 轨迹，时长/距离按 mock 轨迹重算；
-		// startDate 同步取 mock 首点时间，否则真实开始时刻 + mock 时长会超过服务端当前时间被校验拒绝
+		// startDate/endDate 同步取 mock 首末点时间，否则真实时刻 + mock 时长会超过服务端当前时间被校验拒绝
 		if let mockTrackSegments {
 			trackSegments = mockTrackSegments
 			let points = mockTrackSegments.flatMap { $0 }
 			startDate = points.first?.timestamp
+			endDate = points.last?.timestamp ?? endDate
 			if let first = points.first, let last = points.last {
 				duration = last.timestamp.timeIntervalSince(first.timestamp)
 			}
@@ -540,6 +545,7 @@ final class RecordActivityViewController: BUDViewController {
 				title: viewModel.tripName,
 				notes: "",
 				startDate: startDate,
+				endDate: endDate,
 				duration: duration,
 				distance: distance,
 				trackImage: trackImage,

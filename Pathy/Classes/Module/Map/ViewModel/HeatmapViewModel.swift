@@ -199,7 +199,7 @@ final class HeatmapViewModel: ObservableObject {
       guard var cached = tripsByRange[key] else { continue }
       // 防止通知重复投递导致同一条出现两次
       cached.removeAll { $0.activityId == trip.activityId }
-      // 服务端按创建倒序，新的在最前
+      // 服务端按开始时间倒序，新的在最前
       cached.insert(trip, at: 0)
       tripsByRange[key] = cached
     }

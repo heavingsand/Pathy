@@ -23,11 +23,14 @@ enum ActivityService {
 
 	/// 创建一条活动记录：先上传轨迹图（失败直接抛错，不提交创建请求），
 	/// 再提交创建请求；成功后广播 .activityRecordsDidChange（携带新记录）供 Home 增量更新缓存。
-	/// - Parameter startDate: 开始录制的时刻；nil 时不上传 startTime，服务端使用其当前时间
+	/// - Parameters:
+	///   - startDate: 开始录制的时刻（v2 起 startTime 必填）；异常缺失时按 endDate - duration 回推兜底
+	///   - endDate: 用户结束记录的时刻
 	static func create(
 		title: String,
 		notes: String,
 		startDate: Date?,
+		endDate: Date,
 		duration: Double,
 		distance: Double,
 		trackImage: UIImage?,
@@ -53,14 +56,30 @@ enum ActivityService {
 				throw error
 			}
 		}
+		// 起终点坐标 [经度, 纬度]（Mapbox 顺序），供服务端反查地名；
+		// 清洗已过滤非法经纬度，两端须同时存在才随请求上传
+		let sanitized = sanitizedTrackSegments(trackSegments.map { $0.map(\.coordinate) })
+		var startCoordinate: [Double]?
+		var endCoordinate: [Double]?
+		if let start = sanitized.first?.first, let end = sanitized.last?.last {
+			startCoordinate = [start.longitude, start.latitude]
+			endCoordinate = [end.longitude, end.latitude]
+		}
+		// v2 必填 startTime/endTime；startDate 异常缺失时按结束时刻回推兜底，
+		// 并钳制 endTime >= startTime 满足服务端校验
+		let startTime = Int((startDate ?? endDate.addingTimeInterval(-duration)).timeIntervalSince1970)
+		let endTime = max(startTime, Int(endDate.timeIntervalSince1970))
 		let req = ActivityCreateReq(
 			title: title,
 			notes: notes,
-			startTime: startDate.map { Int($0.timeIntervalSince1970) },
+			startTime: startTime,
+			endTime: endTime,
 			duration: duration,
 			distance: distance,
 			trackImageURL: trackImageURL,
-			trackDataJSON: trackDataJSON
+			trackDataJSON: trackDataJSON,
+			startCoordinate: startCoordinate,
+			endCoordinate: endCoordinate
 		)
 		let activity: Activity = try await ActivityAPI.create(req).perform()
 
@@ -81,8 +100,11 @@ enum ActivityService {
 			for: FileCacheKey.activityDetail(activityId: activity.activityId)
 		)
 
-		// activityDate 以服务端按 startTime + timeZone 计算的值为准，异常未回传时本地兜底
-		let activityDate = activity.activityDate ?? Date().activityDayUnixSeconds
+		// 服务端响应的 activityDate 是 UTC 日 0 点，与 Home/Trends/Heatmap 的本地日 key
+		// 语义不符，一律由客户端从 startTime 自算本地日
+		let activityDate = Date(
+			timeIntervalSince1970: TimeInterval(activity.startTime ?? req.startTime)
+		).activityDayUnixSeconds
 		NotificationCenter.default.post(
 			name: .activityRecordsDidChange,
 			object: nil,
@@ -125,6 +147,19 @@ enum ActivityService {
 		return detail
 	}
 
+	/// 按 activityId 拉取单条活动轨迹（trackDataJSON 原样透传，未上传时为空串）；
+	/// 缓存优先：命中直接返回（轨迹内容不可变，无需回源）；未命中才请求网络并写入缓存
+	static func fetchActivityTrack(activityId: String) async throws -> ActivityTrackRes {
+		let cacheKey = FileCacheKey.activityTrack(activityId: activityId)
+		if let cached: ActivityTrackRes = try? await FileCache.default.load(for: cacheKey) {
+			return cached
+		}
+		let track: ActivityTrackRes = try await ActivityAPI.track(activityId: activityId)
+			.perform()
+		await FileCache.default.save(data: track, for: cacheKey)
+		return track
+	}
+
 	/// 按天拉取活动列表：成功写入 FileCache；网络失败降级读缓存，缓存也没有才抛错
 	static func fetchList(for date: Date) async throws -> [Activity] {
 		let day = date.activityDayUnixSeconds
@@ -150,7 +185,8 @@ enum ActivityService {
 		}
 	}
 
-	/// 按日期范围拉取活动趋势（闭区间，两端为用户时区当天 0 点 unix 秒）：
+	/// 按日期范围拉取活动趋势（闭区间，两端传对应日内任意时刻的 unix 秒即可，
+	/// 服务端结合 timeZone 请求头归一化为日历日）：
 	/// 成功写入 FileCache；网络失败降级读缓存，缓存也没有才抛错
 	static func fetchTrends(startDate: Int, endDate: Int) async throws -> [TrendActivity] {
 		do {
@@ -176,12 +212,12 @@ enum ActivityService {
 	}
 
 	/// 拉取指定日期范围内数据充足的活动轨迹（服务端已按 trip 开始时间归属范围，
-	/// 并按口径过滤：≥2 点、≥0.1m、≥3s），按创建倒序返回（[0] 最近），
+	/// 并按口径过滤：≥2 点、≥0.1m、≥3s），按开始时间倒序返回（[0] 最近），
 	/// 按 trip 分组（携带 activityId + 分段点）。供 Map 页个人热力使用。
 	/// 不做文件缓存——跨设备增删后旧快照会对不上，Map 端只用会话级内存缓存
 	/// - Parameters:
-	///   - startDate: 范围起始日用户时区 0 点 unix 秒；nil 表示不限起始
-	///   - endDate: 范围结束日用户时区 0 点 unix 秒；nil 表示不限结束
+	///   - startDate: 起始日内任意时刻的 unix 秒（服务端按 timeZone 头归一化为日历日）；nil 表示不限起始
+	///   - endDate: 结束日内任意时刻的 unix 秒；nil 表示不限结束
 	static func fetchCompletedTracks(
 		startDate: Int?,
 		endDate: Int?
@@ -246,6 +282,14 @@ enum ActivityService {
 			BUDLog("Failed to decode activity tracks: \(error)")
 			return []
 		}
+	}
+
+	/// 游标分页拉取当前用户的有效活动（服务端已按数据充足口径过滤，按开始时间倒序）。
+	/// 纯网络不做缓存；翻页契约：续页信号以 hasMore 为准（单页可能不足 10 条甚至 0 条），
+	/// hasMore=true 时用 nextCursor 继续翻页
+	/// - Parameter cursor: 首页传 nil，下一页原样回传上一页响应的 nextCursor
+	static func fetchActivityPage(cursor: String?) async throws -> ActivityPageRes {
+		try await ActivityAPI.page(cursor: cursor).perform()
 	}
 
 	/// 解码 trackDataJSON 为轨迹分段（镜像编码端的 .secondsSince1970 策略）；
@@ -512,7 +556,8 @@ enum ActivityChange {
 	/// userInfo 中携带 ActivityChange 的 key
 	static let userInfoKey = "change"
 
-	/// 新建成功（携带服务端返回的记录；activityDate 以服务端计算值为准，未回传时本地兜底）
+	/// 新建成功（携带服务端返回的记录；activityDate 为客户端按 startTime
+	/// 自算的本地日 0 点 unix 秒，与 Home/Trends/Heatmap 的本地日 key 同口径）
 	case created(Activity, activityDate: Int)
 	/// 删除成功（activityDate 为该记录所在日 0 点 unix 秒，来源无法确定时为 nil）
 	case deleted(activityId: String, activityDate: Int?)

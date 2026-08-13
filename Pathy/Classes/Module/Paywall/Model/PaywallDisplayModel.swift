@@ -51,7 +51,7 @@ struct PaywallDisplayModel {
 	var titleText: String {
 		isTrialProductSelected
 			? "Start your 3-day FREE\ntrial to continue"
-			: "Unlock Pathy Pro\nto keep every drive"
+			: "Unlock Pathra Pro\nto keep every drive"
 	}
 
 	var hintText: String {

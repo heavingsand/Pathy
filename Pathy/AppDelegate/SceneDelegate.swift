@@ -61,6 +61,8 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     func sceneDidBecomeActive(_ scene: UIScene) {
         // 兜住「开屏动画结束时场景尚未 active」的顺序，一次性标记保证不重复弹框
         requestATTIfNeeded(in: scene)
+        // AppsFlyer 官方推荐每次 active 时 start（session 计数）
+        AnalyticService.shared.start()
     }
 
     func sceneWillResignActive(_ scene: UIScene) {

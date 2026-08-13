@@ -51,6 +51,9 @@
             ReferencedContainer = "container:Pathy.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
+      <StoreKitConfigurationFileReference
+         identifier = "../Pathy/Classes/Module/Paywall/Resources/Pathy: Drive Route Tracker.storekit">
+      </StoreKitConfigurationFileReference>
    </LaunchAction>
    <ProfileAction
       buildConfiguration = "Release"
