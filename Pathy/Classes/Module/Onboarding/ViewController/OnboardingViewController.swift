@@ -221,7 +221,7 @@ class OnboardingViewController: BUDViewController {
 	private func presentLocationDeniedAlert() {
 		let alert = UIAlertController(
 			title: "Location Permission Required",
-			message: "Please enable location access in Settings to use Pathra features",
+			message: "Please enable location access in Settings to use Pathloop features",
 			preferredStyle: .alert
 		)
 		alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))

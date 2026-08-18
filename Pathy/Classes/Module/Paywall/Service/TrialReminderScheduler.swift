@@ -27,7 +27,7 @@ enum TrialReminderScheduler {
 		// 固定 identifier，重复购买（沙盒续期等）覆盖旧请求，保持幂等
 		center.removePendingNotificationRequests(withIdentifiers: [identifier])
 		let content = UNMutableNotificationContent()
-		content.title = "Pathra"
+		content.title = "Pathloop"
 		content.body = "It's Day 2 — keep tracking your drives and mapping every route, and make the most of your access!"
 		content.sound = .default
 		let request = UNNotificationRequest(

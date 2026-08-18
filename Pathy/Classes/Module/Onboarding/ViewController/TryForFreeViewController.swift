@@ -22,7 +22,7 @@ class TryForFreeViewController: BUDViewController {
 		$0.textColor = .textPrimary
 		$0.numberOfLines = 0
 		$0.textAlignment = .center
-		$0.text = "We want you to \ntry Pathra for free."
+		$0.text = "We want you to \ntry Pathloop for free."
 	}
 
 	private lazy var imageView = UIImageView().then {
