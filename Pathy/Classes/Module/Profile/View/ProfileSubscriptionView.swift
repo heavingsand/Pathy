@@ -56,7 +56,7 @@ final class ProfileSubscriptionView: UIView {
 	private lazy var titleLabel = UILabel().then {
 		$0.font = .bud.heavy(size: 15)
 		$0.textColor = .black
-		$0.text = "Pathra Pro"
+		$0.text = "Pathloop Pro"
 	}
 
 	private lazy var subtitleLabel = UILabel().then {
@@ -156,7 +156,7 @@ final class ProfileSubscriptionView: UIView {
 			.foregroundColor: UIColor.white,
 		]
 		let text = NSMutableAttributedString(string: "Get ", attributes: medium)
-		text.append(NSAttributedString(string: "Pathra ", attributes: heavy))
+		text.append(NSAttributedString(string: "Pathloop ", attributes: heavy))
 		text.append(NSAttributedString(string: "Pro", attributes: medium))
 		return text
 	}

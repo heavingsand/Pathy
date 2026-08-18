@@ -59,7 +59,7 @@ final class TrackPlaybackViewController: BUDViewController {
 	}
 
 	private lazy var appNameLabel = UILabel().then {
-		$0.text = "Pathra"
+		$0.text = "Pathloop"
 		$0.font = .bud.dmSansBold(size: 24)
 		$0.textColor = .white
 		$0.textAlignment = .center

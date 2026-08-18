@@ -25,7 +25,7 @@ final class PhotoAccessPopupView: UIView {
 	}
 
 	private let messageLabel = UILabel().then {
-		$0.text = "Pathra needs access to your photos to save this image. You can turn it on in Settings."
+		$0.text = "Pathloop needs access to your photos to save this image. You can turn it on in Settings."
 		$0.font = .bud.roman(size: 13)
 		$0.textColor = UIColor(hexString: "#43423F")
 		$0.textAlignment = .center
