@@ -171,7 +171,7 @@ final class PaywallContentView: UIView {
 	/// 商品卡片与价格文案待商品返回后再出现（加载指示 HUD 由控制器负责）
 	func showLoading() {
 		display = .placeholder
-		titleLabel.text = "Unlock Pathra Pro\nto keep every drive"
+		titleLabel.text = "Unlock Pathloop Pro\nto keep every drive"
 		hintLabel.text = "No Commitment - Cancel Anytime"
 		footnoteLabel.text = nil
 		updateButtonTitle("Start My Journey")
@@ -181,7 +181,7 @@ final class PaywallContentView: UIView {
 	/// 加载失败：保留标题，购买按钮变为重试入口
 	func showRetry() {
 		display = .retry
-		titleLabel.text = "Unlock Pathra Pro\nto keep every drive"
+		titleLabel.text = "Unlock Pathloop Pro\nto keep every drive"
 		updateButtonTitle("Retry")
 		setNeedsLayout()
 	}

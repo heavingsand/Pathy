@@ -26,7 +26,7 @@ final class BackgroundRefreshPopupView: UIView {
 	}
 
 	private let messageLabel = UILabel().then {
-		$0.text = "Turn on Background App Refresh so Pathra can keep tracking your drive while running in the background."
+		$0.text = "Turn on Background App Refresh so Pathloop can keep tracking your drive while running in the background."
 		$0.font = .bud.medium(size: 12)
 		$0.textColor = UIColor(hexString: "#43423F")
 		$0.textAlignment = .center
