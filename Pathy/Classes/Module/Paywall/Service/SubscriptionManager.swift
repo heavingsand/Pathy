@@ -21,7 +21,7 @@ final class SubscriptionManager {
 	/// 达人包始终拥有会员权益，不展示订阅营销与付费墙
 	/// - Note: 埋点公共参数在非主线程上下文读取，故声明为 nonisolated
 	nonisolated static var isExpert: Bool {
-		true
+		false
 	}
 
 	static let shared = SubscriptionManager()
